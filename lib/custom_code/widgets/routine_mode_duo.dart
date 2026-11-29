@@ -2246,6 +2246,29 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   String _mySttLangCode() =>
       isOtherChatLanguageSelected ? '' : _mapLanguageToCode(_myNative());
 
+  /// 🌐 [TWO-LANG] 배울 언어의 전사 코드. 목록에 없는 언어는 빈 값이다 —
+  ///   [_mapLanguageToCode]는 모르는 언어를 `'en'`으로 떨어뜨리므로 그대로
+  ///   쓰면 "영어로 말했다"가 엉뚱하게 배울 언어로 읽힌다.
+  String _myTargetSttLangCode() {
+    final String target = _myTarget();
+    final String code = _mapLanguageToCode(target);
+    if (code == 'en' && target.trim().toLowerCase() != 'english') return '';
+    return code;
+  }
+
+  /// 🌐 [TWO-LANG] 전사가 가려 준 언어를 이름으로. 배울 언어로 확정된 줄만
+  ///   배울 언어이고, 나머지(대화 언어·모름)는 대화 언어다.
+  String _spokenLangName(String spoken) {
+    final String targetCode = _myTargetSttLangCode();
+    if (spoken.isNotEmpty &&
+        targetCode.isNotEmpty &&
+        spoken == targetCode &&
+        spoken != _mySttLangCode()) {
+      return _myTarget();
+    }
+    return _myNative();
+  }
+
   /// 방 문서에 적는 내 대화 언어. 기타면 `'Other'` — 직접통화 판정 목록에
   /// 없으므로 통화 통역이 직접통화로 절대 넘어가지 않는다.
   String _myRoomLang() =>
@@ -3429,6 +3452,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       // 🌐 직접 대화의 Origin은 로비 설정 그대로다. 통역과 달리 첫 발화로
       //   판정하지 않는다.
       originLanguageCode: () => sttLanguageCode,
+      // 🌐 [TWO-LANG] 대화 언어·배울 언어를 섞어 말해도 둘 중에서 가려 듣는다.
+      //   기타 언어(대화 언어 코드가 빈 값)는 여전히 완전 자동 감지다.
+      alternateLanguageCode: () => _myTargetSttLangCode(),
       onLog: (tag, msg) => _lgDuo('[DIRECT-STT]$tag', msg),
     )..roleLabel = _myRole;
     // 🔁 소켓이 끊겨도 통화가 살아 있으면 다시 잇는다. 안 이으면 그 뒤의
@@ -3646,7 +3672,10 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   /// 두 사람의 발화를 하나의 대화 순서로 합칠 수 있다.
   Future<void> _handleDirectTranscript(
       int generation, String text, String itemId,
-      {int? voicedMs, DuoSttResult? pcmResult}) async {
+      {int? voicedMs,
+      DuoSttResult? pcmResult,
+      // 🧪 [STT-INJECT] 주입 글자의 두 언어 판정 결과(디버그 전용).
+      String? injectedSpokenCode}) async {
     if (!_canSaveDirectTranscript(generation)) {
       _lgDirectSttDecision(
           itemId: itemId,
@@ -3695,6 +3724,11 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         '[DIRECT-STT]',
         'completed seq=$seq item=$itemId len=${trimmed.length} '
             'voicedMs=${voicedMs ?? -1}');
+    // 🌐 [TWO-LANG] 이 줄을 실제로 말한 언어. 채널의 `srcLang`은 여전히
+    //   내 대화 언어다(상대가 내 대화 언어를 그 값으로 안다). 말한 언어는
+    //   `spokenLang` 칸에 따로 싣는다.
+    final String spokenLang = _spokenLangName(
+        pcmResult?.spokenLanguageCode ?? injectedSpokenCode ?? '');
     // 상대 채널 업로드도 기다린다. 흘려보내면 종료 때 마지막 문장이
     // 내 History에만 남고 상대 History에는 안 간다.
     final String? channelId = await _uploadMyMessage(
@@ -3704,6 +3738,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       seq: seq,
       spokenAt: spokenAt,
       sttSource: _directSttSource,
+      spokenLang: spokenLang,
     );
     // 원문 자리에 전사문을 넣는다. 타겟 문장과 소리는 히스토리에서 만든다.
     await _saveHistoryMessage(
@@ -3718,7 +3753,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       // 💾 이 줄의 소리가 창고에 같은 이름으로 들어 있다.
       pcmKey: itemId,
       sttSource: _directSttSource,
-      sourceLang: _myNative(),
+      sourceLang: spokenLang,
       channelMsgId: channelId,
     );
     // 🧭 [DUO-CONTEXT] **수용된 말만** 다음 발화의 낱말 힌트가 된다.
@@ -5947,6 +5982,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     // 이 글자를 만든 PCM의 출처. 직접 대화만 채운다 —
     // [kDuoSttPcmSourceLocalMic]이 아니면 마이크가 아닌 소리를 전사한 것이다.
     String? sttSource,
+    // 🌐 [TWO-LANG] 직접 대화에서 이 줄을 실제로 말한 언어.
+    String? spokenLang,
   }) async {
     if (_duoSessionRef == null || raw.trim().isEmpty) return null;
     final startedAt = DateTime.now();
@@ -5965,6 +6002,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         if (mode != null) 'duoMode': mode,
         if (seq != null) 'seq': seq,
         if (spokenAt != null) 'spokenAt': spokenAt.millisecondsSinceEpoch,
+        if (spokenLang != null && spokenLang.isNotEmpty)
+          'spokenLang': spokenLang,
         // ↓ 직접 대화에서만 붙는다. 기존 통역 경로의 문서 모양은 그대로다.
         //   방 id는 경로에도 있지만, 상대 폰이 받은 글자 하나만 떼어 봐도
         //   어느 방·누구·무슨 소리에서 나왔는지 알 수 있어야 한다.
@@ -6277,8 +6316,12 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         // 아니라는 사실이 내 기록에도 남아야 한다.
         speakerRole: data['senderRole']?.toString(),
         sttSource: data['sttSource']?.toString(),
-        // 상대가 말한 언어는 상대의 ORIGIN이다. 채널에 실려 온 값을 그대로 쓴다.
-        sourceLang: srcLang,
+        // 상대가 말한 언어. 🌐 [TWO-LANG] 상대 폰이 가려 실어 보낸
+        //   `spokenLang`이 있으면 그것이 우선이다(배울 언어를 섞어 말한 줄).
+        sourceLang:
+            (data['spokenLang'] ?? '').toString().trim().isNotEmpty
+                ? data['spokenLang'].toString().trim()
+                : srcLang,
       );
       return;
     }

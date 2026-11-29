@@ -28,6 +28,9 @@ import 'history_text_model.dart';
 
 const String kStep2NativeRenderMarker = 'step2_native_render';
 
+/// 🌐 [TWO-LANG] Duo 직접 대화에서 배울 언어로 말한 줄을 대화 언어로 옮긴 표시.
+const String kDuoNativeRenderMarker = 'duo_native_render';
+
 /// 이 줄이 Step 2에서 AI가 배울 언어로 한 말인가.
 bool isStep2AiLine(Map<String, dynamic>? data) {
   if (data == null) return false;
@@ -49,11 +52,20 @@ Future<String?> renderStep2LineToNative({
   required String nativeLang,
   required String targetLang,
   String context = '',
+  bool duoCall = false,
 }) async {
   if (apiKey.isEmpty || source.trim().isEmpty) return null;
-  final String registerRule = nativeLang == 'Korean'
-      ? 'Korean must be 해요체 존댓말 (-요/-세요/-네요/-죠), warm and spoken, never -습니다.'
-      : 'Use the everyday polite spoken register of $nativeLang.';
+  // 🌐 [TWO-LANG] 사람끼리 통화한 줄은 그 사람의 말투(반말·존댓말)를 지킨다.
+  final String registerRule = duoCall
+      ? "Keep the speaker's own register: casual stays casual, polite stays polite."
+      : nativeLang == 'Korean'
+          ? 'Korean must be 해요체 존댓말 (-요/-세요/-네요/-죠), warm and spoken, never -습니다.'
+          : 'Use the everyday polite spoken register of $nativeLang.';
+  final String situation = duoCall
+      ? 'During a voice call between two people, the speaker said this line in $targetLang while the call otherwise ran in $nativeLang. The review screen shows every line in $nativeLang, so render this line into natural spoken $nativeLang — what the same speaker would have said in $nativeLang at that moment.\n'
+          '- Same meaning, same tone, same viewpoint: the speaker is "I", the person spoken to is "you".'
+      : 'During listening practice the AI conversation partner spoke this line in $targetLang while the user answered in $nativeLang. The review screen shows every line in $nativeLang, so render this line into natural spoken $nativeLang — what the same partner would have said in $nativeLang at that moment.\n'
+          '- Same meaning, same tone, same viewpoint: the partner speaking is "I", the user being spoken to is "you".';
   try {
     final response = await http
         .post(
@@ -73,8 +85,7 @@ Future<String?> renderStep2LineToNative({
                 'content':
                     '''You are preparing ONE line of a saved voice conversation for a language-learning review screen.
 
-During listening practice the AI conversation partner spoke this line in $targetLang while the user answered in $nativeLang. The review screen shows every line in $nativeLang, so render this line into natural spoken $nativeLang — what the same partner would have said in $nativeLang at that moment.
-- Same meaning, same tone, same viewpoint: the partner speaking is "I", the user being spoken to is "you".
+$situation
 - Do not add, drop, or explain anything. One line in, one line out.
 - $registerRule
 Reply as JSON: {"native": "<the line in $nativeLang>"}''',
@@ -123,6 +134,7 @@ Future<bool> renderStep2MessageToNative({
   required String nativeLang,
   required String targetLang,
   String context = '',
+  bool duoCall = false,
 }) async {
   if (nativeLang.trim().toLowerCase() == targetLang.trim().toLowerCase()) {
     await messageRef.update(<String, dynamic>{
@@ -138,6 +150,7 @@ Future<bool> renderStep2MessageToNative({
     nativeLang: nativeLang,
     targetLang: targetLang,
     context: context,
+    duoCall: duoCall,
   );
   if (native == null) return false;
   await messageRef.update(<String, dynamic>{
@@ -145,7 +158,8 @@ Future<bool> renderStep2MessageToNative({
     'original_text_raw': source,
     'translated_text': source,
     'source_lang': nativeLang.trim(),
-    'target_generated_by': kStep2NativeRenderMarker,
+    'target_generated_by':
+        duoCall ? kDuoNativeRenderMarker : kStep2NativeRenderMarker,
     'target_generated_at': FieldValue.serverTimestamp(),
   });
   debugPrint('[STEP2-NATIVE] rendered msg=${messageRef.id} '

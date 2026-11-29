@@ -515,7 +515,11 @@ Future<List<DuoSourceUtterance>> readDuoSourceTimeline(String roomId) async {
           (data['createdAt'] as Timestamp?)?.millisecondsSinceEpoch ??
           0,
       seq: (data['seq'] as num?)?.toInt() ?? 0,
-      srcLang: (data['srcLang'] ?? '').toString(),
+      // 🌐 [TWO-LANG] 직접 대화는 줄마다 실제로 말한 언어(`spokenLang`)를
+      //   따로 싣는다. 있으면 그쪽이 이 줄의 언어다.
+      srcLang: (data['spokenLang'] ?? '').toString().trim().isNotEmpty
+          ? (data['spokenLang'] ?? '').toString().trim()
+          : (data['srcLang'] ?? '').toString(),
       // 🆕 여태 읽고 버리던 값들이다. 개인 방에 **없는 줄을 새로 만들려면**
       //   이 셋이 있어야 한다 — 누구 줄인지(senderUid), 소리가 어디서 왔는지
       //   (sttSource), 어느 방식의 통화인지(duoMode).

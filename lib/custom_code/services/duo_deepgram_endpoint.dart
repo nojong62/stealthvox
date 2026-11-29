@@ -118,14 +118,33 @@ const String kDuoDeepgramAutoLanguage = 'multi';
 ///   붙는다. Deepgram의 글자를 최종 결과로 쓰지는 않지만, UtteranceEnd가
 ///   **그 글자의 마지막 단어 시각**에 기대므로 단어를 안정적으로 잡는
 ///   모델일수록 경계도 안정적이다. Nova-3는 한국어(ko)를 정식 지원한다.
-Uri buildDuoDeepgramEndpointUri(String languageCode) {
-  final String language = languageCode.trim().isEmpty
+///
+/// 🌐 [TWO-LANG] [languageHints]에 두 언어 이상을 주면 `multi`로 열고
+///   `language_hint`로 그 언어들 쪽에 기울인다. **제한은 아니다** — Deepgram
+///   글자는 버리고 경계만 쓰므로, 섞어 말해도 단어만 잘 잡히면 된다.
+///   (직접 대화에서 대화 언어·배울 언어를 섞어 말할 때, 실장님 2026-11-30)
+Uri buildDuoDeepgramEndpointUri(
+  String languageCode, {
+  List<String> languageHints = const <String>[],
+}) {
+  final List<String> hints = languageHints
+      .map((h) => h.trim())
+      .where((h) => h.isNotEmpty)
+      .toSet()
+      .toList();
+  final bool multiHinted = hints.length >= 2;
+  final String language = multiHinted
       ? kDuoDeepgramAutoLanguage
-      : languageCode.trim();
+      : languageCode.trim().isEmpty
+          ? kDuoDeepgramAutoLanguage
+          : languageCode.trim();
+  final String hintQuery =
+      multiHinted ? hints.map((h) => '&language_hint=$h').join() : '';
   return Uri.parse(
     'wss://api.deepgram.com/v1/listen'
     '?model=nova-3'
     '&language=$language'
+    '$hintQuery'
     // 🔇 글자를 쓰지 않으므로 꾸밈은 필요 없다. 다만 끄면 안 되는 것이 둘이다.
     //   · interim_results — UtteranceEnd가 단어 시각을 이걸로 잡는다
     //   · vad_events      — SpeechStarted가 여기서 온다
@@ -146,9 +165,13 @@ class DuoDeepgramEndpointSensor {
   DuoDeepgramEndpointSensor({
     required this.apiKey,
     required this.languageCode,
+    this.languageHints = const <String>[],
     this.onLog,
     this.silenceGate = false,
   });
+
+  /// 🌐 [TWO-LANG] 두 개 이상이면 `multi` + 언어 힌트로 연다(직접 대화만).
+  final List<String> languageHints;
 
   /// 무음 구간을 Deepgram에 보내지 않는다. 직접 대화만 켠다.
   final bool silenceGate;
@@ -240,7 +263,8 @@ class DuoDeepgramEndpointSensor {
       return false;
     }
     try {
-      final uri = buildDuoDeepgramEndpointUri(languageCode);
+      final uri = buildDuoDeepgramEndpointUri(languageCode,
+          languageHints: languageHints);
       _channel = IOWebSocketChannel.connect(
         uri,
         headers: <String, dynamic>{'Authorization': 'Bearer $apiKey'},

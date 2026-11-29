@@ -1192,6 +1192,11 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
           'currentGeneration=$_duoPreparationGeneration mounted=$mounted '
           'completedByRunner=$restorationCompletedByRunner');
       if (!mounted || generation != _duoPreparationGeneration) return;
+      // 🌐 [TWO-LANG] 배울 언어로 말한 줄을 대화 언어로 옮긴 뒤에 연다.
+      //   최대 40초. 넘기면 그냥 연다 — 남은 줄은 배울글 생성 때 옮겨진다.
+      await _renderDuoTargetLinesToNative()
+          .timeout(const Duration(seconds: 40), onTimeout: () {});
+      if (!mounted || generation != _duoPreparationGeneration) return;
       _setDuoPreparation(
         generation,
         _HistoryPreparationStage.ready,
@@ -1635,7 +1640,8 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
         doc.reference,
         (data['original_text'] ?? '').toString().trim(),
         _sourceLangForMessage(data),
-        renderToNative: _isListeningStep2AiLine(data),
+        renderToNative: _lineRendersToNative(data),
+        duoCall: _duoLineSpokenInTarget(data),
       ));
     }
   }
@@ -1700,7 +1706,8 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
             messageRef,
             (data['original_text'] ?? '').toString().trim(),
             _sourceLangForMessage(data),
-            renderToNative: _isListeningStep2AiLine(data),
+            renderToNative: _lineRendersToNative(data),
+            duoCall: _duoLineSpokenInTarget(data),
           );
         } catch (_) {
           _recordTargetFailure(docId, 'network');
@@ -1803,8 +1810,9 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
   /// 그때 실패했거나 옛 빌드로 나간 방을 위한 두 번째 기회다.
   Future<bool> _renderStep2AiLineToNative(
     DocumentReference messageRef,
-    String source,
-  ) async {
+    String source, {
+    bool duoCall = false,
+  }) async {
     final String targetLanguage = (_sessionTargetLang ?? 'English').trim();
     final String nativeLanguage = (_sessionNativeLang ?? 'English').trim();
     try {
@@ -1815,6 +1823,7 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
         nativeLang: nativeLanguage,
         targetLang: targetLanguage,
         context: _historyRepairContext(messageRef),
+        duoCall: duoCall,
       );
       if (!ok) {
         _recordTargetFailure(messageRef.id, 'network');
@@ -1840,17 +1849,73 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
   bool _isListeningStep2AiLine(Map<String, dynamic>? data) =>
       isStep2AiLine(data);
 
+  /// 원문을 대화 언어로 옮겨 원문 자리에 둘 줄인가 — Step 2 AI 줄, 또는
+  /// Duo 직접 대화에서 배울 언어로 말한 줄.
+  bool _lineRendersToNative(Map<String, dynamic>? data) =>
+      _isListeningStep2AiLine(data) || _duoLineSpokenInTarget(data);
+
+  /// 🌐 [TWO-LANG] Duo 직접 대화에서 **배울 언어로 말한** 줄인가.
+  ///   공부방은 대화 언어로 시작한다(실장님 2026-11-30). 이 줄은 Step 2처럼
+  ///   대화 언어로 옮겨 원문 자리에 두고, 실제로 한 말은 배울글 자리에 둔다.
+  bool _duoLineSpokenInTarget(Map<String, dynamic>? data) {
+    if (data == null) return false;
+    if ((data['duo_mode'] ?? '').toString().trim() != 'direct') return false;
+    if ((data['target_generated_by'] ?? '').toString() ==
+        kDuoNativeRenderMarker) {
+      return false;
+    }
+    if (_recordSameLang == true) return false;
+    final String native = (_sessionNativeLang ?? '').trim();
+    final String target = (_sessionTargetLang ?? '').trim();
+    if (native.isEmpty || target.isEmpty) return false;
+    final String spoken = _normLangCode(_sourceLangForMessage(data));
+    return spoken == _normLangCode(target) && spoken != _normLangCode(native);
+  }
+
+  /// 🌐 [TWO-LANG] 공부방을 열기 전에 배울 언어로 말한 Duo 줄을 대화 언어로
+  ///   옮긴다. 확정 전 첫 화면부터 대화 언어로 보여야 유저가 그 문장을
+  ///   고쳐 확정할 수 있다. 실패한 줄은 확정 뒤 배울글 생성 때 다시 시도된다.
+  Future<void> _renderDuoTargetLinesToNative() async {
+    if (_apiKey.isEmpty || !_historyTargetAllowed()) return;
+    try {
+      final snap = await widget.historyDoc
+          .collection('messages')
+          .orderBy('created_at')
+          .get();
+      final pending = snap.docs.where((d) =>
+          (d.data()['translated_text'] ?? '').toString().trim().isEmpty &&
+          _duoLineSpokenInTarget(d.data()));
+      int done = 0;
+      int total = 0;
+      for (final doc in pending) {
+        total++;
+        final source = (doc.data()['original_text'] ?? '').toString().trim();
+        if (source.isEmpty) continue;
+        if (await _renderStep2AiLineToNative(doc.reference, source,
+            duoCall: true)) {
+          done++;
+        }
+      }
+      if (total > 0) {
+        debugPrint('[DUO-NATIVE] history=$_historyId rendered=$done/$total');
+      }
+    } catch (e) {
+      debugPrint('[DUO-NATIVE] failed=${e.runtimeType}');
+    }
+  }
+
   Future<bool> _generateAndCacheHistoryTarget(
     DocumentReference messageRef,
     String originalText,
     String sourceLanguage, {
     bool renderToNative = false,
+    bool duoCall = false,
   }) {
     final existing = _targetTranslationInFlight[messageRef.id];
     if (existing != null) return existing;
     final future = _runInTargetSlot(() => _performHistoryTargetGeneration(
         messageRef, originalText, sourceLanguage,
-        renderToNative: renderToNative));
+        renderToNative: renderToNative, duoCall: duoCall));
     _targetTranslationInFlight[messageRef.id] = future;
     // 진행 중 표시("번역 중")를 띄우고 지우기 위한 rebuild. 이 맵은 원래
     // 중복 요청 방지용이었고 화면에는 전혀 드러나지 않았다.
@@ -1890,7 +1955,8 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
       doc.reference,
       original,
       _sourceLangForMessage(data),
-      renderToNative: _isListeningStep2AiLine(data),
+      renderToNative: _lineRendersToNative(data),
+      duoCall: _duoLineSpokenInTarget(data),
     );
     if (!mounted || ok) return;
     _showRoomEntryToast(
@@ -1962,6 +2028,7 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
     String originalText,
     String sourceLanguage, {
     bool renderToNative = false,
+    bool duoCall = false,
   }) async {
     if (!_historyTargetAllowed()) return false;
     final source = originalText.trim();
@@ -1971,7 +2038,7 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
       return false;
     }
     if (renderToNative) {
-      return _renderStep2AiLineToNative(messageRef, source);
+      return _renderStep2AiLineToNative(messageRef, source, duoCall: duoCall);
     }
     // 🩹 [FREE-TALK-LINE-FIX] Free Talk 유저 줄은 대화방에서 이미 유저 낱말을
     //   살린 바른 문장으로 고쳤다. 뜻을 고치지 않았으면 그 문장을 배울글로
@@ -2174,7 +2241,8 @@ Reply as JSON: {"original": "<corrected $sourceName line>", "target": "<$targetL
           doc.reference,
           (data['original_text'] ?? '').toString().trim(),
           _sourceLangForMessage(data),
-          renderToNative: _isListeningStep2AiLine(data),
+          renderToNative: _lineRendersToNative(data),
+          duoCall: _duoLineSpokenInTarget(data),
         ));
       }
     }

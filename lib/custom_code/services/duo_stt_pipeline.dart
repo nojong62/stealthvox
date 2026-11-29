@@ -31,7 +31,68 @@ import 'duo_direct_audio.dart' show kDuoMicVoicedFrameDbfs;
 import 'duo_transcript_context.dart';
 import 'duo_utterance_capture.dart';
 import 'openai_transcribe_service.dart';
+import 'origin_language_session.dart' show detectOriginScript;
 import 'pcm_audio_utils.dart';
+
+// ────────────────────────────────────────────────────────────────────
+// 🌐 [TWO-LANG] 직접 대화는 **대화 언어 / 배울 언어 둘 중 하나**로 듣는다.
+//
+//   친구끼리 통화하며 배울 언어를 섞어 말한다(실장님 2026-11-30). 대화 언어로
+//   박아 전사하면 배울 언어 문장이 음차·번역돼 적힌다. 완전 자동 감지는
+//   잡음에서 엉뚱한 언어가 나온다. 그래서 언어를 넘기지 않고 한 번 듣고,
+//   결과가 두 언어 밖이면 대화 언어로 다시 듣는다.
+//
+//   전사 요청은 대부분 한 번 그대로다. 두 언어 밖으로 나온 발화만 한 번
+//   더 부른다 — 그때만 그 줄의 글자가 늦게 뜬다(통화 소리는 원음이라 무관).
+// ────────────────────────────────────────────────────────────────────
+
+/// 글자만으로 확정되는 언어의 코드. 여기 없는 언어는 라틴 문자를 쓴다.
+const Map<String, String> _kScriptLanguageCodes = <String, String>{
+  'Korean': 'ko',
+  'Japanese': 'ja',
+  'Chinese': 'zh',
+  'Russian': 'ru',
+  'Hindi': 'hi',
+};
+
+bool _isLatinScriptCode(String code) =>
+    !_kScriptLanguageCodes.values.contains(code);
+
+/// 언어 지정 없이 받은 전사문이 [primary]/[alternate] 중 무엇인가.
+///
+/// - 코드: 그 언어로 확정
+/// - `''`: 두 언어 안이지만 글자로 가를 수 없다(예: 영어·스페인어, 짧은 말)
+/// - `null`: 두 언어 밖이다 → 대화 언어로 다시 들어야 한다
+String? pickDuoSpokenLanguage(
+  String text, {
+  required String primary,
+  required String alternate,
+}) {
+  final verdict = detectOriginScript(text);
+  if (verdict.decisive && verdict.language != null) {
+    final String code = _kScriptLanguageCodes[verdict.language!] ?? '';
+    if (code == primary || code == alternate) return code;
+    // 한자만 있는 짧은 일본어는 중국어로 읽힌다. 후보에 일본어만 있으면 일본어다.
+    if (code == 'zh' &&
+        (primary == 'ja' || alternate == 'ja') &&
+        primary != 'zh' &&
+        alternate != 'zh') {
+      return 'ja';
+    }
+    return null;
+  }
+  if (verdict.reason == 'latin_needs_judge') {
+    final latin = <String>[primary, alternate]
+        .where(_isLatinScriptCode)
+        .toList();
+    if (latin.isEmpty) return null; // 둘 다 고유 문자 언어인데 라틴이 나왔다
+    if (latin.length == 1) return latin.first;
+    return '';
+  }
+  // 짧은 말("네", "OK")·섞인 글자는 근거가 약하다. 버리지 않고 받되 언어는
+  // 모른다고 둔다 — 저장 쪽이 대화 언어로 본다.
+  return '';
+}
 
 /// 🔎 [계측 전용] STT 입력 PCM 한 창의 통계. **판정에 쓰이지 않는다.**
 class _SttWindow {
@@ -140,12 +201,17 @@ class DuoSttResult {
     required this.languageCode,
     required this.elapsedMs,
     required this.usedContext,
+    this.spokenLanguageCode = '',
   });
 
   final String utteranceId;
   final String text;
   final DuoCapturedUtterance utterance;
   final String languageCode;
+
+  /// 🌐 [TWO-LANG] 실제로 말한 언어의 코드. 두 언어 감지를 켠 경우에만
+  /// 채워지고, 가를 수 없었으면 빈 값이다(그때는 대화 언어로 본다).
+  final String spokenLanguageCode;
   final int elapsedMs;
   final bool usedContext;
 }
@@ -158,6 +224,7 @@ class DuoSttPipeline {
     required this.idPrefix,
     required this.mode,
     required this.originLanguageCode,
+    this.alternateLanguageCode,
     this.sampleRate = kStealthVoxSttSampleRate,
     this.onLog,
   })  : _capture = DuoUtteranceCapture(
@@ -192,6 +259,10 @@ class DuoSttPipeline {
   /// **발화를 확정하는 순간** 부른다. 만능 통역은 첫 발화로 Origin을
   /// 판정하므로(`OriginLanguageSession`) 통화 시작 시점 값으로 굳히면 안 된다.
   final String Function() originLanguageCode;
+
+  /// 🌐 [TWO-LANG] 배울 언어 코드. 주면 [originLanguageCode]와 이 값 **둘
+  /// 중에서** 감지해 전사한다. 직접 대화만 넘긴다(통역은 그대로).
+  final String Function()? alternateLanguageCode;
 
   final int sampleRate;
   final void Function(String tag, String msg)? onLog;
@@ -346,9 +417,19 @@ class DuoSttPipeline {
   }
 
   Future<bool> _openSensor() async {
+    final String origin = originLanguageCode();
+    // 🌐 [TWO-LANG] 두 언어 감지를 켠 경우(직접 대화) 경계 센서도 두 언어
+    //   쪽으로 듣는다. 대화 언어로만 열면 배울 언어 문장의 단어가 안 잡혀
+    //   UtteranceEnd가 늦거나 문장이 잘린다.
+    final String alternate = alternateLanguageCode?.call() ?? '';
+    final List<String> hints =
+        origin.isNotEmpty && alternate.isNotEmpty && alternate != origin
+            ? <String>[origin, alternate]
+            : const <String>[];
     final sensor = DuoDeepgramEndpointSensor(
       apiKey: deepgramKey,
-      languageCode: originLanguageCode(),
+      languageCode: origin,
+      languageHints: hints,
       onLog: (tag, msg) => onLog?.call(tag, 'mode=$mode $msg'),
       // 직접 대화만 무음 구간을 안 보낸다. 통역은 양보·TTS 타이밍이 이
       // 센서에 기대므로 이번 범위가 아니다.
@@ -558,24 +639,51 @@ class DuoSttPipeline {
     // 🧭 기본은 힌트 없이 간다([kDuoSttContextHint]). 소리에 없는 낱말로
     //   끌려가지 않는 것이 먼저다.
     final String prompt = kDuoSttContextHint ? context.buildPrompt() : '';
+    // 🌐 [TWO-LANG] 대화 언어가 정해져 있고 배울 언어가 그와 다를 때만.
+    final String alternate = alternateLanguageCode?.call() ?? '';
+    final bool twoLang =
+        language.isNotEmpty && alternate.isNotEmpty && alternate != language;
+    Future<String?> transcribeWith(String? lang) =>
+        OpenAiTranscribeService.transcribePcm16(
+          apiKey: openAiKey,
+          pcm: utterance.pcm,
+          sampleRate: utterance.sampleRate,
+          // 🌐 직접 대화 두 언어 감지면 첫 번은 null(감지), 아니면 확정된 Origin.
+          language: lang,
+          model: OpenAiTranscribeService.duoFinalModel,
+          // 🧭 애매한 낱말·고유명사를 가려내는 힌트. 없으면 안 넘긴다.
+          prompt: prompt.isEmpty ? null : prompt,
+          timeout: kDuoTranscribeTimeout,
+          // ✂️ **앞을 다시 깎지 않는다.** 600ms 앞 여유를 일부러 확보해 놓고
+          //   전사 직전에 잘라내면 그 작업이 통째로 헛것이 된다.
+          trimLeadingSilence: false,
+          // 🔎 [계측] 서비스가 HTTP 상태·예외 종류를 이미 안다. 여태 null로
+          //   막아 두어 `transcribe=failed` 한 줄만 남고 이유가 사라졌다.
+          onLog: (tag, msg) => onLog?.call(tag, 'mode=$mode $msg'),
+        );
     try {
-      final String? text = await OpenAiTranscribeService.transcribePcm16(
-        apiKey: openAiKey,
-        pcm: utterance.pcm,
-        sampleRate: utterance.sampleRate,
-        // 🌐 자동 감지에 맡기지 않는다. 그 발화에 대해 확정된 Origin이다.
-        language: language.isEmpty ? null : language,
-        model: OpenAiTranscribeService.duoFinalModel,
-        // 🧭 애매한 낱말·고유명사를 가려내는 힌트. 없으면 안 넘긴다.
-        prompt: prompt.isEmpty ? null : prompt,
-        timeout: kDuoTranscribeTimeout,
-        // ✂️ **앞을 다시 깎지 않는다.** 600ms 앞 여유를 일부러 확보해 놓고
-        //   전사 직전에 잘라내면 그 작업이 통째로 헛것이 된다.
-        trimLeadingSilence: false,
-        // 🔎 [계측] 서비스가 HTTP 상태·예외 종류를 이미 안다. 여태 null로
-        //   막아 두어 `transcribe=failed` 한 줄만 남고 이유가 사라졌다.
-        onLog: (tag, msg) => onLog?.call(tag, 'mode=$mode $msg'),
-      );
+      String? text;
+      String spoken = '';
+      if (twoLang) {
+        text = await transcribeWith(null);
+        final String? picked = (text == null || text.trim().isEmpty)
+            ? null
+            : pickDuoSpokenLanguage(text,
+                primary: language, alternate: alternate);
+        if (picked != null) {
+          spoken = picked;
+          _lg('mode=$mode utt=${utterance.utteranceId} two_lang=ok '
+              'spoken=${picked.isEmpty ? 'unknown' : picked}');
+        } else {
+          // 두 언어 밖(또는 빈 글) → 대화 언어로 다시 듣는다.
+          _lg('mode=$mode utt=${utterance.utteranceId} two_lang=outside '
+              '→ retry lang=$language');
+          text = await transcribeWith(language);
+          spoken = language;
+        }
+      } else {
+        text = await transcribeWith(language.isEmpty ? null : language);
+      }
       sw.stop();
       if (_stopped) return;
       if (text == null || text.trim().isEmpty) {
@@ -601,6 +709,7 @@ class DuoSttPipeline {
         languageCode: language,
         elapsedMs: sw.elapsedMilliseconds,
         usedContext: prompt.isNotEmpty,
+        spokenLanguageCode: spoken,
       ));
     } catch (e) {
       sw.stop();
