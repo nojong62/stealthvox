@@ -539,6 +539,12 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
   bool get _historyIsDraft => historyEditAllowed(_cachedRoomData);
 
   String _apiKey = "";
+  // 화면을 오래 열어 두면 토큰이 만료돼 401이 난다 — 주기적으로 새로 받는다.
+  late final GatewayTokenKeeper _gatewayKeeper = GatewayTokenKeeper((token) {
+    if (mounted && token.isNotEmpty && token != _apiKey) {
+      setState(() => _apiKey = token);
+    }
+  });
   String _deepgramKey = "";
   Future<void>? _remoteConfigFuture;
   String? activeAppDocId;
@@ -623,6 +629,7 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
   void initState() {
     super.initState();
     _historyId = widget.historyDoc.id;
+    _gatewayKeeper.start();
     // 🎙️ [VOICE-TIER] 공부방은 **어디로 들어오든 로비 음성 등급**을 따른다
     //   (실장님, 2026-11-27). 예전에는 목록으로 들어와 등급을 아직 안 고른
     //   방이 글만 보는 동안 기본 배율로 시작해, 로비가 HD여도 0.5로 깎였다.
@@ -715,6 +722,7 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
     debugPrint('[HISTORY-LIFECYCLE] dispose instance=$_instanceId '
         'history=$_historyId stage=${_duoPreparationStage.name} '
         'generation=$_duoPreparationGeneration');
+    _gatewayKeeper.dispose();
     BillingTicker.instance.balanceExhausted.removeListener(_onBalanceExhausted);
     clearBillingIdle();
     _utteranceSafetyTimer?.cancel();

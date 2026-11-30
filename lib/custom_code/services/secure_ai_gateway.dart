@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -127,5 +130,42 @@ class SecureAiGateway {
     _deepgramToken = null;
     _deepgramScope = '';
     _deepgramExpiresAt = DateTime.fromMillisecondsSinceEpoch(0);
+  }
+}
+
+/// 공부방처럼 몇 시간씩 열어 두는 화면의 게이트웨이 토큰을 살려 둔다.
+///
+/// 토큰은 최대 2시간이고, 화면은 들어올 때 받은 토큰 하나를 계속 쓴다.
+/// 공부방을 아침에 열어 둔 채 3시간 뒤 역할 교환을 하자 전사·음성이 전부
+/// 401로 조용히 실패했다(2026-11-30). 5분마다, 그리고 앱이 다시 앞으로
+/// 올 때 [SecureAiGateway.gatewayToken]을 부른다 — 수명이 절반 넘게 남았으면
+/// 받아 둔 토큰을 그대로 돌려주므로 서버 호출은 1시간에 한 번 정도다.
+class GatewayTokenKeeper {
+  GatewayTokenKeeper(this.onToken);
+
+  /// 새 토큰을 받을 때마다(같은 토큰이어도) 부른다.
+  final void Function(String token) onToken;
+
+  Timer? _timer;
+  AppLifecycleListener? _lifecycle;
+
+  void start() {
+    _timer ??= Timer.periodic(const Duration(minutes: 5), (_) => refresh());
+    _lifecycle ??= AppLifecycleListener(onResume: refresh);
+  }
+
+  Future<void> refresh() async {
+    try {
+      onToken(await SecureAiGateway.gatewayToken());
+    } catch (e) {
+      debugPrint('[GATEWAY-KEEPER] refresh failed: $e');
+    }
+  }
+
+  void dispose() {
+    _timer?.cancel();
+    _timer = null;
+    _lifecycle?.dispose();
+    _lifecycle = null;
   }
 }

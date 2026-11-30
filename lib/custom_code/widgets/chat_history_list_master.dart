@@ -354,6 +354,12 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
 
   // ── Keepers 전용 상태 ──
   String _apiKey = '';
+  // 목록 화면도 오래 열려 있다 — 토큰이 만료되지 않게 주기적으로 새로 받는다.
+  late final GatewayTokenKeeper _gatewayKeeper = GatewayTokenKeeper((token) {
+    if (mounted && token.isNotEmpty && token != _apiKey) {
+      setState(() => _apiKey = token);
+    }
+  });
   AudioPlayer? _keeperAudioPlayer;
   bool _isPlayingKeeper = false;
   String? _playingKeeperId;
@@ -402,6 +408,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
   void initState() {
     super.initState();
     _fetchApiKey();
+    _gatewayKeeper.start();
     // 과금은 Keepers 필터 진입 시에만 시작한다.
     BillingTicker.instance.balanceExhausted.addListener(_onBalanceExhausted);
   }
@@ -421,6 +428,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
 
   @override
   void dispose() {
+    _gatewayKeeper.dispose();
     BillingTicker.instance.balanceExhausted.removeListener(_onBalanceExhausted);
     clearBillingIdle();
     BillingTicker.instance.pause();
