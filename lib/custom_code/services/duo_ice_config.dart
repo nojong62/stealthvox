@@ -19,6 +19,7 @@
 import 'dart:async';
 
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 /// TURN 자격증명을 발급하는 Cloud Function 이름.
 ///
@@ -30,9 +31,10 @@ const String kDuoTurnCredentialFunction = 'createTurnCredential';
 /// TURN 자격증명 Cloud Function 리전.
 const String kDuoTurnCredentialRegion = 'us-central1';
 
-/// 자격증명 발급 상한. 통화 시작을 여기서 오래 붙잡으면 안 된다 —
-/// 실패하면 STUN만으로라도 붙여 본다.
-const Duration kDuoTurnFetchTimeout = Duration(seconds: 6);
+/// 자격증명 발급 상한. 서버가 한동안 놀면 4~6초가 걸려서 6초였을 때 첫 호출이 자주
+/// 시간 초과였다. 듀오 화면 진입 때 미리 받아 두므로(`prefetchDuoIceConfig`) 통화 시작이
+/// 이 시간을 다 기다리는 일은 드물다. 끝내 실패하면 STUN만으로라도 붙여 본다.
+const Duration kDuoTurnFetchTimeout = Duration(seconds: 10);
 
 /// 공개 STUN 서버. 주소를 알아내는 데만 쓰고 미디어는 지나가지 않으므로
 /// 앱에 박혀 있어도 문제가 없다(비밀도 과금도 없다).
@@ -81,11 +83,71 @@ class DuoIceConfig {
       'servers=${iceServers.length}';
 }
 
+// ── 미리 받기(prefetch) ────────────────────────────────────────────────
+// 서버가 한동안 놀고 나면 첫 호출이 4~6초 걸린다(2026-12-02 실측). 통화 버튼을 누른 뒤에야
+// 부르면 그 시간만큼 연결이 늦고, 제한(10초)을 넘기면 TURN 없이 붙는다. 그래서 듀오
+// 화면에 들어올 때 미리 받아 두고, 통화 시작 때는 받아 둔 값을 쓴다.
+// 자격증명은 서버가 10분짜리로 발급하므로 5분 안에서만 재사용한다.
+
+/// 받아 둔 설정을 재사용하는 시간.
+const Duration kDuoIceCacheTtl = Duration(minutes: 5);
+
+DuoIceConfig? _cachedIce;
+String? _cachedIceUid;
+DateTime? _cachedIceAt;
+Future<DuoIceConfig>? _inflightIce;
+
+/// 같은 사용자가 받은, 아직 신선한 TURN 설정. 없으면 null.
+DuoIceConfig? _freshCachedIce() {
+  final cached = _cachedIce;
+  final at = _cachedIceAt;
+  if (cached == null || at == null) return null;
+  if (_cachedIceUid != FirebaseAuth.instance.currentUser?.uid) return null;
+  if (DateTime.now().difference(at) >= kDuoIceCacheTtl) return null;
+  return cached;
+}
+
+Future<DuoIceConfig> _startIceFetch(
+  void Function(String tag, String msg)? onLog,
+) {
+  final future = _fetchDuoIceConfig(onLog: onLog).whenComplete(() {
+    _inflightIce = null;
+  });
+  _inflightIce = future;
+  return future;
+}
+
+/// 듀오 화면에 들어올 때 부른다. 기다리지 않고 결과도 쓰지 않는다 — 받아 두기만 한다.
+/// 이미 받아 둔 값이 있거나 받는 중이면 아무것도 안 한다. 실패해도 조용히 넘어간다
+/// (통화 시작 때 [loadDuoIceConfig]가 다시 시도한다).
+void prefetchDuoIceConfig({void Function(String tag, String msg)? onLog}) {
+  if (_freshCachedIce() != null || _inflightIce != null) return;
+  unawaited(_startIceFetch(onLog));
+}
+
 /// ICE 설정을 만든다. **TURN을 못 받아도 통화를 막지 않는다** —
 /// 대부분의 망에서는 STUN만으로 붙고, 못 붙는 경우는 호출부가 로그로 안다.
 ///
+/// 받아 둔 설정이 신선하면 그대로 쓰고, 받는 중이면 그 결과를 기다린다.
+///
 /// [onLog]는 위젯의 `_lgDuo`를 그대로 받는다.
 Future<DuoIceConfig> loadDuoIceConfig({
+  void Function(String tag, String msg)? onLog,
+}) {
+  final cached = _freshCachedIce();
+  if (cached != null) {
+    onLog?.call('🧊 [DUO-ICE]', 'turn_cached ${cached.describe()}');
+    return Future<DuoIceConfig>.value(cached);
+  }
+  final inflight = _inflightIce;
+  if (inflight != null) {
+    onLog?.call('🧊 [DUO-ICE]', 'turn_awaiting_prefetch');
+    return inflight;
+  }
+  return _startIceFetch(onLog);
+}
+
+Future<DuoIceConfig> _fetchDuoIceConfig({
   void Function(String tag, String msg)? onLog,
 }) async {
   void lg(String tag, String msg) => onLog?.call(tag, msg);
@@ -104,6 +166,12 @@ Future<DuoIceConfig> loadDuoIceConfig({
       return DuoIceConfig.stunOnly();
     }
     lg('🧊 [DUO-ICE]', 'turn_ready ${parsed.describe()}');
+    // TURN이 들어 있는 성공만 받아 둔다. 실패(STUN만)는 다음에 다시 시도해야 하므로 두지 않는다.
+    if (parsed.hasTurn) {
+      _cachedIce = parsed;
+      _cachedIceUid = FirebaseAuth.instance.currentUser?.uid;
+      _cachedIceAt = DateTime.now();
+    }
     return parsed;
   } on FirebaseFunctionsException catch (e) {
     // 함수가 아직 배포 전이면 'not-found'가 온다. 이건 사고가 아니라

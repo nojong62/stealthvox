@@ -253,7 +253,9 @@ function checkTurnRateLimit(uid) {
 
 exports.createTurnCredential = functions
   .region("us-central1")
-  .runWith({ secrets: [turnSharedSecret] })
+  // minInstances: 앱의 대기 한도(kDuoTurnFetchTimeout, 당시 6초→현재 10초)에 비해 콜드스타트가
+  // 5.7~6.2초 걸려 첫 호출이 시간 초과 → TURN 없이 STUN만으로 붙던 문제(2026-12-02 실측).
+  .runWith({ secrets: [turnSharedSecret], minInstances: 1 })
   .https.onCall(async (data, context) => {
     if (!context.auth || !context.auth.uid) {
       throw new functions.https.HttpsError(
@@ -261,7 +263,14 @@ exports.createTurnCredential = functions
         "Authentication is required."
       );
     }
-    if (await readBlocked(admin.firestore(), context.auth.uid)) {
+    // 차단 확인은 2초까지만 기다린다. 한동안 놀고 난 뒤 첫 Firestore 읽기가 ~5초 걸려
+    // 앱의 6초 제한(kDuoTurnFetchTimeout)을 넘기던 문제(2026-12-02 실측). 시간 초과·읽기 실패는
+    // 통과로 본다(block_check.js의 기존 정책과 같다). 임시 TURN 자격증명은 10분짜리라 영향이 작다.
+    const blocked = await Promise.race([
+      readBlocked(admin.firestore(), context.auth.uid).catch(() => false),
+      new Promise((resolve) => setTimeout(() => resolve(false), 2000)),
+    ]);
+    if (blocked) {
       throw new functions.https.HttpsError(
         "permission-denied",
         "This account is restricted."
