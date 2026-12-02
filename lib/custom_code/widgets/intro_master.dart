@@ -1021,7 +1021,8 @@ class _IntroMasterState extends State<IntroMaster>
             color: Colors.transparent,
             borderRadius: BorderRadius.circular(99),
             child: InkWell(
-              onTap: _openDuoBoard,
+              // Duo 초대 비활성 → 같은 자리에서 로그인/가입(2026-12-03).
+              onTap: _openAuthScreen,
               borderRadius: BorderRadius.circular(99),
               child: Padding(
                 padding:
@@ -1034,7 +1035,7 @@ class _IntroMasterState extends State<IntroMaster>
                     // 화살표는 크기가 정해져 있어 그대로 둔다.
                     Flexible(
                       child: Text(
-                        copy['duoInvite']!,
+                        copy['loginOrJoin']!,
                         maxLines: 2,
                         style: TextStyle(
                           color: Color(0xFFF9FAFC),
@@ -1757,7 +1758,8 @@ class _IntroMasterState extends State<IntroMaster>
       child: GestureDetector(
         key: _taglineKey,
         behavior: HitTestBehavior.opaque,
-        onTap: _showNextTaglinePitch,
+        // 팝업(3장 교대) 비활성 — 내용은 _kTaglinePitches에 그대로 둔다(2026-12-03).
+        onTap: null,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
           decoration: BoxDecoration(
@@ -2093,7 +2095,7 @@ class _IntroMasterState extends State<IntroMaster>
                           ? _buildEnglishTesterGoogleAction()
                           : _buildWelcomeDuoAction(),
                       SizedBox(height: compact ? 4 : 8),
-                      _buildWelcomeLoginAction(),
+                      // 로그인/가입은 위 버튼(구 Duo 초대 자리)이 맡는다.
                       // 가입 보너스 안내 — 서버 grantSignupBonus(폰 한 대당 1시간)와 같은 값.
                       if ((copy['signupBonus'] ?? '').isNotEmpty)
                         Padding(
