@@ -93,8 +93,6 @@ class _IntroMasterState extends State<IntroMaster>
   ];
   static const String _termsEnglishUrl =
       'https://docs.google.com/document/d/1vs2n7kF0GzlejNaZOa1ZnfKbuwuOzOCr7Q5ZvYqmbVs/edit';
-  // 해외 테스터용 Google 바로가기는 종료했다.
-  static const bool _showEnglishTesterGoogleEntry = false;
 
   static const String _privacyEnglishUrl =
       'https://docs.google.com/document/d/1AyK3KM9anwsVo7PaLdYRdxNnwa0MmRHuhxAN7yXbOjk/edit';
@@ -1097,131 +1095,6 @@ class _IntroMasterState extends State<IntroMaster>
     );
   }
 
-  /// Temporary shortcut for overseas testers. It uses the normal Google auth
-  /// and signup-bonus flow, then opens Lobby without the Korean age dialog.
-  Widget _buildEnglishTesterGoogleAction() {
-    final onTap = isLoading
-        ? null
-        : () => _handleUnifiedAuth(
-              SocialAuthService.signInWithGoogle,
-              provider: 'google',
-              englishTesterDirectLobby: true,
-            );
-
-    return Semantics(
-      button: true,
-      label: 'Continue with Google - English tester access',
-      child: AnimatedOpacity(
-        duration: const Duration(milliseconds: 180),
-        opacity: isLoading ? 0.58 : 1,
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(1.2),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF4FD8C5), Color(0xFF7665F1)],
-            ),
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF756BE8).withValues(alpha: 0.24),
-                blurRadius: 24,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: Material(
-            color: const Color(0xFF17191F),
-            borderRadius: BorderRadius.circular(18.8),
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(18.8),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 11,
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF7F7F8),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      alignment: Alignment.center,
-                      child: Image.asset(
-                        'assets/images/google_logo.png',
-                        width: 22,
-                        height: 22,
-                        errorBuilder: (_, __, ___) => const Icon(
-                          Icons.g_mobiledata_rounded,
-                          size: 28,
-                          color: Colors.blue,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            isLoading
-                                ? 'Signing in...'
-                                : 'Continue with Google',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textScaler: _cappedScaler(context, 1.15),
-                            style: const TextStyle(
-                              color: Color(0xFFF6F7FA),
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.15,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            'English tester access',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textScaler: _cappedScaler(context, 1.15),
-                            style: const TextStyle(
-                              color: Color(0xFF9FA4B2),
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.15,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF756BE8).withValues(alpha: 0.18),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 17,
-                        color: Color(0xFFC5C1FF),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildPrimaryAction({
     required String label,
     required VoidCallback? onPressed,
@@ -2086,14 +1959,11 @@ class _IntroMasterState extends State<IntroMaster>
                       // 제목이 세 줄이 된 뒤 더 늘림 — 어차피 아래는 스크롤(10-31).
                       SizedBox(height: veryCompact ? 56 : 92),
                       const Spacer(flex: 5),
-                      if (_kShowStudyTrialButton &&
-                          !_showEnglishTesterGoogleEntry) ...[
+                      if (_kShowStudyTrialButton) ...[
                         _buildWelcomeStudyTrialAction(),
                         const SizedBox(height: 10),
                       ],
-                      _showEnglishTesterGoogleEntry
-                          ? _buildEnglishTesterGoogleAction()
-                          : _buildWelcomeDuoAction(),
+                      _buildWelcomeDuoAction(),
                       SizedBox(height: compact ? 4 : 8),
                       // 로그인/가입은 위 버튼(구 Duo 초대 자리)이 맡는다.
                       // 가입 보너스 안내 — 서버 grantSignupBonus(폰 한 대당 1시간)와 같은 값.
@@ -3217,7 +3087,6 @@ class _IntroMasterState extends State<IntroMaster>
   Future<void> _handleUnifiedAuth(
     Future<dynamic> Function() authFn, {
     String provider = '',
-    bool englishTesterDirectLobby = false,
   }) async {
     debugPrint('[Auth] _handleUnifiedAuth enter');
     setState(() => isLoading = true);
@@ -3274,10 +3143,7 @@ class _IntroMasterState extends State<IntroMaster>
       }
 
       if (!mounted) return;
-      await _checkAgeAndRoute(
-        skipAgeCheck: englishTesterDirectLobby,
-        forceLobby: englishTesterDirectLobby,
-      );
+      await _checkAgeAndRoute();
     } catch (e, stack) {
       debugPrint('[Auth] _handleUnifiedAuth exception: $e');
       debugPrint('[Auth] stack: $stack');
@@ -3294,39 +3160,34 @@ class _IntroMasterState extends State<IntroMaster>
   }
 
   /// 연령 확인 후 라우팅 (소셜/이메일 공통)
-  Future<void> _checkAgeAndRoute({
-    bool skipAgeCheck = false,
-    bool forceLobby = false,
-  }) async {
+  Future<void> _checkAgeAndRoute() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null || !mounted) return;
 
-    if (!skipAgeCheck) {
-      try {
-        final userDoc = await FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .get();
-        final hasBirthYear =
-            userDoc.exists && userDoc.data()?['birthYear'] != null;
-        if (!hasBirthYear && mounted) {
-          final ageCheck = await _showBirthYearDialog();
-          if (ageCheck != _AgeCheck.passed) {
-            await _showAgeCheckRequiredDialog(
-                underAge: ageCheck == _AgeCheck.underAge);
-            await DuoBoardPushService.signOut();
-            FFAppState().remainingTime = 0;
-            FFAppState().remainingTimeLoaded = false;
-            LobbyBrain.lastSyncedUid = null;
-            if (mounted) {
-              setState(() => isLoginMode = true);
-            }
-            return;
+    try {
+      final userDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
+      final hasBirthYear =
+          userDoc.exists && userDoc.data()?['birthYear'] != null;
+      if (!hasBirthYear && mounted) {
+        final ageCheck = await _showBirthYearDialog();
+        if (ageCheck != _AgeCheck.passed) {
+          await _showAgeCheckRequiredDialog(
+              underAge: ageCheck == _AgeCheck.underAge);
+          await DuoBoardPushService.signOut();
+          FFAppState().remainingTime = 0;
+          FFAppState().remainingTimeLoaded = false;
+          LobbyBrain.lastSyncedUid = null;
+          if (mounted) {
+            setState(() => isLoginMode = true);
           }
+          return;
         }
-      } catch (e) {
-        debugPrint('[Auth] birthYear check failed (non-blocking): $e');
       }
+    } catch (e) {
+      debugPrint('[Auth] birthYear check failed (non-blocking): $e');
     }
 
     // 🎫 [GUEST-EXIT] **복구보다 먼저 게스트 딱지를 뗀다.**
@@ -3339,8 +3200,7 @@ class _IntroMasterState extends State<IntroMaster>
     //   기다리는 초대(pendingInviteType == 'duo')가 있으면 손대지 않는다.
     //   그 사람은 지금 막 새 통화의 게스트로 들어가는 길이고,
     //   `_routeAfterAuth`가 StealthRoom으로 보낸다.
-    final bool joiningDuoNext = !forceLobby &&
-        FFAppState().pendingInviteType == 'duo' &&
+    final bool joiningDuoNext = FFAppState().pendingInviteType == 'duo' &&
         FFAppState().duoRoomId.isNotEmpty;
     if (!joiningDuoNext && FFAppState().isGuestSession) {
       FFAppState().isGuestSession = false;
@@ -3365,12 +3225,7 @@ class _IntroMasterState extends State<IntroMaster>
     unawaited(redeemDuoInterpHandoffTickets());
 
     if (!mounted) return;
-    if (forceLobby) {
-      FFAppState().isGuestSession = false;
-      context.goNamed('Lobby');
-    } else {
-      _routeAfterAuth();
-    }
+    _routeAfterAuth();
 
     // The auth-state listener can receive the member before this Intro route
     // finishes being replaced. Recheck on the settled member screen so the Duo
