@@ -1877,7 +1877,77 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
     final String target = (_sessionTargetLang ?? '').trim();
     if (native.isEmpty || target.isEmpty) return false;
     final String spoken = _normLangCode(_sourceLangForMessage(data));
-    return spoken == _normLangCode(target) && spoken != _normLangCode(native);
+    if (spoken == _normLangCode(target) && spoken != _normLangCode(native)) {
+      return true;
+    }
+    // 🌐 대화 언어로 말하다 배울 언어를 **섞은** 줄도 같은 길을 탄다. 공부방은
+    //   한 줄 전체가 대화 언어로 보여야 하므로, 섞인 줄도 전체를 대화 언어로
+    //   옮기고 배울글은 확정 뒤 그 원문에서 새로 만든다(내가 맞게 말한 배울
+    //   언어 구간은 그대로 살린다). 사용자가 이미 고친 줄은 건드리지 않는다.
+    if (data[kMessageUserEditedAtField] != null) return false;
+    return _duoTextMixesTarget(
+        (data['original_text'] ?? '').toString(), native, target);
+  }
+
+  /// 언어 이름 → 글자 계열. 모르는 언어는 빈 값이다.
+  String _scriptOfLanguage(String language) {
+    switch (_normLangCode(language)) {
+      case 'korean':
+        return 'hangul';
+      case 'japanese':
+      case 'chinese':
+        return 'cjk';
+      case 'russian':
+        return 'cyrillic';
+      case 'hindi':
+        return 'devanagari';
+      case 'english':
+      case 'spanish':
+      case 'french':
+      case 'german':
+      case 'portuguese':
+      case 'italian':
+      case 'dutch':
+      case 'vietnamese':
+      case 'indonesian':
+        return 'latin';
+    }
+    return '';
+  }
+
+  /// 🌐 [TWO-LANG] 글자로 보아 [text]에 **배울 언어가 섞여 있는가.**
+  ///
+  /// 대화 언어와 배울 언어가 글자 계열이 달라야 가를 수 있다(한국어↔영어 등).
+  /// 둘 다 라틴 문자(영어↔스페인어)이거나 일본어↔중국어면 글자로 못 가르므로
+  /// false다 — 근거 없이 줄을 옮기지 않는다. 라틴 문자는 상표·약어("iPhone",
+  /// "Wi-Fi")로 어느 언어에나 섞이므로, 낱말 둘 이상에 글자 여섯 이상일 때만
+  /// 섞였다고 본다.
+  bool _duoTextMixesTarget(String text, String native, String target) {
+    final String nativeScript = _scriptOfLanguage(native);
+    final String targetScript = _scriptOfLanguage(target);
+    if (nativeScript.isEmpty || targetScript.isEmpty) return false;
+    if (nativeScript == targetScript) return false;
+    switch (targetScript) {
+      case 'latin':
+        final words = RegExp(r'[A-Za-z\u00C0-\u024F]{2,}').allMatches(text);
+        int letters = 0;
+        for (final m in words) {
+          letters += m.end - m.start;
+        }
+        return words.length >= 2 && letters >= 6;
+      case 'hangul':
+        return RegExp(r'[\uAC00-\uD7A3]').allMatches(text).length >= 2;
+      case 'cjk':
+        return RegExp(r'[\u3040-\u30FF\u4E00-\u9FFF]')
+                .allMatches(text)
+                .length >=
+            2;
+      case 'cyrillic':
+        return RegExp(r'[\u0400-\u04FF]').allMatches(text).length >= 3;
+      case 'devanagari':
+        return RegExp(r'[\u0900-\u097F]').allMatches(text).length >= 3;
+    }
+    return false;
   }
 
   /// 🌐 [TWO-LANG] 공부방을 열기 전에 배울 언어로 말한 Duo 줄을 대화 언어로
@@ -2046,7 +2116,25 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
       return false;
     }
     if (renderToNative) {
-      return _renderStep2AiLineToNative(messageRef, source, duoCall: duoCall);
+      final bool rendered =
+          await _renderStep2AiLineToNative(messageRef, source, duoCall: duoCall);
+      if (!rendered || !duoCall) return rendered;
+      // 🌐 [TWO-LANG] 듀오 줄은 대화 언어로 옮기면 배울글이 비어 있다. 방금
+      //   옮긴 원문에서 곧바로 배울글을 만든다. 이 호출은 renderToNative가
+      //   아니므로 한 번만 돈다.
+      try {
+        final fresh = await messageRef.get();
+        final freshData = fresh.data() as Map<String, dynamic>?;
+        final String nativeText =
+            (freshData?['original_text'] ?? '').toString().trim();
+        if (nativeText.isEmpty) return false;
+        return _performHistoryTargetGeneration(
+            messageRef, nativeText, (_sessionNativeLang ?? '').trim());
+      } catch (error) {
+        debugPrint('[DUO-NATIVE] target chain failed '
+            'msg=${messageRef.id} reason=${error.runtimeType}');
+        return false;
+      }
     }
     // 🩹 [FREE-TALK-LINE-FIX] Free Talk 유저 줄은 대화방에서 이미 유저 낱말을
     //   살린 바른 문장으로 고쳤다. 뜻을 고치지 않았으면 그 문장을 배울글로
@@ -2094,13 +2182,44 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
             'never the corrected $sourceName line',
       );
       final String context = _historyRepairContext(messageRef);
+      // 🌐 [TWO-LANG] 듀오 직접 대화에서 대화 언어로 옮긴 줄이면, 사용자가
+      //   **실제로 한 말**(`original_text_raw`)을 참고로 함께 준다. 배울 언어를
+      //   맞게 말한 구간은 배울글에 그대로 살리기 위해서다. 틀렸거나 줄이
+      //   고쳐졌으면 대화 언어 원문(LINE)을 따른다.
+      String spokenReference = '';
+      final Map<String, dynamic>? cachedLineData =
+          cachedDoc?.data() as Map<String, dynamic>?;
+      if ((cachedLineData?['duo_mode'] ?? '').toString().trim() == 'direct') {
+        try {
+          final fresh = await messageRef.get();
+          final freshData = fresh.data() as Map<String, dynamic>?;
+          if ((freshData?['target_generated_by'] ?? '').toString() ==
+              kDuoNativeRenderMarker) {
+            spokenReference =
+                (freshData?['original_text_raw'] ?? '').toString().trim();
+          }
+        } catch (_) {}
+      }
+      if (spokenReference == source) spokenReference = '';
+      final String spokenRefRule = spokenReference.isEmpty
+          ? ''
+          : '''
+
+SPOKEN LINE — what the speaker actually said before LINE was written in $sourceName. They may have mixed $targetLanguage into it:
+- Where the speaker said something in $targetLanguage and it is correct, natural $targetLanguage that still fits LINE, keep that exact wording in the translation.
+- Where that wording is wrong or unnatural, or no longer matches LINE (LINE may have been edited since), translate from LINE instead.
+- LINE decides the meaning. Never add anything that is in neither. This never changes the corrected $sourceName line.
+''';
       // 🧭 [SUBJECT-HINT] 이 줄이 누구 얘기인지 이미 정해져 있으면 싣는다.
       //   줄마다 호출이 따로 도는 구조라 GPT 혼자서는 사람을 일관되게 못
       //   고른다. 정해진 값을 주는 것이 그 흔들림을 없애는 유일한 길이다.
       final String subjectHint = _subjectHintOf(messageRef.id);
-      final String lineBlock = subjectHint.isEmpty
-          ? 'LINE: $source'
-          : 'SUBJECT: $subjectHint\nLINE: $source';
+      final String lineBlock = (subjectHint.isEmpty
+              ? 'LINE: $source'
+              : 'SUBJECT: $subjectHint\nLINE: $source') +
+          (spokenReference.isEmpty
+              ? ''
+              : '\nSPOKEN LINE: $spokenReference');
       final String userContent = context.isEmpty
           ? lineBlock
           : 'SURROUNDING CONVERSATION:\n$context\n\n$lineBlock';
@@ -2146,7 +2265,7 @@ WHO THE LINE IS ABOUT — read this before you translate:
 - Keep each person's relationship to the speaker exactly as stated. Do not promote, demote, or merge them, and do not invent one who was never mentioned.
 - When a SUBJECT line is given below, who this line is about has already been settled. Take it as decided: the line is about that person, name them the way SUBJECT names them, and do not go hunting through the surrounding lines for someone else.
 - These subject rules serve the TRANSLATION only. Never reach back and change the corrected $sourceName line to match them.
-Reply as JSON: {"original": "<corrected $sourceName line>", "target": "<$targetLanguage translation>"}$styleBlock''',
+${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "target": "<$targetLanguage translation>"}$styleBlock''',
                   },
                   <String, String>{
                     'role': 'user',

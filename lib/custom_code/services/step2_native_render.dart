@@ -127,6 +127,7 @@ Reply as JSON: {"native": "<the line in $nativeLang>"}''',
 }
 
 /// 문서 하나를 옮겨 쓴다. 대화 언어 == 배울 언어면 호출 없이 배울글만 채운다.
+/// [duoCall]이면 배울글은 비워 두고 확정 뒤에 새로 만든다.
 Future<bool> renderStep2MessageToNative({
   required DocumentReference messageRef,
   required String source,
@@ -156,7 +157,12 @@ Future<bool> renderStep2MessageToNative({
   await messageRef.update(<String, dynamic>{
     'original_text': native,
     'original_text_raw': source,
-    'translated_text': source,
+    // 🌐 [TWO-LANG] 듀오 직접 대화는 배울글을 **비워 둔다.** 확정 뒤 이 대화
+    //   언어 원문에서 새로 만든다(`original_text_raw`는 그때 "내가 실제로 한
+    //   말"로 참고된다). 말한 그대로를 싣지 않는 까닭: 배울 언어를 조금 틀리게
+    //   말했다면 그 틀린 문장이 모범 문장 자리에 앉기 때문이다. Step 2 AI 줄은
+    //   AI가 한 말이 이미 바른 문장이라 그대로 싣는다.
+    'translated_text': duoCall ? '' : source,
     'source_lang': nativeLang.trim(),
     'target_generated_by':
         duoCall ? kDuoNativeRenderMarker : kStep2NativeRenderMarker,
