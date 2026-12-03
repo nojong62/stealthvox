@@ -158,6 +158,8 @@ function publicState(s, balance, nowMs) {
     reservedPremium: s.reservedPremium || 0,
     // 앱이 기기 시계가 아니라 (leaseUntilMs − serverNowMs)로 남은 임대를 계산한다.
     serverNowMs: nowMs,
+    // 재연결한 앱이 이어서 번호를 매기도록(마지막 처리 번호 이하는 옛 요청으로 무시된다).
+    lastSeq: s.lastSeq || 0,
     endReason: s.endReason || null,
     heartbeatSeconds: HEARTBEAT_SECONDS,
   };

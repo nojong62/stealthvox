@@ -635,3 +635,21 @@ test("segment roll with no usage since the last log writes nothing", async () =>
   assert.equal(r.segmentSecondsUsed, 0);
   assert.equal(db.logs("u1").length, 0);
 });
+
+test("responses expose lastSeq so a reconnecting app can continue numbering", async () => {
+  const db = dbWith(600);
+  const first = await start(db);
+  assert.equal(first.lastSeq, 0);
+  await call(bs.heartbeat, db, T0 + sec(30), 7);
+  const again = await start(db, {
+    sessionId: "s2", requestId: "r2", resumeSessionId: "s1",
+    resumeToken: first.resumeToken, nowMs: T0 + sec(35),
+  });
+  assert.equal(again.reconnected, true);
+  assert.equal(again.lastSeq, 7);
+  // 이어 매긴 번호는 받아들여지고, 옛 번호는 무시된다
+  const ok = await call(bs.heartbeat, db, T0 + sec(40), 8);
+  assert.notEqual(ok.duplicate, true);
+  const stale = await call(bs.heartbeat, db, T0 + sec(41), 1);
+  assert.equal(stale.duplicate, true);
+});
