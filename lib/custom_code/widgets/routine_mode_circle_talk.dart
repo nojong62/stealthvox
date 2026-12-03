@@ -1,3 +1,5 @@
+import '/custom_code/services/conversation_history.dart';
+import '/custom_code/services/lang_icon_painter.dart';
 import '/custom_code/services/secure_ai_gateway.dart';
 // Automatic FlutterFlow imports
 import '/backend/backend.dart';
@@ -6488,7 +6490,7 @@ $userFixPolicy$finalLanguageRule''';
                 IconButton(
                   icon: CustomPaint(
                     size: const Size(26, 26),
-                    painter: _LangIconPainter(active: _showOriginal),
+                    painter: LangIconPainter(active: _showOriginal),
                   ),
                   tooltip: _showOriginal
                       ? _uiCopy['hideOriginal']
@@ -6950,53 +6952,7 @@ class PreparedAudioCapture {
   }
 }
 
-// ====================================================================
-// 📦 [Box 7-A: ConversationHistory] — 슬라이딩 윈도우 히스토리 관리자
-// 기존 버전 문제: 히스토리가 주석에만 존재, 실제 구현 없음
-// 개선: 2000토큰 슬라이딩 윈도우, 역할 구분, 직렬화 지원
-// ====================================================================
-class ConversationHistory {
-  final int maxTokens;
-  final List<Map<String, String>> _turns = [];
 
-  ConversationHistory({this.maxTokens = 2000});
-
-  /// 대화 한 턴 추가 (role: 'user' | 'assistant')
-  void add(String role, String content) {
-    _turns.add({'role': role, 'content': content});
-    _trim();
-  }
-
-  /// 오래된 턴을 제거하여 토큰 예산 유지
-  /// 💡 토큰 추산: 한국어는 글자당 ~1.8토큰, 영어는 ~0.75토큰
-  void _trim() {
-    while (_estimatedTokens() > maxTokens && _turns.length > 2) {
-      _turns.removeAt(0); // 가장 오래된 턴부터 제거
-    }
-  }
-
-  int _estimatedTokens() {
-    return _turns.fold(0, (total, turn) {
-      final content = turn['content'] ?? '';
-      // 한글 비율에 따라 토큰 추산 조정
-      final koreanChars = RegExp(r'[가-힣]').allMatches(content).length;
-      final ratio = koreanChars / (content.isNotEmpty ? content.length : 1);
-      final tokenRate = 0.75 + (ratio * 1.05); // 영어 0.75 ~ 한국어 1.8
-      return total + (content.length * tokenRate).round();
-    });
-  }
-
-  /// GPT API messages 배열로 직렬화
-  List<Map<String, String>> toMessages() => List.unmodifiable(_turns);
-
-  /// 히스토리를 단순 텍스트로 직렬화 (legacy 시스템 호환)
-  String toPlainText() => _turns
-      .map((t) => '[${t['role']?.toUpperCase()}]: ${t['content']}')
-      .join('\n');
-
-  void clear() => _turns.clear();
-  int get length => _turns.length;
-}
 
 // ====================================================================
 // 📦 [Box 7-B: DeepgramV2VoiceManager] — STT 엔진 (지수 백오프 재연결)
@@ -8782,81 +8738,4 @@ $questionRule
   }
 }
 
-class _LangIconPainter extends CustomPainter {
-  final bool active;
-  const _LangIconPainter({required this.active});
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final r = size.width / 2;
-    final center = Offset(r, r);
-    canvas
-        .clipPath(Path()..addOval(Rect.fromCircle(center: center, radius: r)));
-
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height),
-        Paint()..color = const Color(0xFF1E7DB5));
-    canvas.drawPath(
-      Path()
-        ..moveTo(size.width * 0.05, size.height)
-        ..lineTo(size.width, size.height * 0.05)
-        ..lineTo(size.width, size.height)
-        ..close(),
-      Paint()..color = const Color(0xFF0B4870),
-    );
-    canvas.drawLine(
-      Offset(size.width * 0.04, size.height * 0.96),
-      Offset(size.width * 0.96, size.height * 0.04),
-      Paint()
-        ..color = const Color(0xFFD4AF37)
-        ..strokeWidth = 2.0
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.drawCircle(
-      center,
-      r - 1.5,
-      Paint()
-        ..color = const Color(0xFFD4AF37)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5,
-    );
-
-    final col = active ? Colors.white : const Color(0x61FFFFFF);
-    _drawText(canvas, 'T', Offset(size.width * 0.09, size.height * 0.06),
-        size.width * 0.34, col);
-
-    final dotC = Offset(size.width * 0.63, size.height * 0.23);
-    final dotR = size.width * 0.105;
-    canvas.drawCircle(dotC, dotR, Paint()..color = const Color(0xFFE03030));
-    canvas.drawCircle(
-        dotC, dotR * 0.45, Paint()..color = const Color(0xFFFF6060));
-    canvas.drawCircle(
-        dotC,
-        dotR,
-        Paint()
-          ..color = const Color(0xBBFFFFFF)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.8);
-
-    _drawText(canvas, 'T', Offset(size.width * 0.55, size.height * 0.58),
-        size.width * 0.34, col);
-  }
-
-  void _drawText(
-      Canvas canvas, String text, Offset offset, double fontSize, Color color) {
-    final painter = TextPainter(
-      text: TextSpan(
-          text: text,
-          style: TextStyle(
-              color: color,
-              fontSize: fontSize,
-              fontWeight: FontWeight.bold,
-              height: 1.0)),
-      textDirection: ui.TextDirection.ltr,
-    )..layout();
-    painter.paint(canvas, offset);
-  }
-
-  @override
-  bool shouldRepaint(_LangIconPainter oldDelegate) =>
-      oldDelegate.active != active;
-}
