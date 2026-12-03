@@ -494,6 +494,7 @@ class ServerBillingEngine {
 
   void _handleEnded(BillingServerState state) {
     final reason = state.endReason ?? '';
+    print('[BILLING-DIAG] engine ended reason=$reason');
     _setGrace(false, null);
     switch (reason) {
       case 'balance':
@@ -607,6 +608,7 @@ class ServerBillingEngine {
   /// 앱의 의도를 먼저 정지로 바꾸고(즉시 화면 정지), 서버에는 진행 중인 호출이
   /// 끝난 뒤 차례로 반영한다. 호출이 실패해도 서버가 임대 만료까지만 과금한다.
   Future<void> pause() {
+    print('[BILLING-DIAG] engine.pause phase=$_phase inGrace=$_inGrace');
     if (_desired == _Desired.stopped || !_alive) return Future<void>.value();
     _desired = _Desired.paused;
     if (_phase == BillingEnginePhase.active || _phase == BillingEnginePhase.offline) {

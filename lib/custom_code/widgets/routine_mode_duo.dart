@@ -1440,6 +1440,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
   /// 게스트 회원의 잔액이 0이 됐다 — 초대자(회원)에게 알린다.
   Future<void> _reportPartnerBalanceEmpty(String reason) async {
+    print('[DUO-DIAG] reportPartnerBalanceEmpty reason=$reason '
+        'already=$_partnerEmptyReported');
     if (_partnerEmptyReported) return;
     _partnerEmptyReported = true;
     _lgDuo('[DUO-PAY]', 'partner_balance_empty reason=$reason');
@@ -1451,6 +1453,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   }
 
   void _onGuestBalanceGrace() {
+    print('[DUO-DIAG] guestGrace host=$_amIHost guestBilling=$_guestBilling '
+        'partnerIsMember=$_partnerIsMember '
+        'grace=${BillingTicker.instance.balanceGraceActive.value}');
     if (_amIHost || !_guestBilling || _partnerIsMember != true) return;
     if (!BillingTicker.instance.balanceGraceActive.value) return;
     unawaited(_reportPartnerBalanceEmpty('grace'));
@@ -1511,6 +1516,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
   /// 초대자(회원)에게: 상대 회원 잔액이 없다. 대신 내면 계속, 아니면 종료.
   Future<void> _askCoverPartner() async {
+    print('[DUO-DIAG] askCoverPartner shown');
     final copy = DuoInviteCopy.forSystemLocale();
     // ⏱️ 답이 없으면 거절로 본다(2026-11-10 실장님). 창을 띄워 둔 채 통화를
     //   이어가면 상대 몫을 아무도 내지 않기 때문이다.
@@ -7928,6 +7934,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         // 🆕 [과금정책] 게스트 입장 확정 시 과금 시작 / 퇴장 시 정지
         if (partnerJoined) {
           _talkHostRoom = data['talkHostRoom'] == true;
+          print('[DUO-DIAG] hostDoc partnerBalanceEmpty='
+              '${data['partnerBalanceEmpty']} member=$_iAmMember '
+              'covers=$_hostCoversPartner prompted=$_partnerEmptyPromptShown');
           _startDuoBilling();
           // 💰 [DUO-PAY] 상대 회원 잔액이 없다 — 대신 낼지 한 번 묻는다.
           if (_iAmMember &&
@@ -8336,6 +8345,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   }
 
   Future<void> _handleAutoSaveAndExit([String reason = 'user_exit']) async {
+    print('[DUO-DIAG] autoSaveAndExit reason=$reason');
     _lgDuo(
       '[DUO-EXIT]',
       'requested reason=$reason role=$_myRole mode=$_effectiveDuoMode '

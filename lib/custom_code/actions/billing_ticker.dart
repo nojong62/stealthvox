@@ -766,6 +766,7 @@ class BillingTicker with WidgetsBindingObserver {
   }
 
   void _onServerGrace(bool active, DateTime? until) {
+    print('[BILLING-DIAG] onServerGrace active=$active until=$until');
     _setNotifier(balanceGraceActive, active,
         '[BILLING] grace=${active ? 'on' : 'off'} (server)');
     if (active) _showExhaustionGraceNotice();
@@ -1217,6 +1218,8 @@ class BillingTicker with WidgetsBindingObserver {
 
   void pause() {
     if (_paused) return; // 이중 호출 방지
+    print('[BILLING-DIAG] pause() server=$_serverModeActive caller=' +
+        StackTrace.current.toString().split(String.fromCharCode(10)).skip(1).take(4).join(' | '));
     if (_serverModeActive) {
       _pauseServerMode();
       return;
