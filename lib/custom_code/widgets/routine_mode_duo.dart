@@ -1334,8 +1334,60 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         tier: VoiceTierSession.active,
       );
 
+  // ── 💰 [서버 세션] 회원의 Duo 과금은 서버가 판정한다 ──────────────────────
+  //   누가 얼마를 내는지(몫·배율)는 서버가 방과 회원 장부를 읽어 정한다. 이 화면은
+  //   "게스트가 입장했다 / 방이 바뀌었다 / 나간다"만 알린다. 방 문서에 앱이 쓴 값
+  //   (hostIsMember·hostCoversPartner)은 서버 판정에 쓰이지 않는다.
+  //   비회원은 낼 몫이 없어 옛 경로(무료)로 둔다.
+  bool get _useServerDuoBilling =>
+      _iAmMember && BillingTicker.instance.duoServerAvailable;
+
+  bool _duoShareListening = false;
+
+  void _onDuoShareChanged() {
+    final share = BillingTicker.instance.duoShare.value;
+    if (_amIHost || share.isEmpty) return;
+    // 게스트: 서버가 내 몫을 없앴으면(대신 내기·무료) 무료 게스트로 돌아간다.
+    final paying = share == 'own' || share == 'both';
+    _guestBilling = paying;
+    DuoPartnerPays.active = paying;
+    _lgDuo('[DUO-PAY]', 'server_share=$share guest_billing=$paying');
+  }
+
+  void _startDuoBillingServer() {
+    if (!_duoShareListening) {
+      _duoShareListening = true;
+      BillingTicker.instance.duoShare.addListener(_onDuoShareChanged);
+    }
+    if (!_amIHost) {
+      // 낼지 말지는 서버가 정한다. 결과가 올 때까지는 자기 몫으로 보고 연다.
+      _guestBilling = true;
+      DuoPartnerPays.active = true;
+    }
+    BillingTicker.instance.setSessionIdentifiers(
+      sessionDocId: _myHistoryRef?.id,
+      roomId: _duoSessionRef?.id ?? widget.roomId,
+    );
+    BillingTicker.instance.setRate(billingRateFor(VoiceTierSession.active));
+    BillingTicker.instance.start();
+    resetBillingIdle();
+    if (!_billingStarted) {
+      _billingStarted = true;
+      BillingTicker.instance.logMode('duo');
+    } else {
+      BillingTicker.instance.duoSync('room_changed');
+    }
+    if (BillingTicker.instance.isPaused) {
+      BillingTicker.instance.resume();
+    }
+  }
+
   /// 몫이 바뀔 때마다 다시 불러도 된다(배율만 갈아 끼운다).
   void _startDuoBilling() {
+    if (_useServerDuoBilling) {
+      _startDuoBillingServer();
+      return;
+    }
     final rate = _duoBillingRate;
     _lgDuo(
       '[DUO-PAY]',
@@ -1407,6 +1459,15 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   /// 게스트가 듣는 방 문서. 초대자가 대신 내기로 하면 내 차감을 멈춘다.
   void _onGuestSessionDoc(Map<String, dynamic> data) {
     if (_amIHost) return;
+    if (_useServerDuoBilling) {
+      // 서버 전용 칸(hostCoversPartnerServer)만 본다. 서버가 내 세션을 닫아 준다.
+      if (data['hostCoversPartnerServer'] == true && !_hostCoversPartner) {
+        _hostCoversPartner = true;
+        _lgDuo('[DUO-PAY]', 'host_covers_partner(server)');
+        BillingTicker.instance.duoSync('host_covers');
+      }
+      return;
+    }
     if (data['hostCoversPartner'] == true && !_hostCoversPartner) {
       _hostCoversPartner = true;
       _lgDuo('[DUO-PAY]', 'host_covers_partner');
@@ -1495,6 +1556,21 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     if (!mounted || _isExiting) return;
     _lgDuo('[DUO-PAY]', 'cover_partner answer=$ok');
     if (ok == true) {
+      if (_useServerDuoBilling) {
+        // 서버가 게스트 잔액 소진을 확인하고 방에 기록한다(앱이 쓰는 값은 판정에 안 쓴다).
+        final roomId = _duoSessionRef?.id ?? widget.roomId;
+        final approved = roomId != null &&
+            await BillingTicker.instance.approveDuoCover(roomId);
+        if (!mounted || _isExiting) return;
+        _lgDuo('[DUO-PAY]', 'server_cover approved=$approved');
+        if (approved) {
+          _hostCoversPartner = true;
+          BillingTicker.instance.duoSync('cover_approved');
+        } else {
+          unawaited(_handleAutoSaveAndExit('partner_balance_declined'));
+        }
+        return;
+      }
       _hostCoversPartner = true;
       try {
         await _duoSessionRef?.update({'hostCoversPartner': true});
@@ -2446,6 +2522,11 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     _releasePartnerPays();
     BillingTicker.instance.balanceGraceActive
         .removeListener(_onGuestBalanceGrace);
+    if (_duoShareListening) {
+      BillingTicker.instance.duoShare.removeListener(_onDuoShareChanged);
+      _duoShareListening = false;
+      unawaited(BillingTicker.instance.endSession());
+    }
     WidgetsBinding.instance.removeObserver(this);
     _promoCallTicker?.cancel();
     _promoRemaining.dispose();

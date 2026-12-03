@@ -48,6 +48,13 @@ enum EngineStartOutcome {
 
   /// 시작 도중 종료·새 시작이 와서 이 시작은 버려졌다.
   cancelled,
+
+  /// Duo: 이 통화에서 내가 낼 몫이 없어 서버가 세션을 만들지 않았다(무료 구간).
+  notBillable,
+
+  /// Duo: 서버가 아직 이 방의 입장을 확인하지 못했다(방 문서 반영 전 등).
+  /// 종료 사유가 아니다 — 방 문서가 바뀔 때 다시 시도한다.
+  roomNotReady,
 }
 
 class ServerBillingCallbacks {
@@ -58,8 +65,17 @@ class ServerBillingCallbacks {
     required this.onTerminated,
     required this.onOffline,
     this.onAiBlocked,
+    this.onShare,
+    this.onShareEnded,
     this.log,
   });
+
+  /// Duo: 서버가 정한 내 몫(none | own | both)이 바뀌었다.
+  final void Function(String share)? onShare;
+
+  /// Duo: 상대가 나갔거나(partner_left) 호스트가 대신 내기로 해서(covered)
+  /// 내 세션이 닫혔다. 방은 계속된다 — 종료 안내가 아니다.
+  final void Function(String reason)? onShareEnded;
 
   /// 화면에 보일 잔여 시간(프리미엄 초).
   final void Function(int premiumSeconds) onRemaining;
@@ -123,6 +139,8 @@ class ServerBillingEngine {
   String get tier => _tier;
 
   BillingServerState? _last;
+  String _share = '';
+  String get share => _share;
   double _rate = 1.0;
   double get rate => _rate;
 
@@ -205,6 +223,11 @@ class ServerBillingEngine {
       // 시작 응답을 기다리는 사이 종료가 왔다. 서버에 열린 세션은 종료 요청이 닫는다.
       return EngineStartOutcome.cancelled;
     }
+    if (state.ok && !state.billable) {
+      _phase = BillingEnginePhase.idle;
+      _noteShare(state.share);
+      return EngineStartOutcome.notBillable;
+    }
     if (!state.ok) {
       _phase = BillingEnginePhase.idle;
       switch (state.reason) {
@@ -215,6 +238,11 @@ class ServerBillingEngine {
           return EngineStartOutcome.otherDeviceActive;
         case 'unsupported_mode':
           return EngineStartOutcome.unsupported;
+        case 'not_joined':
+        case 'room_not_found':
+        case 'not_participant':
+        case 'room_required':
+          return EngineStartOutcome.roomNotReady;
         default:
           _log('start refused ${state.reason}');
           return EngineStartOutcome.failed;
@@ -316,6 +344,7 @@ class ServerBillingEngine {
       _failures = 0;
       _onReachable();
       _apply(state);
+      if (state.needsRefresh) unawaited(refresh()); // Duo: 방이 바뀌었다 — 몫을 다시 맞춘다
     } on BillingClientException catch (e) {
       _log('heartbeat failed $e');
       if (!_alive || epoch != _epoch) return;
@@ -409,6 +438,7 @@ class ServerBillingEngine {
     }
     _last = state;
     _rate = state.rate;
+    _noteShare(state.share);
     _baseDisplay = state.displayPremium;
     _baseAtMs = _nowMs();
     if (state.isEnded) {
@@ -482,11 +512,39 @@ class ServerBillingEngine {
       case 'normal':
         _finish();
         break;
+      case 'partner_left':
+      case 'covered':
+        // 몫이 사라졌을 뿐 방은 계속된다. 새 세션을 열지 않고 알리기만 한다.
+        _finish();
+        callbacks.onShareEnded?.call(reason);
+        break;
       default:
         // max_duration, lease_expired, pause_timeout, paused_in_grace …
         // 이어서 쓸 수 있으니 조용히 새 세션을 연다.
         unawaited(_restart(reason));
     }
+  }
+
+  void _noteShare(String share) {
+    if (share.isEmpty || share == _share) return;
+    _share = share;
+    callbacks.onShare?.call(share);
+  }
+
+  /// Duo: 방이 바뀌었다(상대 입장·이탈, 대신 내기, 통화 방식 확정) — 서버가 몫·배율을 다시 정한다.
+  Future<void> refresh() {
+    if (_desired == _Desired.stopped || !_alive) return Future<void>.value();
+    final epoch = _epoch;
+    return _exclusive(() async {
+      if (!_alive || epoch != _epoch || !client.hasSession) return;
+      try {
+        final state = await client.refresh();
+        if (!_alive || epoch != _epoch) return;
+        _apply(state);
+      } on BillingClientException catch (e) {
+        _log('refresh failed $e'); // 다음 하트비트의 힌트가 다시 알려 준다
+      }
+    });
   }
 
   void _finish() {
@@ -517,6 +575,8 @@ class ServerBillingEngine {
     switch (outcome) {
       case EngineStartOutcome.started:
       case EngineStartOutcome.cancelled:
+      case EngineStartOutcome.notBillable:
+      case EngineStartOutcome.roomNotReady:
         break;
       case EngineStartOutcome.insufficientBalance:
         _finish();
@@ -632,7 +692,8 @@ class ServerBillingEngine {
 
   /// 배율(음성 등급)이 바뀌었다 — 세션의 배율은 시작 때 정해지므로 새 구간으로 연다.
   Future<void> changeTier(String tier) async {
-    if (tier == _tier || !isRunning) {
+    // Duo의 등급은 서버가 방을 보고 정한다(요청 등급은 시작 때만 쓴다).
+    if (tier == _tier || !isRunning || _mode == 'duo') {
       _tier = tier;
       return;
     }

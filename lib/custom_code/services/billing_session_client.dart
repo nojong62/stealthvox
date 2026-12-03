@@ -38,7 +38,19 @@ class BillingServerState {
     this.segmentSecondsUsed,
     this.retryAfterMs,
     this.heartbeatSeconds = 30,
+    this.billable = true,
+    this.share = '',
+    this.needsRefresh = false,
   });
+
+  /// Duo: false면 이 통화에서 내가 낼 몫이 없다(서버가 세션을 만들지 않았다).
+  final bool billable;
+
+  /// Duo: 서버가 정한 내 몫(none | own | both). Duo가 아니면 빈 문자열.
+  final String share;
+
+  /// Duo 하트비트: 방이 바뀌어 몫·배율을 다시 맞춰야 한다는 서버의 힌트.
+  final bool needsRefresh;
 
   final bool ok;
   final String? reason;
@@ -100,6 +112,9 @@ class BillingServerState {
       retryAfterMs:
           m['retryAfterMs'] is num ? _int(m['retryAfterMs']) : null,
       heartbeatSeconds: _int(m['heartbeatSeconds'], 30),
+      billable: m['billable'] != false,
+      share: (m['share'] as String?) ?? '',
+      needsRefresh: m['needsRefresh'] == true,
     );
   }
 }
@@ -396,6 +411,9 @@ class BillingSessionClient {
   Future<BillingServerState> heartbeat() => _signal('billingHeartbeat');
   Future<BillingServerState> pause() => _signal('pauseBillingSession');
   Future<BillingServerState> resume() => _signal('resumeBillingSession');
+
+  /// Duo: 방이 바뀐 뒤 서버가 내 몫·배율을 다시 정하게 한다.
+  Future<BillingServerState> refresh() => _signal('refreshBillingSession');
 
   /// 10분 구간 정산. 성공(또는 이미 처리됨)이면 true.
   Future<bool> roll() async {

@@ -143,12 +143,12 @@ void main() {
     BillingServerFlag.debugOverride = null;
   });
 
-  test('mode mapping: only the four supported app modes go to the server', () {
+  test('mode mapping: only the five supported app modes go to the server', () {
     expect(serverBillingModeFor('circle_talk'), 'circle_talk');
     expect(serverBillingModeFor('scenario_talk'), 'scenario_talk');
     expect(serverBillingModeFor('history'), 'history');
     expect(serverBillingModeFor('history_list'), 'history_keepers');
-    expect(serverBillingModeFor('duo'), isNull);
+    expect(serverBillingModeFor('duo'), 'duo');
     expect(serverBillingModeFor('anything_else'), isNull);
   });
 
@@ -204,14 +204,26 @@ void main() {
     expect(t.calls, isEmpty);
   });
 
-  scenario('Duo stays on the old engine and ends a running server session', (tester) async {
+  scenario('Duo opens its own server session (mode duo) after ending the running one', (tester) async {
     t.script.add(('startBillingSession', st(extra: {'resumeToken': 'tok'})));
     await enterRoom(tester, 'circle_talk');
     t.script.add(('endBillingSession', st(status: 'ended', endReason: 'normal')));
+    t.script.add(('startBillingSession', st(extra: {'resumeToken': 'tok2', 'share': 'own'})));
+    ticker.logMode('duo');
+    await settle(tester);
+    expect(ticker.serverModeActive, true);
+    expect(t.calls, ['startBillingSession', 'endBillingSession', 'startBillingSession']);
+    expect(t.payloads.last['mode'], 'duo');
+    expect(ticker.duoShare.value, 'own');
+  });
+
+  scenario('Duo with nothing to pay (billable:false) leaves server mode without ending anything', (tester) async {
+    t.script.add(('startBillingSession', {'ok': true, 'billable': false, 'share': 'none', 'remainingTime': 500, 'serverNowMs': 1}));
     ticker.logMode('duo');
     await settle(tester);
     expect(ticker.serverModeActive, false);
-    expect(t.calls, ['startBillingSession', 'endBillingSession']);
+    expect(ticker.duoShare.value, 'none');
+    expect(t.calls, ['startBillingSession']);
   });
 
   scenario('pause and resume go to the server; idle resume does not open a new session', (tester) async {

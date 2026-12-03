@@ -180,6 +180,8 @@ String? serverBillingModeFor(String appMode) {
       return 'history';
     case 'history_list': // Keepers
       return 'history_keepers';
+    case 'duo':
+      return 'duo';
   }
   return null;
 }
@@ -579,6 +581,60 @@ class BillingTicker with WidgetsBindingObserver {
   /// 지금 이 방이 서버 세션 방식으로 과금되는가.
   bool get serverModeActive => _serverModeActive;
 
+  /// Duo: 서버가 정한 내 몫('' 아직 모름 | none | own | both). 방 화면이 지켜본다.
+  final ValueNotifier<String> duoShare = ValueNotifier<String>('');
+
+  /// Duo 통화를 서버 세션으로 과금할 수 있는가(스위치 켜짐 + 로그인 + 체험 아님).
+  /// 회원 여부는 화면이 따로 거른다(비회원은 몫이 없어 옛 경로로 둔다).
+  bool get duoServerAvailable =>
+      BillingServerFlag.enabled &&
+      _currentUid() != null &&
+      !StudyTrialSession.active;
+
+  /// Duo: 방이 바뀌었다 — 세션이 있으면 몫·배율을 다시 맞추고, 없으면(무료였다가
+  /// 몫이 생긴 경우 등) 다시 시작을 시도한다.
+  DateTime? _lastDuoSyncAt;
+
+  void duoSync(String reason) {
+    if (_sessionMode != 'duo' || !duoServerAvailable) return;
+    // 방 문서는 자주 바뀐다. 일반 변화는 10초에 한 번만 서버에 묻는다(놓친 것은
+    // 하트비트의 needsRefresh 힌트가 알려 준다). 대신 내기 같은 확정 사건은 바로 보낸다.
+    final now = DateTime.now();
+    if (reason == 'room_changed' &&
+        _lastDuoSyncAt != null &&
+        now.difference(_lastDuoSyncAt!) < const Duration(seconds: 10)) {
+      return;
+    }
+    _lastDuoSyncAt = now;
+    _addBillingLog('[BILLING] duo sync reason=$reason');
+    _serverFire(() async {
+      final engine = await _ensureEngine();
+      if (engine == null) return;
+      if (engine.isRunning && engine.mode == 'duo') {
+        await engine.refresh();
+      } else {
+        _serverModeActive = true;
+        await _serverEnter('duo', false);
+      }
+    });
+  }
+
+  /// Duo: 호스트가 게스트 몫까지 대신 내기로 승인한다(서버가 조건을 확인하고 방에 기록).
+  Future<bool> approveDuoCover(String roomId) async {
+    try {
+      final result = await FirebaseBillingTransport().call(
+        'approveDuoCover',
+        {'roomId': roomId},
+        timeout: const Duration(seconds: 8),
+      );
+      _addBillingLog('[BILLING] duo cover approve ok=${result['ok']} reason=${result['reason']}');
+      return result['ok'] == true;
+    } catch (e) {
+      _addBillingLog('[BILLING] duo cover approve failed: $e');
+      return false;
+    }
+  }
+
   /// 서버 방식을 쓸 조건: 스위치 켜짐 + 과금 대상(게스트·체험 아님) + 로그인.
   bool _shouldUseServer() =>
       BillingServerFlag.enabled && !_billingSuppressed && _currentUid() != null;
@@ -630,6 +686,14 @@ class BillingTicker with WidgetsBindingObserver {
       onTerminated: _onServerTerminated,
       onOffline: _onServerOffline,
       onAiBlocked: _onServerAiBlocked,
+      onShare: (share) => duoShare.value = share,
+      onShareEnded: (reason) {
+        _addBillingLog('[BILLING] duo share ended: $reason');
+        _serverModeActive = false;
+        _paused = true;
+        _updateBillingState();
+        duoShare.value = 'none';
+      },
       log: _addBillingLog,
     );
     final factory = debugEngineFactory;
@@ -802,6 +866,16 @@ class BillingTicker with WidgetsBindingObserver {
         break;
       case EngineStartOutcome.cancelled:
         break; // 시작 도중 종료됐다 — 알릴 것이 없다
+      case EngineStartOutcome.notBillable:
+        // Duo: 내가 낼 몫이 없다(무료 구간). 서버 세션이 없으므로 서버 방식 표시를 끈다.
+        _serverModeActive = false;
+        _paused = true;
+        _addBillingLog('[BILLING] duo not billable share=${engine.share}');
+        _updateBillingState();
+        break;
+      case EngineStartOutcome.roomNotReady:
+        _addBillingLog('[BILLING] duo room not ready — will retry on room change');
+        break;
       case EngineStartOutcome.unsupported:
         _fallBackToLegacy();
         break;
