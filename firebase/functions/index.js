@@ -112,6 +112,16 @@ const studyTrial = require("./study_trial").createStudyTrial({admin});
 exports.startStudyTrial = studyTrial.startStudyTrial;
 const signupBonus = require("./signup_bonus");
 
+// 서버 세션·예약·정산 (설계서 docs/billing_server_session_design.md). 새 앱 전용.
+// 옛 deductRemainingTime은 이전 기간 동안 그대로 둔다.
+const billingSessions = require("./billing_session_functions").createBillingSessionFunctions({ admin });
+exports.startBillingSession = billingSessions.startBillingSession;
+exports.billingHeartbeat = billingSessions.billingHeartbeat;
+exports.pauseBillingSession = billingSessions.pauseBillingSession;
+exports.resumeBillingSession = billingSessions.resumeBillingSession;
+exports.endBillingSession = billingSessions.endBillingSession;
+exports.sweepBillingSessions = billingSessions.sweepBillingSessions;
+
 // 쿠폰 코드 (스토어 입력칸 + 관리자 웹 발급). firebase/functions/coupons.js
 const coupons = require("./coupons").createCouponFunctions({admin});
 exports.redeemCoupon = coupons.redeemCoupon;
