@@ -33,6 +33,7 @@ import '/custom_code/services/study_access.dart';
 import '/custom_code/services/guide_ui_localization.dart';
 import '/custom_code/services/openai_transcribe_service.dart';
 import '/custom_code/services/tts_model_policy.dart';
+import '/custom_code/services/voice_tier.dart';
 import '/custom_code/services/deepgram_prewarm_session.dart'
     show deepgramLanguageCode;
 import '/custom_code/services/origin_language_session.dart'
@@ -407,6 +408,9 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
   @override
   void initState() {
     super.initState();
+    // Keepers 소리·요금은 로비에서 고른 음성을 따른다. 이전 방에서 남은 등급이
+    // 섞이지 않게 목록에 들어올 때 맞춘다.
+    VoiceTierSession.activate(lobbyVoiceTier, reason: 'study_list_lobby');
     _fetchApiKey();
     _gatewayKeeper.start();
     // 과금은 Keepers 필터 진입 시에만 시작한다.
@@ -2027,7 +2031,9 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
     // STEP 1: 응용 문장 생성
     _generateKeeperAppText(baseText);
 
-    BillingTicker.instance.setRate(BillingRate.full);
+    // 소리는 VoiceTierSession.active를 따르므로(speechPayload의 voice_tier) 요금도 같은
+    // 등급으로 맞춘다. 기본 음성으로 들으면서 1배로 깎이지 않게 한다.
+    BillingTicker.instance.setRate(billingRateFor(VoiceTierSession.active));
 
     showModalBottomSheet(
       context: context,
@@ -2059,7 +2065,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
         },
       ),
     ).whenComplete(() {
-      BillingTicker.instance.setRate(BillingRate.full);
+      BillingTicker.instance.setRate(billingRateFor(VoiceTierSession.active));
       _keeperDialogSetState = null;
       if (_keeperIsRecording) {
         _keeperRecorder?.stop().catchError((_) => null);

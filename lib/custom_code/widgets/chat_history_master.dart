@@ -3717,7 +3717,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
       _isPlayingAppAudio = false;
     });
     _generateAppText(baseText);
-    BillingTicker.instance.setRate(billingRateFor(VoiceTierSession.active)); // 튜터링 구간 full rate
+    BillingTicker.instance.setRate(billingRateFor(VoiceTierSession.active)); // 튜터링 구간(소리와 같은 등급)
 
     showModalBottomSheet(
       context: context,
@@ -3746,7 +3746,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
       ),
     ).whenComplete(() {
       BillingTicker.instance
-          .setRate(billingRateFor(VoiceTierSession.active)); // 튜터링 종료 (배율은 하나뿐이라 그대로)
+          .setRate(billingRateFor(VoiceTierSession.active)); // 튜터링 종료(등급은 그대로)
       _dialogSetState = null;
       if (_appIsRecording) {
         appAudioRecorder.stop().ignore();
