@@ -556,6 +556,8 @@
     "p3SpeakAlong": "[\"AI와 함께 말해 보세요\"]",
     "p3Compare": "[\"녹음을 비교해 보세요\"]",
     "voiceSection": "[\"음성\"]",
+    "timeLoadFailed": "[\"시간을 불러오지 못했어요\"]",
+    "timeLoadRetry": "[\"다시 시도\"]",
     "timeLeftBasicNote": "[\"기본 음성 기준 시간\"]",
     "voiceTierTitle": "[\"연습 음성 선택\"]",
     "voiceTierPremium": "[\"HD 음성\"]",

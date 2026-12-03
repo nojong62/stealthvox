@@ -219,6 +219,7 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
     );
     setState(() {
       isLoading = true;
+      _timeLoadFailed = false;
       // 계정이 바뀐 경우(다른 uid 또는 최초 동기화)에만 로딩 상태로 되돌린다.
       // 같은 계정으로 재진입한 경우에는 이미 세팅된 값을 그대로 유지한다.
       if (!isSameAccountAsLastSync) {
@@ -296,9 +297,23 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
 
   int _remainingRetryCount = 0;
 
+  /// 재시도까지 모두 실패해 안내와 "다시 시도" 버튼을 보여야 하는가.
+  bool _timeLoadFailed = false;
+
+  void _retryRemainingTimeLoad() {
+    setState(() => _timeLoadFailed = false);
+    _remainingRetryCount = 0;
+    unawaited(_initializeLobbyData());
+  }
+
   /// 잔여 시간 읽기에 실패했을 때 몇 초 뒤 다시 읽는다(최대 3번).
   void _scheduleRemainingTimeRetry() {
-    if (_remainingRetryCount >= 3) return;
+    if (_remainingRetryCount >= 3) {
+      if (mounted && !FFAppState().remainingTimeLoaded) {
+        setState(() => _timeLoadFailed = true);
+      }
+      return;
+    }
     _remainingRetryCount++;
     Future<void>.delayed(Duration(seconds: 2 * _remainingRetryCount), () async {
       if (!mounted || FFAppState().remainingTimeLoaded) return;
@@ -700,7 +715,23 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
         );
 
     Widget value;
-    if (!appState.remainingTimeLoaded) {
+    if (!appState.remainingTimeLoaded && _timeLoadFailed && !isLoading) {
+      value = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            _surfaceCopy['timeLoadFailed'],
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: _kLobbyDanger, fontSize: 13),
+          ),
+          const SizedBox(height: 6),
+          TextButton(
+            onPressed: _retryRemainingTimeLoad,
+            child: Text(_surfaceCopy['timeLoadRetry']),
+          ),
+        ],
+      );
+    } else if (!appState.remainingTimeLoaded) {
       value = const SizedBox(
         height: 30,
         width: 30,
