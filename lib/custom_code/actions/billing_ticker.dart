@@ -184,6 +184,36 @@ String? serverBillingModeFor(String appMode) {
   return null;
 }
 
+/// 닫는 중에 들어온 "새 구간 열기" 요청(닫기가 끝난 뒤 이 시각 기준으로 연다).
+class _DeferredOpen {
+  const _DeferredOpen({required this.reason, required this.before, required this.at});
+  final String reason;
+  final int before;
+  final DateTime at;
+}
+
+/// 닫기 시작 시점에 복사해 둔 구간 값.
+class _ClosingSegment {
+  const _ClosingSegment({
+    required this.before,
+    required this.after,
+    required this.startedAt,
+    required this.requestId,
+    required this.mode,
+    required this.rate,
+    required this.roomId,
+    required this.sessionDocId,
+  });
+  final int before;
+  final int after;
+  final DateTime startedAt;
+  final String requestId;
+  final String mode;
+  final double rate;
+  final String roomId;
+  final String sessionDocId;
+}
+
 class BillingTicker with WidgetsBindingObserver {
   static final BillingTicker instance = BillingTicker._();
   BillingTicker._() {
@@ -440,6 +470,7 @@ class BillingTicker with WidgetsBindingObserver {
   int _sessionBeforeSeconds = 0;
   DateTime? _sessionStartTime;
   bool _usageLogSaved = false;
+  _DeferredOpen? _deferredOpen;
   int _usageLogSequence = 0;
   String _usageLogRequestId = '';
   String? _sessionDocIdForUsage;
@@ -552,7 +583,11 @@ class BillingTicker with WidgetsBindingObserver {
   bool _shouldUseServer() =>
       BillingServerFlag.enabled && !_billingSuppressed && _currentUid() != null;
 
-  /// 시험에서 로그인 계정·엔진을 바꿔 끼운다(운영에서는 쓰지 않는다).
+  /// 시험에서 로그인 계정·엔진·서버 보고 통로를 바꿔 끼운다(운영에서는 쓰지 않는다).
+  @visibleForTesting
+  static Future<void> Function(Map<String, dynamic> data)? debugUsageLogSender;
+  @visibleForTesting
+  static Future<void> Function(int seconds, String requestId)? debugDeductSender;
   @visibleForTesting
   static String? Function()? debugUidProvider;
   @visibleForTesting
@@ -638,6 +673,20 @@ class BillingTicker with WidgetsBindingObserver {
     _sessionMode = '';
     _fractionalDebt = 0;
     _sessionElapsedSeconds = 0;
+    // 옛 엔진의 구간·보고 상태(시험이 서로 새지 않게)
+    _deferredOpen = null;
+    _segmentClosing = false;
+    _usageLogSaved = false;
+    _lastCloseFailed = false;
+    _sessionStartTime = null;
+    _unflushedDeducted = 0;
+    _pendingFlushSeconds = 0;
+    _pendingFlushRequestId = '';
+    _flushInFlight = null;
+    _recoverableLifecyclePause = false;
+    _wasRunningBeforeBackground = false;
+    _lifecyclePauseTimer?.cancel();
+    _lifecyclePauseTimer = null;
     balanceExhausted.value = false;
     balanceGraceActive.value = false;
     serverSessionTerminated.value = '';
@@ -910,14 +959,61 @@ class BillingTicker with WidgetsBindingObserver {
   // 재시도해도 지나간 구간을 계산할 수 없다(이력 손실).
   bool _segmentClosing = false;
 
+  /// 새 과금 구간을 연다. **구간을 닫는 중이면 기준선을 덮어쓰지 않는다.**
+  ///
+  /// 닫기([_closeSegment])는 서버 보고(flush)를 기다리는 동안 이전 구간의 기준선이
+  /// 필요하다. 그 사이 정지 직후 재개(무반응 복귀·앱 복귀)가 이 함수를 부르면 기준선이
+  /// 현재 잔액으로 덮여 직전 구간이 "차감 0"으로 판정되어 사용 기록이 사라졌다.
+  /// 닫는 중의 요청은 그 시각의 잔액·시각과 함께 보류했다가, 닫기가 끝나면 그 기준으로
+  /// 연다(그 사이의 초가 어느 구간에도 안 들어가는 일이 없다).
   void _openSegment(String reason) {
-    _sessionBeforeSeconds = FFAppState().remainingTime;
-    _sessionStartTime = DateTime.now();
+    if (_segmentClosing) {
+      _deferredOpen = _DeferredOpen(
+        reason: reason,
+        before: FFAppState().remainingTime,
+        at: DateTime.now(),
+      );
+      _addBillingLog(
+          '[BILLING-SEG] open deferred reason=$reason (previous segment is closing)');
+      return;
+    }
+    _beginSegment(
+      reason,
+      before: FFAppState().remainingTime,
+      startedAt: DateTime.now(),
+    );
+  }
+
+  void _beginSegment(
+    String reason, {
+    required int before,
+    required DateTime startedAt,
+  }) {
+    _sessionBeforeSeconds = before;
+    _sessionStartTime = startedAt;
     _usageLogRequestId =
-        'segment_${_sessionStartTime!.microsecondsSinceEpoch}_${++_usageLogSequence}';
+        'segment_${startedAt.microsecondsSinceEpoch}_${++_usageLogSequence}';
     _usageLogSaved = false;
     _addBillingLog(
         '[BILLING-SEG] open reason=$reason before=$_sessionBeforeSeconds');
+  }
+
+  /// 닫을 구간의 값을 **닫기 시작 시점에** 복사한다. 이후 await 사이에 새 구간이 열리거나
+  /// 모드·방 id가 바뀌어도 이 구간의 기록은 이 값으로 나간다.
+  _ClosingSegment? _captureClosingSegment() {
+    if (_usageLogSaved) return null;
+    final started = _sessionStartTime;
+    if (_sessionMode.isEmpty || started == null) return null;
+    return _ClosingSegment(
+      before: _sessionBeforeSeconds,
+      after: FFAppState().remainingTime,
+      startedAt: started,
+      requestId: _usageLogRequestId,
+      mode: _sessionMode,
+      rate: _sessionRateValue,
+      roomId: _roomIdForUsage ?? '',
+      sessionDocId: _sessionDocIdForUsage ?? '',
+    );
   }
 
   /// 과금 구간 하나를 닫는다. usage_logs에 쓰는 유일한 경로.
@@ -930,18 +1026,31 @@ class BillingTicker with WidgetsBindingObserver {
       return false;
     }
     _segmentClosing = true;
+    _deferredOpen = null;
+    final closing = _captureClosingSegment(); // await 전에, 동기로
+    bool persisted;
     try {
       await flushNow();
-      final persisted = await _persistSegment();
+      persisted = await _persistSegment(closing);
       _lastCloseFailed = !persisted;
       _addBillingLog(
           '[BILLING-SEG] close reason=$reason persisted=$persisted reopen=$reopen');
-      if (!persisted) return false;
-      if (reopen) _openSegment(reason);
-      return true;
     } finally {
       _segmentClosing = false;
     }
+    final deferred = _deferredOpen;
+    _deferredOpen = null;
+    if (!persisted) {
+      // 저장에 실패했다: 기준선을 그대로 붙잡아 둔다(다음 닫기가 이 구간까지 합쳐
+      // 같은 요청 id로 다시 시도한다). 닫는 중에 보류된 새 구간 요청도 여기에 합쳐진다.
+      return false;
+    }
+    if (deferred != null) {
+      _beginSegment(deferred.reason, before: deferred.before, startedAt: deferred.at);
+    } else if (reopen) {
+      _openSegment(reason);
+    }
+    return true;
   }
 
   /// 이 구간을 usage_logs에 남긴다.
@@ -949,18 +1058,16 @@ class BillingTicker with WidgetsBindingObserver {
   /// 반환값은 "기준선을 앞으로 옮겨도 안전한가"다. 저장할 것이 애초에 없던
   /// 경우(차감 0, 비로그인, 이미 저장됨)도 true다 — 잃을 것이 없다. 저장을
   /// 시도했다가 실패한 경우에만 false를 돌려 기준선을 붙잡아 둔다.
-  Future<bool> _persistSegment() async {
-    if (_usageLogSaved) return true;
-    if (_sessionMode.isEmpty || _sessionStartTime == null) return true;
+  Future<bool> _persistSegment(_ClosingSegment? closing) async {
+    if (closing == null) return true;
 
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) {
+    if (_currentUid() == null) {
       _addBillingLog('[USAGE_LOG] skip: no user');
       return true;
     }
 
-    final afterSeconds = FFAppState().remainingTime;
-    final beforeSeconds = _sessionBeforeSeconds;
+    final afterSeconds = closing.after;
+    final beforeSeconds = closing.before;
     final secondsUsed = beforeSeconds - afterSeconds;
 
     if (secondsUsed <= 0 || beforeSeconds <= afterSeconds) {
@@ -969,8 +1076,7 @@ class BillingTicker with WidgetsBindingObserver {
       return true;
     }
 
-    final actualSeconds =
-        DateTime.now().difference(_sessionStartTime!).inSeconds;
+    final actualSeconds = DateTime.now().difference(closing.startedAt).inSeconds;
 
     // 중복 저장 방지: 이 플래그는 await 이전에 true로 설정
     _usageLogSaved = true;
@@ -980,9 +1086,10 @@ class BillingTicker with WidgetsBindingObserver {
       await _callLogUsageSession(
         secondsUsed: secondsUsed,
         actualSeconds: actualSeconds,
+        closing: closing,
       );
       _addBillingLog(
-          '[USAGE_LOG] saved mode=$_sessionMode seconds_used=${secondsUsed}s actual=${actualSeconds}s before=$beforeSeconds after=$afterSeconds');
+          '[USAGE_LOG] saved mode=${closing.mode} seconds_used=${secondsUsed}s actual=${actualSeconds}s before=$beforeSeconds after=$afterSeconds');
       return true;
     } catch (e) {
       // 저장 실패 시 플래그 초기화 → 다음 호출에서 재시도 가능.
@@ -1246,6 +1353,11 @@ class BillingTicker with WidgetsBindingObserver {
   }
 
   Future<void> _callDeductTime(int seconds, String requestId) async {
+    final deductSender = debugDeductSender;
+    if (deductSender != null) {
+      await deductSender(seconds, requestId);
+      return;
+    }
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
@@ -1280,7 +1392,26 @@ class BillingTicker with WidgetsBindingObserver {
   Future<void> _callLogUsageSession({
     required int secondsUsed,
     required int actualSeconds,
+    required _ClosingSegment closing,
   }) async {
+    // 요청 본문은 await **전에** 만든다 — 토큰을 기다리는 사이 새 구간이 열려도
+    // 이 구간의 요청 id·모드·방 id가 그대로 나간다.
+    final data = <String, dynamic>{
+      'mode': closing.mode,
+      'rate': closing.rate,
+      'seconds_used': secondsUsed,
+      'actual_seconds': actualSeconds,
+      'room_id': closing.roomId,
+      'session_id': closing.sessionDocId,
+      // Stable for every retry of this billing segment. The server
+      // hashes it with uid and uses that as the Firestore document id.
+      'request_id': closing.requestId,
+    };
+    final sender = debugUsageLogSender;
+    if (sender != null) {
+      await sender(data);
+      return;
+    }
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
@@ -1295,19 +1426,7 @@ class BillingTicker with WidgetsBindingObserver {
             'Content-Type': 'application/json',
             'Authorization': 'Bearer $idToken',
           },
-          body: jsonEncode({
-            'data': {
-              'mode': _sessionMode,
-              'rate': _sessionRateValue,
-              'seconds_used': secondsUsed,
-              'actual_seconds': actualSeconds,
-              'room_id': _roomIdForUsage ?? '',
-              'session_id': _sessionDocIdForUsage ?? '',
-              // Stable for every retry of this billing segment. The server
-              // hashes it with uid and uses that as the Firestore document id.
-              'request_id': _usageLogRequestId,
-            }
-          }),
+          body: jsonEncode({'data': data}),
         )
         .timeout(const Duration(seconds: 10));
 
