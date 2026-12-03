@@ -438,4 +438,25 @@ void main() {
     expect(FFAppState().remainingTime, 0, reason: 'the previous account must not repaint the balance');
     expect(ticker.remainingSecondsNotifier.value, 0);
   });
+
+  scenario('a room created while the slow start request is in flight is still sent (real cold-start case)', (tester) async {
+    t.holdNext = Completer<void>();
+    final hold = t.holdNext!;
+    t.script.addAll([
+      ('startBillingSession', st(extra: {'resumeToken': 'tok'})),
+      ('billingHeartbeat', st(bal: 510, reserved: 60, now: 70000)),
+    ]);
+    ticker.setSessionIdentifiers();
+    ticker.setRate(BillingRate.full);
+    ticker.resume();
+    ticker.logMode('circle_talk');
+    await settle(tester); // 시작 요청이 서버에서 붙잡혀 있다
+    // 대화 방 문서가 만들어져 앱이 ID를 알린다(옛 로그의 room_id가 비던 바로 그 순간)
+    ticker.setSessionIdentifiers(sessionDocId: 'hist-1', roomId: 'room-1');
+    hold.complete();
+    await settle(tester);
+    await passSeconds(tester, 30);
+    expect(t.payloads.last['roomId'], 'room-1');
+    expect(t.payloads.last['historyId'], 'hist-1');
+  });
 }

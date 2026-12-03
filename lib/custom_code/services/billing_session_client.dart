@@ -332,6 +332,11 @@ class BillingSessionClient {
     return _serial(() async {
       if (roomId != null) _roomId = roomId;
       if (historyId != null) _historyId = historyId;
+      // 이 요청에 **실제로 담아 보내는** 값. 요청이 나가 있는 동안(콜드 스타트로 몇 초
+      // 걸린다) 방 id가 바뀌면 그 값은 아직 서버가 모른다 — 응답 뒤에 "보냈다"고
+      // 표시하는 기준은 현재 값이 아니라 이 값이어야 한다.
+      final sentRoomId = _roomId;
+      final sentHistoryId = _historyId;
       final ticket = await store.load(uid);
       final data = <String, dynamic>{
         'mode': mode,
@@ -352,8 +357,8 @@ class BillingSessionClient {
         sessionId = state.sessionId;
         // 재연결이면 서버가 이미 처리한 번호가 있다 — 이어서 매겨야 무시되지 않는다.
         _seq = state.lastSeq;
-        _sentRoomId = _roomId;
-        _sentHistoryId = _historyId;
+        _sentRoomId = sentRoomId;
+        _sentHistoryId = sentHistoryId;
         final token = state.resumeToken;
         if (token != null && token.isNotEmpty) {
           await store.save(uid, ResumeTicket(state.sessionId, token));

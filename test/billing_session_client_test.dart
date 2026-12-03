@@ -301,4 +301,31 @@ void main() {
     await expectLater(c.start(mode: 'circle_talk', tier: 'premium'), throwsA(isA<BillingClientException>()));
     expect(t.calls.length, 1);
   });
+
+  test('an id set while the start request is in flight still reaches the server on the next signal', () async {
+    final t = FakeTransport()
+      ..hold = const Duration(milliseconds: 20)
+      ..script.addAll([ok(extra: {'resumeToken': 'tok'}), ok(lastSeq: 1)]);
+    final c = make(t, MemoryStore());
+    final start = c.start(mode: 'circle_talk', tier: 'premium'); // 콜드 스타트로 느린 시작 요청
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    c.setContext(roomId: 'room-A', historyId: 'hist-A'); // 그 사이 방 문서가 만들어졌다
+    await start;
+    t.hold = null;
+    await c.heartbeat();
+    expect(t.calls.first.$2.containsKey('roomId'), false, reason: 'the start request left before the room existed');
+    expect(t.calls.last.$2['roomId'], 'room-A', reason: 'the id must not be swallowed by the start response');
+    expect(t.calls.last.$2['historyId'], 'hist-A');
+  });
+
+  test('ids that were in the start request are not sent again', () async {
+    final t = FakeTransport()
+      ..script.addAll([ok(extra: {'resumeToken': 'tok'}), ok(lastSeq: 1)]);
+    final c = make(t, MemoryStore());
+    await c.start(mode: 'circle_talk', tier: 'premium', roomId: 'room-A', historyId: 'hist-A');
+    expect(t.calls.first.$2['roomId'], 'room-A');
+    await c.heartbeat();
+    expect(t.calls.last.$2.containsKey('roomId'), false);
+    expect(t.calls.last.$2.containsKey('historyId'), false);
+  });
 }
