@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '/app_state.dart';
+import '/custom_code/actions/billing_ticker.dart';
 import 'duo_board_host_presence.dart';
 import 'duo_board_service.dart';
 import 'duo_invite_localization.dart';
@@ -126,6 +127,15 @@ class DuoBoardPushService {
   }
 
   static Future<void> signOut() async {
+    // 서버 과금 세션을 먼저 끝낸다 — 인증을 풀면 종료 요청을 보낼 수 없다. 못 보내도
+    // 로그아웃은 막히지 않는다(서버가 임대 만료로 정리한다).
+    try {
+      await BillingTicker.instance
+          .endForSignOut()
+          .timeout(const Duration(seconds: 5));
+    } catch (error) {
+      debugPrint('[DuoBoard] billing sign-out cleanup skipped: ${error.runtimeType}');
+    }
     try {
       await Future.wait<void>([
         DuoBoardHostPresence.instance.prepareForSignOut(),

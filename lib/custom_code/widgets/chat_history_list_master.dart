@@ -348,7 +348,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
     } else if (!isKeepers && wasKeepers) {
       // 전체 목록으로 돌아왔다 = 무과금 화면. 감시도 과금도 멈춘다.
       clearBillingIdle();
-      BillingTicker.instance.pause();
+      unawaited(BillingTicker.instance.endSession()); // Keepers를 떠난다: 서버 세션을 끝낸다
     }
   }
 
@@ -411,6 +411,23 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
     _gatewayKeeper.start();
     // 과금은 Keepers 필터 진입 시에만 시작한다.
     BillingTicker.instance.balanceExhausted.addListener(_onBalanceExhausted);
+    BillingTicker.instance.serverSessionTerminated
+        .addListener(_onServerSessionTerminated);
+  }
+
+  /// 서버가 Keepers 세션을 닫아 이어갈 수 없을 때(다른 기기·차단·시작 실패).
+  /// 소진과 같이 Keepers만 접고 전체 목록으로 되돌리되 스토어 버튼은 달지 않는다.
+  void _onServerSessionTerminated() {
+    final reason = BillingTicker.instance.serverSessionTerminated.value;
+    if (reason.isEmpty || !mounted || _selectedFilter != 'Keepers') return;
+    BillingTicker.instance.acknowledgeServerTermination();
+    dismissRoutesAbove(context);
+    _switchFilter('All');
+    showBillingBlockedNotice(
+      context,
+      message: _surfaceCopy[serverTerminationMessageKey(reason)],
+      offerStore: false,
+    );
   }
 
   /// Keepers를 보는 중에 잔여시간이 0이 됐을 때.
@@ -430,8 +447,10 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
   void dispose() {
     _gatewayKeeper.dispose();
     BillingTicker.instance.balanceExhausted.removeListener(_onBalanceExhausted);
+    BillingTicker.instance.serverSessionTerminated
+        .removeListener(_onServerSessionTerminated);
     clearBillingIdle();
-    BillingTicker.instance.pause();
+    unawaited(BillingTicker.instance.endSession()); // 퇴장: 서버 세션을 끝낸다
     _keepersScrollController.dispose();
     _historyFallbackTimer?.cancel();
     _keeperAudioPlayer?.dispose();

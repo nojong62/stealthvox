@@ -1222,7 +1222,7 @@ $finalLanguageRule''';
     BillingTicker.instance.appInForeground.removeListener(_onForegroundChanged);
     _rolloverNoticeTimer?.cancel();
     clearBillingIdle();
-    BillingTicker.instance.pause();
+    unawaited(BillingTicker.instance.endSession()); // 퇴장: 서버 세션을 끝낸다
     _forceSaveToFirestore();
     _stopEverything();
     _voiceManager?.dispose();
@@ -4844,7 +4844,7 @@ $finalLanguageRule''';
   Future<void> _handleAutoSaveAndExit({
     DocumentReference? openStudyRoomRef,
   }) async {
-    BillingTicker.instance.pause();
+    unawaited(BillingTicker.instance.endSession()); // 퇴장: 서버 세션을 끝낸다
     try {
       if (_myHistoryRef != null) {
         // 롤오버 뒤에는 화면 말풍선에 직전 세션 발화가 남아 있어 항상 "발화

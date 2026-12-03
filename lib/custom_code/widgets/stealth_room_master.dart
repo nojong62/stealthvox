@@ -135,6 +135,8 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
     StealthRoomMaster.openBoardHostMatch = _openBoardHostMatch;
     AppsFlyerManager.duoInviteSignal.addListener(_onDuoInviteSignal);
     BillingTicker.instance.balanceExhausted.addListener(_onBalanceExhausted);
+    BillingTicker.instance.serverSessionTerminated
+        .addListener(_onServerSessionTerminated);
     _circleAudioReady = _prepareCircleAudioInput();
     unawaited(_prepareFirstUserResponse());
 
@@ -305,6 +307,36 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
     }
   }
 
+  bool _handlingServerTermination = false;
+
+  /// 서버가 세션을 닫아 이어갈 수 없을 때(다른 기기·차단·시작 실패). 소진과 달리
+  /// 스토어로 보내지 않고 안내만 한다. 대화는 지금의 저장 경로로 마친다.
+  Future<void> _onServerSessionTerminated() async {
+    final reason = BillingTicker.instance.serverSessionTerminated.value;
+    if (reason.isEmpty || !mounted || _currentMode == null) return;
+    if (_handlingServerTermination) return;
+    _handlingServerTermination = true;
+    BillingTicker.instance.acknowledgeServerTermination();
+    debugPrint('[StealthRoom] server session terminated ($reason) — closing mode $_currentMode');
+    try {
+      final saveAndExit = StealthRoomMaster.saveAndExitCurrentMode;
+      if (saveAndExit != null) {
+        await saveAndExit();
+      } else {
+        StealthRoomMaster.exitCurrentMode?.call();
+      }
+      if (!mounted) return;
+      dismissRoutesAbove(context);
+      showBillingBlockedNotice(
+        context,
+        message: _surfaceCopy[serverTerminationMessageKey(reason)],
+        offerStore: false,
+      );
+    } finally {
+      _handlingServerTermination = false;
+    }
+  }
+
   /// 딥링크 신호 수신 후 StealthRoom 메뉴에서 Duo로 진입한다.
   void _onDuoInviteSignal() {
     if (!mounted) return;
@@ -323,6 +355,8 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
   void dispose() {
     AppsFlyerManager.duoInviteSignal.removeListener(_onDuoInviteSignal);
     BillingTicker.instance.balanceExhausted.removeListener(_onBalanceExhausted);
+    BillingTicker.instance.serverSessionTerminated
+        .removeListener(_onServerSessionTerminated);
     WidgetsBinding.instance.removeObserver(this);
     StealthRoomMaster.exitCurrentMode = null;
     StealthRoomMaster.openBoardHostMatch = null;

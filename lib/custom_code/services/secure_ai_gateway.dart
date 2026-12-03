@@ -16,6 +16,16 @@ class SecureAiGateway {
   static final FirebaseFunctions _functions =
       FirebaseFunctions.instanceFor(region: region);
 
+  /// 서버 과금 세션과 연락이 안 되는 동안 true — 새 AI 토큰·연결을 내주지 않는다
+  /// (BillingTicker가 켜고 끈다). 이미 받은 토큰과 열린 연결은 막지 못한다.
+  static bool billingBlock = false;
+
+  static void _assertNotBillingBlocked() {
+    if (billingBlock) {
+      throw StateError('ai_blocked_by_billing');
+    }
+  }
+
   static String? _gatewayToken;
   static String _gatewayScope = '';
   static DateTime _gatewayIssuedAt = DateTime.fromMillisecondsSinceEpoch(0);
@@ -58,6 +68,7 @@ class SecureAiGateway {
     bool forceRefresh = false,
     String? duoRoomId,
   }) async {
+    _assertNotBillingBlocked();
     final now = DateTime.now();
     final scope = _cacheScope(duoRoomId);
     if (!forceRefresh &&
@@ -87,6 +98,7 @@ class SecureAiGateway {
     bool forceRefresh = false,
     String? duoRoomId,
   }) async {
+    _assertNotBillingBlocked();
     final now = DateTime.now();
     final scope = _cacheScope(duoRoomId);
     if (!forceRefresh &&
@@ -112,6 +124,7 @@ class SecureAiGateway {
   }
 
   static Future<String> openAiRealtimeToken({String? duoRoomId}) async {
+    _assertNotBillingBlocked();
     final result = await _functions
         .httpsCallable('mintOpenAiRealtimeToken')
         .call(_accessData(duoRoomId));

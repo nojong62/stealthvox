@@ -616,6 +616,24 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
     context.pushReplacementNamed('Store');
   }
 
+  bool _handlingServerTermination = false;
+
+  /// 서버가 세션을 닫아 이어갈 수 없을 때(다른 기기·차단·시작 실패). 소진과 달리
+  /// 스토어로 보내지 않고 안내 후 이 화면에서 나간다.
+  void _onServerSessionTerminated() {
+    final reason = BillingTicker.instance.serverSessionTerminated.value;
+    if (reason.isEmpty || !mounted || _handlingServerTermination) return;
+    _handlingServerTermination = true;
+    BillingTicker.instance.acknowledgeServerTermination();
+    dismissRoutesAbove(context);
+    showBillingBlockedNotice(
+      context,
+      message: _surfaceCopy[serverTerminationMessageKey(reason)],
+      offerStore: false,
+    );
+    if (context.canPop()) context.pop();
+  }
+
   // 사용자 실제 활동 시작 시 오토포즈 즉시 해제 (중복 방지 포함)
   void _resumeHistoryFromUserAction() {
     resetBillingIdle();
@@ -675,6 +693,8 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
     }));
     _initPermissions();
     BillingTicker.instance.balanceExhausted.addListener(_onBalanceExhausted);
+    BillingTicker.instance.serverSessionTerminated
+        .addListener(_onServerSessionTerminated);
     // 💰 [BILLING-IDLE] 입장 즉시 과금 + 60초 유휴 감시. 규칙은 공용이다.
     //   첫 프레임 뒤로 미룬다 — initState에서 바로 부르면 resume()이
     //   billingState(ValueNotifier)를 빌드 도중에 고쳐서, 그걸 듣는
@@ -724,6 +744,8 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
         'generation=$_duoPreparationGeneration');
     _gatewayKeeper.dispose();
     BillingTicker.instance.balanceExhausted.removeListener(_onBalanceExhausted);
+    BillingTicker.instance.serverSessionTerminated
+        .removeListener(_onServerSessionTerminated);
     clearBillingIdle();
     _utteranceSafetyTimer?.cancel();
     _silenceTimer?.cancel();
@@ -760,7 +782,7 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
       _dgSocket?.close();
     } catch (_) {}
     _dialogSetState = null;
-    BillingTicker.instance.pause();
+    unawaited(BillingTicker.instance.endSession()); // 퇴장: 서버 세션을 끝낸다
     audioPlayer.dispose();
     _tutorAudioPlayer?.dispose();
     _appCorrectedAudio = null;
