@@ -58,7 +58,7 @@
 |---|---|
 | `uid` | 세션 소유자(과금 대상) |
 | `mode` | `circle_talk` `scenario_talk` `history` `history_keepers` `duo` |
-| `status` | `active` · `grace` · `ended` · `expired` |
+| `status` | 저장값은 `active` · `paused` · `ended` · `expired`. 유예(`grace`)는 저장하지 않고 "예약이 끝났고 `graceUntilMs`가 남은 `active`"로 응답에만 표시 |
 | `rate` | 서버가 정한 배율(§5). 세션 중 바뀌면 새 구간으로 기록 |
 | `tier` | `premium` / `basic` (서버가 `users` 설정 또는 요청값을 검증해 확정) |
 | `startedAt`, `lastSettledAt`, `leaseUntil` | **모두 서버 시각** |
@@ -67,12 +67,15 @@
 | `graceUntil` | 유예 종료 시각(없으면 null) |
 | `deviceId`, `appVersion` | 동시 세션·진단용 |
 | `roomId`, `historyId` | usage_logs 연결용 |
-| `endReason` | `normal` `lease_expired` `balance` `grace_end` `superseded` |
+| `endReason` | `normal` `lease_expired` `balance` `grace_end` `superseded` `blocked` `max_duration` `paused_in_grace` `pause_timeout` |
+| `deadlineMs` | 신호 없이 이 시각이 지나면 끊긴 세션. 살아 있는 세션만 값이 있고(끝나면 null) 청소가 이 값으로 조회 |
+| `resumeTokenHash` | 재연결 표의 해시(원문은 저장하지 않음, 세션이 끝나면 비움) |
+| `lastSeq` | 마지막으로 처리한 순서 번호(하트비트·정지·재개 공통) |
 
 ### 3.2 `users/{uid}` 추가 필드 (서버만)
 | 필드 | 설명 |
 |---|---|
-| `activeBillingSessionId` | 동시 세션 방지용 포인터(없으면 null) |
+| `activeBillingSessionId` | 동시 세션 방지용 포인터(없으면 빈 문자열). 앱이 쓰지 못하게 규칙으로 막고, 서버는 가리키는 세션의 소유자를 확인한 뒤에만 쓴다 |
 | `lastGraceAt` | 마지막으로 3분 유예를 준 시각(24시간 1회 제한용, §6-2) |
 
 `remainingTime`은 **그대로**. 예약은 "잔액에서 먼저 뺀다"로 구현(§4). 예약분은 세션 문서의 `reservedSeconds`에 보관.
@@ -94,14 +97,14 @@
 ### 4.1 `startSession({mode, tier?, roomId?, historyId?, deviceId, appVersion})`
 트랜잭션 하나로:
 1. 인증·App Check·차단 계정 확인.
-2. `activeBillingSessionId`가 있고 `status`가 살아 있으면 정책(§6.3)에 따라 거절 또는 기존 세션을 `superseded`로 종료·정산.
+2. `activeBillingSessionId`가 가리키는 세션이 **본인 것이고 살아 있으면**: 마감 전이면 재연결 표(또는 같은 `requestId` 재시도)가 맞을 때만 그 세션에 다시 붙고(표 재발급, 새 예약 없음), 아니면 `session_active`로 거절한다. 정지 중인 세션은 돈이 걸려 있지 않아 막지 않고 `superseded`로 종료하며 표를 무효화한다. 마감이 지난 세션은 먼저 정산·종료한 뒤 새 세션을 만든다.
 3. 과금 대상 여부와 배율을 서버가 결정(§5). 무료 구간(Duo 게스트·공부방 체험)이면 `rate = 0` 세션을 만들고 예약하지 않는다.
 4. `remainingTime ≥ ceil(RESERVE_SECONDS × rate)`이면 그만큼 차감하고 `reservedSeconds`에 기록. 부족하면 `INSUFFICIENT_BALANCE`.
 5. `leaseUntil = now + RESERVE_SECONDS/rate 배분 구간 + LEASE_GRACE`. (프리미엄 기준 60초 예약은 rate 0.5면 120초 사용 가능 → 구간 길이는 `RESERVE_SECONDS / rate`.)
 6. 응답: `{sessionId, rate, leaseUntil, remainingTime, graceUntil:null}`.
 
 ### 4.2 `heartbeat({sessionId, seq, active:boolean})`
-`seq`는 앱이 올리는 번호. **같은 seq 재전송은 이전 응답을 그대로 돌려준다**(멱등).
+`seq`는 세션당 단조 증가 번호(하트비트·정지·재개 공통). **마지막 처리 번호 이하는 재전송이거나 늦게 도착한 옛 요청이므로 상태를 바꾸지 않고 현재 상태만 돌려준다.** 종료(`endSession`)는 번호와 무관하게 항상 처리한다. 끝난 세션은 늦은 하트비트로 되살아나지 않는다. 차단 계정의 하트비트는 정산 후 세션을 `blocked`로 닫고 새 예약을 하지 않는다.
 1. 서버 시각으로 `elapsed = min(now, leaseUntil) − lastSettledAt`를 계산, `used = ceil(elapsed × rate)`.
 2. `reservedSeconds`에서 `used`를 차감해 정산(`settledSeconds += used`). 사용 기록 갱신.
 3. 다음 구간 예약: `need = 구간 전체 − 남은 예약`만큼만 추가로 잔액에서 차감(중복 예약 금지).
@@ -115,7 +118,7 @@
 
 ### 4.4 만료 처리 (신호 끊김)
 `leaseUntil`이 지났는데 `heartbeat`/`endSession`이 없으면 서버가 정리한다.
-- 예약 스케줄러(1분 주기) 또는 다음 호출 시 지연 정산.
+- 스케줄러(5분 주기)가 `deadlineMs`가 지난 세션만 마감 순서로 100개씩 가져와 정리한다(정지 중인 세션은 자기 마감이 지나야 후보). 앱이 다시 부르는 경우에는 그 호출이 지연 정산한다.
 - 정산 종료 시각 = `leaseUntil`(마지막 예약 구간 끝). 예약분은 이미 차감돼 있으므로 **최대 미사용 인정 = 예약 1구간 이내**.
 - `status = expired`, `endReason = lease_expired`, 예약 남은 부분은 반환하지 않는 것이 기본(사용으로 간주). 정책 결정 항목(§8-3).
 
@@ -153,12 +156,12 @@
    - 반복 방지: 계정에 `lastGraceAt`을 기록하고, 이 시각 이후 **24시간 안에는 유예를 다시 주지 않는다**(소액 충전·종료·재시작으로 유예를 반복하는 경로 차단. 24시간은 시험값).
    - 유예 종료 시 서버가 사용권·토큰 갱신을 거절하고 세션을 `ended`(`grace_end`)로 종료한다. 앱의 3분 타이머는 표시용으로만 남긴다.
 3. **네트워크 끊김**: 정상 종료는 미사용 예약분을 **반환**하고, 비정상 종료(신호 없음)는 **마지막으로 유효하게 예약된 구간의 만료 시각까지 사용한 것으로 정산**한다. 고객 안내문에 "네트워크 단절 시 최대 약 60초 단위의 정산 오차가 있을 수 있다"를 넣는다(이용 정책·스토어 안내).
-4. **동시 세션**: 계정당 활성 세션 **1개**. 무료 참여자(Duo 게스트·체험)도 같은 규칙으로 한 번에 한 방만 들어간다. `startSession` 트랜잭션에서 `activeBillingSessionId`로 중복 진입을 막는다. 같은 계정의 새 `startSession`은 기존 세션을 정산·`superseded` 처리한다(마지막 기기가 이김).
+4. **동시 세션**: 계정당 활성 세션 **1개**. 무료 참여자(Duo 게스트·체험)도 같은 규칙. **유효한 세션이 있으면 새 시작을 거절**한다(`session_active`, 남은 시간 포함). 같은 기기가 앱을 다시 켠 경우는 `deviceId`가 아니라 **서버가 발급한 재연결 표**(`resumeSessionId`+`resumeToken`)로 기존 세션에 다시 붙는다(새 세션 아님, 재연결마다 표 재발급·옛 표 폐기). 마감이 지난 세션은 먼저 정산한 뒤 새 시작을 허용한다. 정지 중인 세션은 돈이 걸려 있지 않으므로 새 시작이 이를 `superseded`로 종료하고 표를 무효화한다.
 5. **무반응 자동 정지**: 앱의 60초 무반응 감지·정지 버튼은 **유지**하되, 서버는 앱이 보낸 시각을 믿지 않는다. 정지는 두 가지로 나눠 정산한다.
    - **A. 정상 정지 요청**(`pauseSession` — 사용자가 누르거나 앱이 60초 무반응을 감지): **서버가 요청을 받은 시각(서버 시계)까지만** 실제 경과를 과금하고, 남은 예약은 **즉시 반환**한다. 예: 60초 예약 후 22초에 요청이 도착하면 22초 차감, 38초 반환. 현행(정지하면 즉시 차감 중단)과 사용자 경험이 같다.
    - **B. 비정상 단절**(하트비트도 정지 요청도 없음): 이미 승인한 **예약 구간 만료 시각까지** 과금한다(§4.4).
    - 정지 중에는 추가 예약을 하지 않는다. **재개**(`resumeSession`)는 서버가 잔액을 다시 확인한 뒤 새로 예약한다. 잔액이 모자라면 재개를 거절한다.
-   - 같은 `pauseSession`/`resumeSession` 요청이 재전송돼도 `seq`로 멱등 처리해 이중 차감·중복 반환이 없게 한다(트랜잭션).
+   - 같은 `pauseSession`/`resumeSession` 요청이 재전송돼도 `seq` 순서 규칙(§4.2)으로 이중 차감·중복 반환이 없게 한다(트랜잭션). 정지·종료는 차단 계정도 허용, 재개는 거절한다.
    - 서버가 세션의 **최대 연속 이용시간**과 정지·재개 **반복 빈도**를 제한한다(시험값: 연속 2시간).
    - 직접 연결된 음성 소켓: 정상 정지 시 앱이 Deepgram·OpenAI 연결을 닫고, 서버는 새 토큰·AI 요청을 거절한다. **기존 소켓을 서버가 직접 끊지 못하는 한계는 §7.3·§12에 위험으로 남긴다.**
    - 이로써 앞서 제시했던 "예약 구간은 만료까지 처리 / 절반 인정" 두 안은 **채택하지 않는다**(실장님 확정).
@@ -268,3 +271,25 @@
 3. 옛 차감 경로가 열려 있는 동안은 기존 취약점이 일부 남는다(§10).
 4. 하트비트 빈도가 높으면 Firestore 비용·지연이 늘 수 있다(시험으로 조정).
 5. 이 문서는 읽기 전용 점검으로 작성했다. 운영 로그, 업체 최신 문서(소켓 수명·토큰 옵션), Firestore 위치는 구현 전 재확인한다.
+
+---
+
+## 13. 구현 반영 사항과 배포 전 검증 (2026-12-03 리뷰 후)
+
+구현: `billing_session.js`(로직), `billing_session_functions.js`(Callable·청소), `firestore.rules`, 테스트(`test/billing_session.test.js` 단위, `emulator_test/*` 에뮬레이터·규칙).
+실행: `npm test`(단위), `npm run test:emulator`(Java 필요, `firebase.test.json` 사용).
+
+### 설정으로 분리된 시험값 (`app_config/billing_session` 문서로 덮어씀, 문서가 없으면 코드 기본값)
+`reservePremium`(60) · `leaseGraceMs`(15초) · `freeLeaseMs`(60초) · `graceMs`(180초) · `graceCooldownMs`(**24시간, 미확정**) · `maxActiveMs`(2시간) · `pauseMaxMs`(30분). 범위를 벗어난 값은 무시한다. 하트비트 안내값은 30초.
+
+### 배포 전에 결정할 미확정 정책
+1. 유예 재사용 대기(24시간)와 위 시험값의 운영값.
+2. 정지 중인 세션을 새 시작이 종료하는 동작(현재 구현: 종료하고 표 무효화). 돈이 걸려 있지 않다는 이유로 허용했다.
+3. 잔액이 예약 단위(60초) 미만으로 시작하면 시작 즉시 유예 자격을 소진한다(예: 잔액 20초면 20초 사용 후 무료 180초, 이후 대기시간 동안 재사용 불가). 상품 정책으로 확정이 필요하다.
+
+### 배포 전에 반드시 검증할 것 (이번에는 시험하지 못함)
+- Callable의 **실제 App Check·로그인 강제**(에뮬레이터 시험은 계산 로직만 검증했다).
+- **운영 Firestore의 동시 요청 지연**: 에뮬레이터에서 동시 경합 한 번에 3~4초가 걸렸다(잠금 대기). 운영 값은 별도 측정.
+- 사용자 문서와 세션 문서를 읽는 **잠금 순서가 다른 호출**(시작은 사용자→세션, 나머지는 세션→사용자)의 높은 동시 접속 동작.
+- 설정 문서 읽기·차단 캐시·스케줄러 연결(`billing_session_functions.js`)은 직접 시험하지 않았다.
+- 앱 연동 시: 하트비트·정지·재개에 **하나의 증가하는 번호**를 쓸 것, 재연결 표를 안전하게 저장할 것, Duo가 옛 경로로 그대로 과금되는지 별도로 검증할 것.

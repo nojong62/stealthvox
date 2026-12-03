@@ -146,7 +146,10 @@ service cloud.firestore {
           'parentConsentMethod',
           'parentConsentEmail',
           'signup_bonus_given',
-          'signup_bonus_granted_at'
+          'signup_bonus_granted_at',
+          // 서버 세션 장부 필드(billing_session.js). 앱이 쓰면 동시 세션·유예 제한을 우회한다.
+          'activeBillingSessionId',
+          'lastGraceAtMs'
         ])
         && (
           !request.resource.data.keys().hasAny(['parentConsentPending'])
@@ -165,7 +168,10 @@ service cloud.firestore {
             'parentConsentMethod',
             'parentConsentEmail',
             'signup_bonus_given',
-            'signup_bonus_granted_at'
+            'signup_bonus_granted_at',
+            // 서버 세션 장부 필드(billing_session.js). 앱이 쓰면 동시 세션·유예 제한을 우회한다.
+            'activeBillingSessionId',
+            'lastGraceAtMs'
           ])
         && (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['parentConsentPending'])

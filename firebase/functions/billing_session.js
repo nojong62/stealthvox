@@ -9,24 +9,34 @@
 // 단위: 잔액·예약은 "프리미엄 기준 초". rate는 실제 1초가 깎는 프리미엄 초
 // (HD 1, 기본 음성 0.5). 시간은 모두 서버 epoch ms.
 //
-// 이 모듈의 함수는 db를 주입받는 순수 로직이다(테스트에서 가짜 DB 사용).
-// Callable 연결은 createBillingSessionFunctions가 맡는다.
+// 이 모듈의 함수는 db를 주입받는 순수 로직이다(테스트에서 가짜 DB·에뮬레이터 사용).
+// Callable 연결은 billing_session_functions.js가 맡는다.
+//
+// 요청 순서 규칙(seq):
+//   · heartbeat·pause·resume은 세션당 단조 증가 seq를 보낸다. 마지막으로 처리한
+//     번호 이하는 "재전송 또는 늦게 도착한 옛 요청"이라 상태를 바꾸지 않고
+//     현재 상태만 돌려준다(이미 끝난 세션이 늦은 하트비트로 되살아나지 않는다).
+//   · end는 seq를 보지 않는다. 종료는 마지막 동작이라 순서와 무관하게 처리되며
+//     이미 끝났으면 같은 결과를 돌려준다.
 
 const crypto = require("crypto");
 
-// ── 시험 초기값(설계서 §8). 운영 로그를 보고 조정한다. ──────────────────
-const RESERVE_PREMIUM = 60; // 한 번에 확보하는 예약(프리미엄 초)
+// 정책이 확정되기 전의 시험값이다. 코드에 박아 두지 않고 설정(app_config/
+// billing_session)으로 덮어쓸 수 있다(billing_session_functions.js loadConfig).
+const DEFAULTS = Object.freeze({
+  reservePremium: 60, // 한 번에 확보하는 예약(프리미엄 초)
+  leaseGraceMs: 15 * 1000, // 신호가 늦어도 봐주는 네트워크 여유
+  freeLeaseMs: 60 * 1000, // 무과금(rate 0) 세션의 임대 길이
+  graceMs: 180 * 1000, // 잔액 소진 후 무료 유예 길이
+  graceCooldownMs: 24 * 60 * 60 * 1000, // 유예 재사용 대기(미확정 시험값)
+  maxActiveMs: 2 * 60 * 60 * 1000, // 한 세션의 최대 과금 시간
+  pauseMaxMs: 30 * 60 * 1000, // 정지 상태로 둘 수 있는 최대 시간
+});
 const HEARTBEAT_SECONDS = 30; // 앱이 신호를 보내는 간격(안내용)
-const LEASE_GRACE_MS = 15 * 1000; // 신호가 늦어도 봐주는 네트워크 여유
-const FREE_LEASE_MS = 60 * 1000; // 무과금(rate 0) 세션의 임대 길이
-const GRACE_MS = 180 * 1000; // 잔액 소진 후 무료 유예
-const GRACE_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 유예는 계정당 24시간에 1회
-const MAX_ACTIVE_MS = 2 * 60 * 60 * 1000; // 한 세션의 최대 과금 시간
-const PAUSE_MAX_MS = 30 * 60 * 1000; // 정지 상태로 둘 수 있는 최대 시간
 
 const SESSIONS = "billing_sessions";
 
-// 1단계에서 지원하는 모드. Duo는 부담 주체 판정이 필요해 D단계에서 연다.
+// 지원하는 모드. Duo는 부담 주체 판정이 필요해 D단계에서 연다.
 const MODE_BASE_RATE = Object.freeze({
   circle_talk: 1,
   scenario_talk: 1,
@@ -34,23 +44,21 @@ const MODE_BASE_RATE = Object.freeze({
   history_keepers: 1,
 });
 
+function resolveConfig(override) {
+  return { ...DEFAULTS, ...(override || {}) };
+}
+
 function rateFor(mode, tier) {
   if (!Object.prototype.hasOwnProperty.call(MODE_BASE_RATE, mode)) return null;
   const base = MODE_BASE_RATE[mode];
   return tier === "basic" ? base * 0.5 : base;
 }
 
-function sessionRef(db, sessionId) {
-  return db.doc(`${SESSIONS}/${sessionId}`);
-}
-
-function userRef(db, uid) {
-  return db.doc(`users/${uid}`);
-}
-
-function newSessionId() {
-  return crypto.randomBytes(12).toString("hex");
-}
+const sessionRef = (db, id) => db.doc(`${SESSIONS}/${id}`);
+const userRef = (db, uid) => db.doc(`users/${uid}`);
+const newSessionId = () => crypto.randomBytes(12).toString("hex");
+const hashToken = token => crypto.createHash("sha256").update(String(token)).digest("hex");
+const newResumeToken = () => crypto.randomBytes(24).toString("base64url");
 
 function balanceOf(userData) {
   const value = userData && userData.remainingTime;
@@ -58,15 +66,17 @@ function balanceOf(userData) {
     ? Math.floor(value) : 0;
 }
 
-// ── 순수 계산 ──────────────────────────────────────────────────────────
-function isLive(s) {
-  return s && (s.status === "active" || s.status === "paused");
-}
+const isLive = s => Boolean(s) && (s.status === "active" || s.status === "paused");
 
-/** 신호 없이 이 시각을 넘기면 세션은 끊긴 것이다. */
-function deadlineMs(s) {
-  if (s.status === "paused") return s.pausedAtMs + PAUSE_MAX_MS;
-  return Math.max(s.leaseUntilMs, s.graceUntilMs || 0) + LEASE_GRACE_MS;
+/** 신호 없이 이 시각을 넘기면 세션은 끊긴 것이다. 끝난 세션은 null(청소 대상 아님). */
+function refreshDeadline(s, cfg) {
+  if (s.status === "paused") {
+    s.deadlineMs = s.pausedAtMs + cfg.pauseMaxMs;
+  } else if (s.status === "active") {
+    s.deadlineMs = Math.max(s.leaseUntilMs, s.graceUntilMs || 0) + cfg.leaseGraceMs;
+  } else {
+    s.deadlineMs = null;
+  }
 }
 
 /**
@@ -89,26 +99,37 @@ function settle(s, uptoMs) {
   return { fromBalance: due - pay };
 }
 
-function leaseFromReserved(s, baseMs) {
-  if (s.rate <= 0) return baseMs + FREE_LEASE_MS;
-  return baseMs + Math.floor((s.reservedPremium / s.rate) * 1000);
-}
-
 /**
- * 예약을 채운다. 부족분만 추가하므로 중복 예약이 없다.
- * @returns {{balance:number, filled:boolean}}
+ * 예약을 채운다. 부족분만 추가하므로 중복 예약이 없고, 잔액보다 많이
+ * 잡지 않는다(잔액 20초면 20초만 예약).
  */
-function topUp(s, balance, nowMs) {
+function topUp(s, balance, nowMs, cfg) {
   if (s.rate <= 0) {
-    s.leaseUntilMs = nowMs + FREE_LEASE_MS;
+    s.leaseUntilMs = nowMs + cfg.freeLeaseMs;
     return { balance, filled: true };
   }
-  const need = Math.max(0, RESERVE_PREMIUM - s.reservedPremium);
+  const need = Math.max(0, cfg.reservePremium - s.reservedPremium);
   const take = Math.min(need, balance);
   s.reservedPremium += take;
   // 예약이 하나도 없으면 임대를 건드리지 않는다(유예의 기준 시각을 지킨다).
-  if (s.reservedPremium > 0) s.leaseUntilMs = leaseFromReserved(s, nowMs);
+  if (s.reservedPremium > 0) {
+    s.leaseUntilMs = nowMs + Math.floor((s.reservedPremium / s.rate) * 1000);
+  }
   return { balance: balance - take, filled: take >= need };
+}
+
+/**
+ * 잔액이 예약을 다 채우지 못했다 = 이 예약이 마지막이다. 유예 자격이 있으면
+ * 예약이 끝나는 순간부터 graceMs를 무료로 준다(graceCooldownMs에 1회).
+ */
+function armGraceIfExhausted({ s, filled, user, nowMs, tx, userDocRef, cfg }) {
+  if (filled || s.rate <= 0 || s.graceUntilMs) return;
+  const last = Number(user.lastGraceAtMs) || 0;
+  if (nowMs - last < cfg.graceCooldownMs) return;
+  s.graceUntilMs = s.leaseUntilMs + cfg.graceMs;
+  s.prevLastGraceAtMs = last;
+  s.graceGranted = true;
+  tx.update(userDocRef, { lastGraceAtMs: nowMs });
 }
 
 function publicState(s, balance, nowMs) {
@@ -127,9 +148,7 @@ function publicState(s, balance, nowMs) {
   };
 }
 
-function refuse(reason, extra = {}) {
-  return { ok: false, reason, ...extra };
-}
+const refuse = (reason, extra = {}) => ({ ok: false, reason, ...extra });
 
 /** 사용 기록 한 줄(사용분이 있을 때만). 정산 때마다가 아니라 닫을 때 쓴다. */
 function writeUsage(tx, db, s, balanceAfter, serverTimestamp) {
@@ -156,8 +175,8 @@ function writeUsage(tx, db, s, balanceAfter, serverTimestamp) {
   s.loggedActiveMs = s.activeMs;
 }
 
-/** 세션을 닫는다: 정산 → 미사용 예약 반환(정상 종료일 때만) → 기록 → 포인터 정리. */
-function closeSession({ tx, db, s, balance, nowMs, reason, refund, serverTimestamp }) {
+/** 세션을 닫는다: 정산 → 미사용 예약 반환(정상 종료일 때만) → 기록. */
+function closeSession({ tx, db, s, balance, nowMs, reason, refund, serverTimestamp, cfg }) {
   const { fromBalance } = settle(s, nowMs);
   balance = Math.max(0, balance - fromBalance);
   if (refund && s.reservedPremium > 0) {
@@ -167,15 +186,27 @@ function closeSession({ tx, db, s, balance, nowMs, reason, refund, serverTimesta
   s.status = reason === "lease_expired" ? "expired" : "ended";
   s.endReason = reason;
   s.endedAtMs = nowMs;
+  s.resumeTokenHash = ""; // 끝난 세션의 재연결 표는 무효(되살릴 길이 없다)
+  refreshDeadline(s, cfg);
   writeUsage(tx, db, s, balance, serverTimestamp);
   return balance;
 }
 
+/** 신호가 끊긴 세션: 예약 만료 시각까지만 과금하고 반환은 없다. */
+function expireLost({ tx, db, s, balance, serverTimestamp, cfg }) {
+  s.lastSettledAtMs = Math.min(s.lastSettledAtMs, s.leaseUntilMs);
+  return closeSession({
+    tx, db, s, balance, nowMs: s.leaseUntilMs, reason: "lease_expired",
+    refund: false, serverTimestamp, cfg,
+  });
+}
+
 // ── 시작 ───────────────────────────────────────────────────────────────
 async function startSession({
-  db, uid, sessionId, requestId, mode, tier, roomId, historyId,
-  deviceId, appVersion, nowMs, serverTimestamp,
+  db, uid, sessionId, requestId, mode, tier, roomId, historyId, deviceId,
+  appVersion, resumeSessionId, resumeToken, nowMs, serverTimestamp, config,
 }) {
+  const cfg = resolveConfig(config);
   const rate = rateFor(mode, tier === "basic" ? "basic" : "premium");
   if (rate === null) return refuse("unsupported_mode");
   const ref = userRef(db, uid);
@@ -186,23 +217,49 @@ async function startSession({
     const user = userSnap.data() || {};
     let balance = balanceOf(user);
 
-    const prevId = user.activeBillingSessionId || "";
+    const prevId = typeof user.activeBillingSessionId === "string"
+      ? user.activeBillingSessionId : "";
+    let prev = null;
     if (prevId) {
       const prevSnap = await tx.get(sessionRef(db, prevId));
-      if (prevSnap.exists) {
-        const prev = prevSnap.data();
-        // 같은 요청이 다시 왔다 = 응답을 잃은 재시도. 그대로 돌려준다.
-        if (requestId && prev.startRequestId === requestId && isLive(prev)) {
-          return publicState(prev, balance, nowMs);
-        }
-        if (isLive(prev)) {
-          balance = closeSession({
-            tx, db, s: prev, balance, nowMs, reason: "superseded",
-            refund: true, serverTimestamp,
-          });
+      // 포인터가 남의 세션을 가리켜도 절대 건드리지 않는다(소유자 확인).
+      if (prevSnap.exists && prevSnap.data().uid === uid) prev = prevSnap.data();
+    }
+
+    if (prev && isLive(prev)) {
+      const expired = nowMs > prev.deadlineMs;
+      if (!expired) {
+        // 같은 기기가 앱을 다시 켠 경우: 서버가 발급한 재연결 표로만 이어 받는다.
+        // (deviceId는 앱이 보내는 값이라 인증에 쓰지 않는다.)
+        const tokenOk = resumeSessionId === prev.sessionId && resumeToken &&
+          prev.resumeTokenHash === hashToken(resumeToken);
+        const retry = requestId && prev.startRequestId === requestId;
+        if (tokenOk || retry) {
+          const token = newResumeToken(); // 이전 표는 폐기(복제 방지)
+          prev.resumeTokenHash = hashToken(token);
+          prev.reconnectedAtMs = nowMs;
           tx.set(sessionRef(db, prev.sessionId), prev);
+          return { ...publicState(prev, balance, nowMs), resumeToken: token, reconnected: true };
         }
+        if (prev.status === "active") {
+          return refuse("session_active", {
+            retryAfterMs: Math.max(0, prev.deadlineMs - nowMs),
+          });
+        }
+        // 정지 중인 세션은 정산·반환이 끝나 돈이 걸려 있지 않으므로 막지 않는다.
+        balance = closeSession({
+          tx, db, s: prev, balance, nowMs, reason: "superseded",
+          refund: true, serverTimestamp, cfg,
+        });
+      } else {
+        balance = prev.status === "paused"
+          ? closeSession({
+            tx, db, s: prev, balance, nowMs, reason: "pause_timeout",
+            refund: true, serverTimestamp, cfg,
+          })
+          : expireLost({ tx, db, s: prev, balance, serverTimestamp, cfg });
       }
+      tx.set(sessionRef(db, prev.sessionId), prev);
     }
 
     if (balance < 1) {
@@ -210,45 +267,33 @@ async function startSession({
       return refuse("insufficient_balance", { remainingTime: balance });
     }
 
+    const token = newResumeToken();
     const s = {
       sessionId, uid, mode, tier: tier === "basic" ? "basic" : "premium", rate,
       status: "active", startRequestId: requestId || "",
+      resumeTokenHash: hashToken(token),
       startedAtMs: nowMs, lastSettledAtMs: nowMs, leaseUntilMs: nowMs,
-      pausedAtMs: 0, graceUntilMs: 0,
+      pausedAtMs: 0, graceUntilMs: 0, deadlineMs: null,
       reservedPremium: 0, chargedPremium: 0, activeMs: 0,
-      loggedPremium: 0, loggedActiveMs: 0, logSeq: 0,
-      lastSeq: 0, lastResult: null,
+      loggedPremium: 0, loggedActiveMs: 0, logSeq: 0, lastSeq: 0,
       roomId: roomId || "", historyId: historyId || "",
       deviceId: deviceId || "", appVersion: appVersion || "",
       endReason: "",
     };
-    const filled = topUp(s, balance, nowMs);
+    const filled = topUp(s, balance, nowMs, cfg);
     balance = filled.balance;
-    armGraceIfExhausted(s, filled.filled, user, nowMs, tx, ref);
-    const state = publicState(s, balance, nowMs);
-    s.lastResult = state;
+    armGraceIfExhausted({ s, filled: filled.filled, user, nowMs, tx, userDocRef: ref, cfg });
+    refreshDeadline(s, cfg);
     tx.set(sessionRef(db, sessionId), { ...s, createdAt: serverTimestamp() });
     tx.update(ref, { remainingTime: balance, activeBillingSessionId: sessionId });
-    return state;
+    return { ...publicState(s, balance, nowMs), resumeToken: token };
   });
 }
 
-/**
- * 잔액이 예약을 다 채우지 못했다 = 이 예약이 마지막이다. 유예 자격이 있으면
- * 예약이 끝나는 순간부터 180초를 무료로 준다(24시간에 1회).
- */
-function armGraceIfExhausted(s, filled, user, nowMs, tx, userDocRef) {
-  if (filled || s.rate <= 0 || s.graceUntilMs) return;
-  const last = Number(user.lastGraceAtMs) || 0;
-  if (nowMs - last < GRACE_COOLDOWN_MS) return;
-  s.graceUntilMs = s.leaseUntilMs + GRACE_MS;
-  s.prevLastGraceAtMs = last;
-  tx.update(userDocRef, { lastGraceAtMs: nowMs });
-  s.graceGranted = true;
-}
-
 // ── 공통: 기존 세션을 읽어 신호를 처리 ──────────────────────────────────
-async function withSession({ db, uid, sessionId, seq, nowMs, serverTimestamp }, handler) {
+async function withSession(args, kind, handler) {
+  const { db, uid, sessionId, seq, nowMs, serverTimestamp } = args;
+  const cfg = resolveConfig(args.config);
   const ref = userRef(db, uid);
   return db.runTransaction(async tx => {
     const sSnap = await tx.get(sessionRef(db, sessionId));
@@ -259,33 +304,32 @@ async function withSession({ db, uid, sessionId, seq, nowMs, serverTimestamp }, 
     const user = uSnap.data() || {};
     let balance = balanceOf(user);
 
-    // 같은 번호의 재전송은 이전 결과를 그대로 돌려준다(이중 정산 없음).
-    if (Number.isInteger(seq) && seq <= s.lastSeq && s.lastResult) {
-      return { ...s.lastResult, duplicate: true };
-    }
-    if (!isLive(s)) {
-      return { ...publicState(s, balance, nowMs), ok: true, status: s.status };
+    if (!isLive(s)) return publicState(s, balance, nowMs);
+
+    // 종료는 순서와 무관하다. 그 외는 마지막 처리 번호 이하면 옛 요청이다.
+    const ordered = kind !== "end";
+    if (ordered && Number.isInteger(seq) && seq <= s.lastSeq) {
+      return { ...publicState(s, balance, nowMs), duplicate: true };
     }
 
     // 신호 공백이 너무 길면 끊긴 세션이다: 예약 만료 시각까지만 과금(반환 없음).
-    if (nowMs > deadlineMs(s)) {
-      s.lastSettledAtMs = Math.min(s.lastSettledAtMs, s.leaseUntilMs);
-      balance = closeSession({
-        tx, db, s, balance, nowMs: s.leaseUntilMs, reason: "lease_expired",
-        refund: false, serverTimestamp,
-      });
-      const state = { ...publicState(s, balance, nowMs), status: "expired" };
-      s.lastSeq = Number.isInteger(seq) ? seq : s.lastSeq;
-      s.lastResult = state;
+    if (nowMs > s.deadlineMs) {
+      balance = s.status === "paused"
+        ? closeSession({
+          tx, db, s, balance, nowMs, reason: "pause_timeout",
+          refund: true, serverTimestamp, cfg,
+        })
+        : expireLost({ tx, db, s, balance, serverTimestamp, cfg });
+      if (ordered && Number.isInteger(seq)) s.lastSeq = seq;
       tx.set(sessionRef(db, sessionId), s);
       tx.update(ref, { remainingTime: balance, activeBillingSessionId: "" });
-      return state;
+      return publicState(s, balance, nowMs);
     }
 
-    const out = await handler({ tx, s, user, balance });
+    const out = await handler({ tx, s, user, balance, cfg });
     if (out.sessionChanged !== false) {
-      s.lastSeq = Number.isInteger(seq) ? seq : s.lastSeq;
-      s.lastResult = out.state;
+      if (ordered && Number.isInteger(seq)) s.lastSeq = seq;
+      refreshDeadline(s, cfg);
       tx.set(sessionRef(db, sessionId), s);
     }
     const update = { remainingTime: out.balance, ...(out.userPatch || {}) };
@@ -297,48 +341,57 @@ async function withSession({ db, uid, sessionId, seq, nowMs, serverTimestamp }, 
 
 // ── 하트비트 ───────────────────────────────────────────────────────────
 function heartbeat(args) {
-  const { nowMs, serverTimestamp } = args;
-  return withSession(args, async ({ tx, s, user, balance }) => {
+  const { nowMs, serverTimestamp, db, blocked } = args;
+  return withSession(args, "heartbeat", async ({ tx, s, user, balance, cfg }) => {
     if (s.status !== "active") {
-      return { state: { ...publicState(s, balance, nowMs), ok: false, reason: "paused" }, balance, sessionChanged: false };
+      return {
+        state: { ...publicState(s, balance, nowMs), ok: false, reason: "paused" },
+        balance, sessionChanged: false,
+      };
+    }
+    // 차단 계정은 새 예약을 받지 못한다. 지금까지의 사용을 정산하고 닫는다.
+    if (blocked) {
+      balance = closeSession({
+        tx, db, s, balance, nowMs, reason: "blocked", refund: true, serverTimestamp, cfg,
+      });
+      return { state: publicState(s, balance, nowMs), balance, clearPointer: true };
     }
     const { fromBalance } = settle(s, nowMs);
     balance = Math.max(0, balance - fromBalance);
 
-    if (s.activeMs >= MAX_ACTIVE_MS) {
+    if (s.activeMs >= cfg.maxActiveMs) {
       balance = closeSession({
-        tx, db: args.db, s, balance, nowMs, reason: "max_duration",
-        refund: true, serverTimestamp,
+        tx, db, s, balance, nowMs, reason: "max_duration", refund: true, serverTimestamp, cfg,
       });
       return { state: publicState(s, balance, nowMs), balance, clearPointer: true };
     }
 
     // 예약이 끝났는데 유예도 끝났거나 자격이 없으면 종료.
-    const reservationOver = s.reservedPremium <= 0 && s.rate > 0;
-    if (reservationOver && balance < 1 && nowMs >= (s.graceUntilMs || 0)) {
+    if (s.rate > 0 && s.reservedPremium <= 0 && balance < 1 &&
+        nowMs >= (s.graceUntilMs || 0)) {
       balance = closeSession({
-        tx, db: args.db, s, balance, nowMs,
+        tx, db, s, balance, nowMs,
         reason: s.graceUntilMs ? "grace_end" : "balance",
-        refund: true, serverTimestamp,
+        refund: true, serverTimestamp, cfg,
       });
       return { state: publicState(s, balance, nowMs), balance, clearPointer: true };
     }
 
-    const filled = topUp(s, balance, nowMs);
+    const filled = topUp(s, balance, nowMs, cfg);
     balance = filled.balance;
-    if (s.reservedPremium > 0 || s.rate <= 0) {
-      // 새로 예약이 생겼다(충전 등) — 유예 예약은 필요 없다.
-      if (filled.filled) s.graceUntilMs = 0;
-    }
-    armGraceIfExhausted(s, filled.filled, user, nowMs, tx, userRef(args.db, s.uid));
+    // 충전 등으로 예약이 다시 가득 찼다 — 유예 예약은 필요 없다.
+    if (filled.filled) s.graceUntilMs = 0;
+    armGraceIfExhausted({
+      s, filled: filled.filled, user, nowMs, tx, userDocRef: userRef(db, s.uid), cfg,
+    });
     return { state: publicState(s, balance, nowMs), balance };
   });
 }
 
 // ── 정지 ───────────────────────────────────────────────────────────────
 function pauseSession(args) {
-  const { nowMs, serverTimestamp } = args;
-  return withSession(args, async ({ tx, s, balance }) => {
+  const { nowMs, serverTimestamp, db } = args;
+  return withSession(args, "pause", async ({ tx, s, balance, cfg }) => {
     if (s.status === "paused") {
       return { state: publicState(s, balance, nowMs), balance, sessionChanged: false };
     }
@@ -346,8 +399,8 @@ function pauseSession(args) {
     if (inGrace) {
       // 유예 중 정지는 유예를 끝내는 것으로 본다(유예 반복 방지).
       balance = closeSession({
-        tx, db: args.db, s, balance, nowMs, reason: "paused_in_grace",
-        refund: true, serverTimestamp,
+        tx, db, s, balance, nowMs, reason: "paused_in_grace",
+        refund: true, serverTimestamp, cfg,
       });
       return { state: publicState(s, balance, nowMs), balance, clearPointer: true };
     }
@@ -364,17 +417,23 @@ function pauseSession(args) {
     }
     s.graceUntilMs = 0;
     s.graceGranted = false;
-    writeUsage(tx, args.db, s, balance, serverTimestamp);
+    writeUsage(tx, db, s, balance, serverTimestamp);
     return { state: publicState(s, balance, nowMs), balance, userPatch };
   });
 }
 
 // ── 재개 ───────────────────────────────────────────────────────────────
 function resumeSession(args) {
-  const { nowMs } = args;
-  return withSession(args, async ({ tx, s, user, balance }) => {
+  const { nowMs, db, blocked } = args;
+  return withSession(args, "resume", async ({ tx, s, user, balance, cfg }) => {
     if (s.status === "active") {
       return { state: publicState(s, balance, nowMs), balance, sessionChanged: false };
+    }
+    if (blocked) {
+      return {
+        state: { ...publicState(s, balance, nowMs), ok: false, reason: "blocked" },
+        balance, sessionChanged: false,
+      };
     }
     if (s.rate > 0 && balance < 1) {
       return {
@@ -385,76 +444,87 @@ function resumeSession(args) {
     s.status = "active";
     s.lastSettledAtMs = nowMs;
     s.pausedAtMs = 0;
-    const filled = topUp(s, balance, nowMs);
+    const filled = topUp(s, balance, nowMs, cfg);
     balance = filled.balance;
-    armGraceIfExhausted(s, filled.filled, user, nowMs, tx, userRef(args.db, s.uid));
+    armGraceIfExhausted({
+      s, filled: filled.filled, user, nowMs, tx, userDocRef: userRef(db, s.uid), cfg,
+    });
     return { state: publicState(s, balance, nowMs), balance };
   });
 }
 
 // ── 종료 ───────────────────────────────────────────────────────────────
 function endSession(args) {
-  const { nowMs, serverTimestamp } = args;
-  return withSession(args, async ({ tx, s, balance }) => {
+  const { nowMs, serverTimestamp, db } = args;
+  return withSession(args, "end", async ({ tx, s, balance, cfg }) => {
     balance = closeSession({
-      tx, db: args.db, s, balance, nowMs, reason: "normal",
-      refund: true, serverTimestamp,
+      tx, db, s, balance, nowMs, reason: "normal", refund: true, serverTimestamp, cfg,
     });
     return { state: publicState(s, balance, nowMs), balance, clearPointer: true };
   });
 }
 
 // ── 청소(스케줄러가 부른다): 신호가 끊긴 세션을 마저 정리 ───────────────
-async function expireSession({ db, sessionId, nowMs, serverTimestamp }) {
+async function expireSession({ db, sessionId, nowMs, serverTimestamp, config }) {
+  const cfg = resolveConfig(config);
   return db.runTransaction(async tx => {
     const sSnap = await tx.get(sessionRef(db, sessionId));
     if (!sSnap.exists) return { expired: false };
     const s = sSnap.data();
-    if (!isLive(s) || nowMs <= deadlineMs(s)) return { expired: false };
+    if (!isLive(s) || !(nowMs > s.deadlineMs)) return { expired: false };
     const ref = userRef(db, s.uid);
     const uSnap = await tx.get(ref);
     let balance = balanceOf(uSnap.exists ? uSnap.data() : null);
-    if (s.status === "paused") {
-      // 정지 중이던 세션은 이미 정산·반환이 끝났다. 닫기만 한다.
-      s.status = "expired";
-      s.endReason = "pause_timeout";
-    } else {
-      s.lastSettledAtMs = Math.min(s.lastSettledAtMs, s.leaseUntilMs);
-      balance = closeSession({
-        tx, db, s, balance, nowMs: s.leaseUntilMs, reason: "lease_expired",
-        refund: false, serverTimestamp,
-      });
-    }
+    balance = s.status === "paused"
+      ? closeSession({
+        tx, db, s, balance, nowMs, reason: "pause_timeout",
+        refund: true, serverTimestamp, cfg,
+      })
+      : expireLost({ tx, db, s, balance, serverTimestamp, cfg });
     tx.set(sessionRef(db, sessionId), s);
     if (uSnap.exists) {
-      const user = uSnap.data() || {};
       const update = { remainingTime: balance };
-      if (user.activeBillingSessionId === sessionId) update.activeBillingSessionId = "";
+      if (uSnap.data().activeBillingSessionId === sessionId) update.activeBillingSessionId = "";
       tx.update(ref, update);
     }
     return { expired: true, uid: s.uid };
   });
 }
 
+/**
+ * 마감이 지난 세션만 마감 순서대로 가져와 정리한다. 정지 중인 세션도 자기
+ * 마감(정지 한도)이 지나야 후보가 되므로 정상 세션이 후보를 채워 정말 끊긴
+ * 세션이 밀려나는 일이 없다.
+ */
+async function sweepDueSessions({ db, nowMs, limit, serverTimestamp, config }) {
+  const snap = await db.collection(SESSIONS)
+    .where("deadlineMs", "<", nowMs)
+    .orderBy("deadlineMs")
+    .limit(limit)
+    .get();
+  let expired = 0;
+  for (const doc of snap.docs) {
+    const r = await expireSession({ db, sessionId: doc.id, nowMs, serverTimestamp, config });
+    if (r.expired) expired += 1;
+  }
+  return { candidates: snap.size, expired };
+}
+
 module.exports = {
-  FREE_LEASE_MS,
-  GRACE_COOLDOWN_MS,
-  GRACE_MS,
+  DEFAULTS,
   HEARTBEAT_SECONDS,
-  LEASE_GRACE_MS,
-  MAX_ACTIVE_MS,
   MODE_BASE_RATE,
-  PAUSE_MAX_MS,
-  RESERVE_PREMIUM,
   SESSIONS,
-  deadlineMs,
   endSession,
   expireSession,
+  hashToken,
   heartbeat,
   newSessionId,
   pauseSession,
   rateFor,
+  resolveConfig,
   resumeSession,
   settle,
   startSession,
+  sweepDueSessions,
 };

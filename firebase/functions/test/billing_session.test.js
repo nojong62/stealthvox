@@ -171,22 +171,110 @@ test("no balance and unsupported modes are refused", async () => {
   assert.equal(db.user("u1").remainingTime, 600);
 });
 
-test("a second start supersedes the first and refunds its reservation", async () => {
+test("a live session blocks a second start from another device", async () => {
   const db = dbWith(600);
   await start(db);
   const r = await start(db, { sessionId: "s2", requestId: "r2", nowMs: T0 + sec(10) });
-  assert.equal(r.ok, true);
-  assert.equal(db.session("s1").status, "ended");
-  assert.equal(db.session("s1").endReason, "superseded");
-  assert.equal(db.user("u1").activeBillingSessionId, "s2");
-  assert.equal(db.user("u1").remainingTime, 600 - 10 - 60);
+  assert.equal(r.ok, false);
+  assert.equal(r.reason, "session_active");
+  assert.ok(r.retryAfterMs > 0);
+  assert.equal(db.session("s2"), undefined);
+  assert.equal(db.session("s1").status, "active");
+  assert.equal(db.user("u1").remainingTime, 540);
 });
 
-test("same start request retried returns the live session without a second reserve", async () => {
+test("reconnect needs the server-issued token, not just a device id", async () => {
+  const db = dbWith(600);
+  const first = await start(db, { deviceId: "dev-A" });
+  assert.ok(first.resumeToken);
+  // 같은 deviceId라도 표가 없으면 거절
+  const noToken = await start(db, { sessionId: "s2", requestId: "r2", deviceId: "dev-A", nowMs: T0 + sec(5) });
+  assert.equal(noToken.reason, "session_active");
+  const wrong = await start(db, {
+    sessionId: "s2", requestId: "r2", resumeSessionId: "s1", resumeToken: "forged",
+    nowMs: T0 + sec(5),
+  });
+  assert.equal(wrong.reason, "session_active");
+  // 올바른 표는 새 세션을 만들지 않고 기존 세션에 다시 붙고, 표는 새로 발급된다
+  const ok = await start(db, {
+    sessionId: "s3", requestId: "r3", resumeSessionId: "s1", resumeToken: first.resumeToken,
+    nowMs: T0 + sec(8),
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.sessionId, "s1");
+  assert.equal(ok.reconnected, true);
+  assert.notEqual(ok.resumeToken, first.resumeToken);
+  assert.equal(db.session("s3"), undefined);
+  assert.equal(db.user("u1").remainingTime, 540);
+  // 옛 표는 더 이상 통하지 않는다
+  const replay = await start(db, {
+    sessionId: "s4", requestId: "r4", resumeSessionId: "s1", resumeToken: first.resumeToken,
+    nowMs: T0 + sec(9),
+  });
+  assert.equal(replay.reason, "session_active");
+});
+
+test("the resume token is never stored in plain text", async () => {
+  const db = dbWith(600);
+  const first = await start(db);
+  const stored = JSON.stringify(db.session("s1"));
+  assert.ok(!stored.includes(first.resumeToken));
+  assert.equal(db.session("s1").resumeTokenHash, bs.hashToken(first.resumeToken));
+});
+
+test("an expired session is settled first, then the new start is allowed", async () => {
   const db = dbWith(600);
   await start(db);
+  const r = await start(db, { sessionId: "s2", requestId: "r2", nowMs: T0 + sec(300) });
+  assert.equal(r.ok, true);
+  assert.equal(db.session("s1").status, "expired");
+  assert.equal(db.session("s1").endReason, "lease_expired");
+  assert.equal(db.user("u1").activeBillingSessionId, "s2");
+  assert.equal(db.user("u1").remainingTime, 600 - 60 - 60); // 끊긴 세션 60 + 새 예약 60
+});
+
+test("a paused session does not block another start (no money is held)", async () => {
+  const db = dbWith(600);
+  await start(db);
+  await call(bs.pauseSession, db, T0 + sec(22), 1);
+  const r = await start(db, { sessionId: "s2", requestId: "r2", nowMs: T0 + sec(30) });
+  assert.equal(r.ok, true);
+  assert.equal(db.session("s1").endReason, "superseded");
+  assert.equal(db.user("u1").remainingTime, 578 - 60);
+});
+
+test("a pointer to someone else's session is never acted on", async () => {
+  const db = new FakeDb({
+    "users/u1": { remainingTime: 100, activeBillingSessionId: "victim-session" },
+    "users/u2": { remainingTime: 0 },
+  });
+  // u2의 살아 있는 세션(예약 60 보유)
+  await bs.startSession({
+    db, uid: "u2", sessionId: "victim-session", requestId: "rv", mode: "circle_talk",
+    tier: "premium", nowMs: T0, serverTimestamp: () => "ts",
+  }).catch(() => {});
+  db.docs.set("users/u2", { remainingTime: 0 });
+  db.docs.set("billing_sessions/victim-session", {
+    sessionId: "victim-session", uid: "u2", mode: "circle_talk", status: "active", rate: 1,
+    reservedPremium: 60, chargedPremium: 0, activeMs: 0, loggedPremium: 0, loggedActiveMs: 0,
+    logSeq: 0, lastSeq: 0, startedAtMs: T0, lastSettledAtMs: T0, leaseUntilMs: T0 + sec(60),
+    graceUntilMs: 0, deadlineMs: T0 + sec(75), resumeTokenHash: "x", endReason: "",
+  });
+  const r = await start(db);
+  assert.equal(r.ok, true);
+  assert.equal(db.session("victim-session").status, "active");
+  assert.equal(db.session("victim-session").reservedPremium, 60);
+  assert.equal(db.user("u1").remainingTime, 40); // 내 잔액에 남의 예약이 섞이지 않는다
+  assert.equal(db.user("u2").remainingTime, 0);
+});
+
+test("same start request retried returns the live session with a fresh token", async () => {
+  const db = dbWith(600);
+  const first = await start(db);
   const again = await start(db, { sessionId: "other", nowMs: T0 + sec(1) });
   assert.equal(again.sessionId, "s1");
+  assert.equal(again.reconnected, true);
+  assert.notEqual(again.resumeToken, first.resumeToken);
   assert.equal(db.user("u1").remainingTime, 540);
 });
 
@@ -253,7 +341,7 @@ test("a session is closed at the maximum active time", async () => {
   let now = T0;
   let seq = 0;
   let last;
-  while (now < T0 + bs.MAX_ACTIVE_MS + sec(60)) {
+  while (now < T0 + bs.DEFAULTS.maxActiveMs + sec(60)) {
     now += sec(30);
     last = await call(bs.heartbeat, db, now, ++seq);
     if (last.status !== "active") break;
@@ -285,7 +373,7 @@ test("an expired paused session needs no money movement", async () => {
   const db = dbWith(600);
   await start(db);
   await call(bs.pauseSession, db, T0 + sec(22), 1);
-  const r = await bs.expireSession({ ...base(db), sessionId: "s1", nowMs: T0 + bs.PAUSE_MAX_MS + sec(60) });
+  const r = await bs.expireSession({ ...base(db), sessionId: "s1", nowMs: T0 + bs.DEFAULTS.pauseMaxMs + sec(60) });
   assert.equal(r.expired, true);
   assert.equal(db.user("u1").remainingTime, 578);
 });
@@ -302,4 +390,120 @@ test("total money is conserved across a messy sequence", async () => {
   assert.equal(db.user("u1").remainingTime + charged, 1000);
   assert.equal(db.session("s1").reservedPremium, 0);
   assert.equal(charged, 50 + 45);
+});
+
+test("balance of 20s reserves only 20s, never more than the balance", async () => {
+  const db = dbWith(20);
+  const r = await start(db);
+  assert.equal(r.ok, true);
+  assert.equal(db.session("s1").reservedPremium, 20);
+  assert.equal(r.leaseUntilMs, T0 + sec(20));
+  assert.equal(db.user("u1").remainingTime, 0);
+  assert.ok(db.session("s1").graceUntilMs > r.leaseUntilMs);
+});
+
+test("balance of 1s and 59s both start and never go negative", async () => {
+  for (const balance of [1, 59]) {
+    const db = dbWith(balance);
+    const r = await start(db);
+    assert.equal(r.ok, true, `balance ${balance}`);
+    assert.equal(db.session("s1").reservedPremium, balance);
+    assert.equal(db.user("u1").remainingTime, 0);
+  }
+});
+
+test("a delayed end request still closes the session whatever its seq", async () => {
+  const db = dbWith(600);
+  await start(db);
+  await call(bs.heartbeat, db, T0 + sec(30), 6);
+  const r = await call(bs.endSession, db, T0 + sec(40), 5); // 더 낮은 번호
+  assert.equal(r.status, "ended");
+  assert.equal(db.user("u1").activeBillingSessionId, "");
+  assert.equal(db.user("u1").remainingTime, 600 - 40);
+});
+
+test("a late heartbeat cannot revive an ended session", async () => {
+  const db = dbWith(600);
+  await start(db);
+  await call(bs.endSession, db, T0 + sec(40), 1);
+  const bal = db.user("u1").remainingTime;
+  const r = await call(bs.heartbeat, db, T0 + sec(50), 9);
+  assert.equal(r.status, "ended");
+  assert.equal(db.session("s1").status, "ended");
+  assert.equal(db.user("u1").remainingTime, bal);
+});
+
+test("a stale delayed pause after a resume is ignored", async () => {
+  const db = dbWith(600);
+  await start(db);
+  await call(bs.pauseSession, db, T0 + sec(10), 1);
+  await call(bs.resumeSession, db, T0 + sec(20), 2);
+  const stale = await call(bs.pauseSession, db, T0 + sec(25), 1);
+  assert.equal(stale.duplicate, true);
+  assert.equal(db.session("s1").status, "active");
+});
+
+test("blocked account: heartbeat reserves nothing more, resume is refused", async () => {
+  const db = dbWith(600);
+  await start(db);
+  const hb = await call(bs.heartbeat, db, T0 + sec(30), 1, { blocked: true });
+  assert.equal(hb.status, "ended");
+  assert.equal(hb.endReason, "blocked");
+  assert.equal(db.user("u1").remainingTime, 570); // 30 used, rest refunded
+  const db2 = dbWith(600);
+  await start(db2);
+  await call(bs.pauseSession, db2, T0 + sec(10), 1);
+  const rs = await call(bs.resumeSession, db2, T0 + sec(20), 2, { blocked: true });
+  assert.equal(rs.ok, false);
+  assert.equal(rs.reason, "blocked");
+  assert.equal(db2.session("s1").status, "paused");
+  // 정지와 종료는 차단돼도 장부를 닫는다
+  const end = await call(bs.endSession, db2, T0 + sec(30), 3, { blocked: true });
+  assert.equal(end.status, "ended");
+});
+
+test("the grace cooldown comes from config, not a fixed constant", async () => {
+  const lastGrace = T0 - sec(60);
+  const strict = dbWith(20, { lastGraceAtMs: lastGrace });
+  await start(strict);
+  assert.equal(strict.session("s1").graceUntilMs, 0);
+  const lenient = dbWith(20, { lastGraceAtMs: lastGrace });
+  await bs.startSession({
+    ...base(lenient), sessionId: "s1", requestId: "r1", mode: "circle_talk",
+    tier: "premium", nowMs: T0, config: { graceCooldownMs: 30 * 1000 },
+  });
+  assert.ok(lenient.session("s1").graceUntilMs > 0);
+});
+
+test("every live session has a deadline; ended sessions have none", async () => {
+  const db = dbWith(600);
+  await start(db);
+  assert.equal(db.session("s1").deadlineMs, T0 + sec(60) + bs.DEFAULTS.leaseGraceMs);
+  await call(bs.pauseSession, db, T0 + sec(10), 1);
+  assert.equal(db.session("s1").deadlineMs, T0 + sec(10) + bs.DEFAULTS.pauseMaxMs);
+  await call(bs.endSession, db, T0 + sec(20), 2);
+  assert.equal(db.session("s1").deadlineMs, null);
+});
+
+test("starting over a paused session voids its reconnect token and it can never resume", async () => {
+  const db = dbWith(600);
+  const first = await start(db);
+  await call(bs.pauseSession, db, T0 + sec(22), 1);
+  const second = await start(db, { sessionId: "s2", requestId: "r2", nowMs: T0 + sec(30) });
+  assert.equal(second.ok, true);
+  assert.equal(db.session("s1").status, "ended");
+  assert.equal(db.session("s1").endReason, "superseded");
+  assert.equal(db.session("s1").resumeTokenHash, "");
+  // 옛 세션은 재개도 하트비트도 되살릴 수 없다
+  const resume = await call(bs.resumeSession, db, T0 + sec(40), 2);
+  assert.equal(resume.status, "ended");
+  assert.equal(db.session("s1").status, "ended");
+  assert.equal(db.session("s2").status, "active");
+  // 옛 표로 재연결해도 새 세션과 섞이지 않는다(옛 표는 더 이상 라이브 세션을 가리키지 않음)
+  const reuse = await start(db, {
+    sessionId: "s3", requestId: "r3", resumeSessionId: "s1",
+    resumeToken: first.resumeToken, nowMs: T0 + sec(50),
+  });
+  assert.equal(reuse.reason, "session_active"); // 살아 있는 건 s2 하나뿐
+  assert.equal(db.user("u1").activeBillingSessionId, "s2");
 });

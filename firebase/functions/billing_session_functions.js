@@ -9,13 +9,39 @@
 
 const {HttpsError, onCall} = require("firebase-functions/v2/https");
 const {onSchedule} = require("firebase-functions/v2/scheduler");
-const {readBlocked} = require("./block_check");
+const {createBlockedCache, readBlocked} = require("./block_check");
 const session = require("./billing_session");
 
 const REGION = "asia-northeast3";
 const SESSION_ID = /^[a-f0-9]{24}$/;
 const REQUEST_ID = /^[A-Za-z0-9_-]{8,120}$/;
 const SWEEP_BATCH = 100;
+const CONFIG_DOC = "app_config/billing_session";
+const CONFIG_CACHE_MS = 60 * 1000;
+
+// 정책 값(미확정 시험값 포함)은 코드에 박지 않고 설정 문서로 덮어쓴다. 값이
+// 이상하면(숫자가 아니거나 범위 밖) 그 칸은 무시하고 기본값을 쓴다.
+const CONFIG_LIMITS = Object.freeze({
+  reservePremium: [10, 600],
+  leaseGraceMs: [0, 120000],
+  freeLeaseMs: [10000, 600000],
+  graceMs: [0, 600000],
+  graceCooldownMs: [0, 30 * 24 * 3600 * 1000],
+  maxActiveMs: [60000, 12 * 3600 * 1000],
+  pauseMaxMs: [60000, 24 * 3600 * 1000],
+});
+
+function sanitizeConfig(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const [key, [min, max]] of Object.entries(CONFIG_LIMITS)) {
+    const value = raw[key];
+    if (typeof value === "number" && Number.isFinite(value) && value >= min && value <= max) {
+      out[key] = Math.floor(value);
+    }
+  }
+  return out;
+}
 
 function requireUid(request) {
   const uid = request.auth && request.auth.uid;
@@ -44,11 +70,34 @@ function createBillingSessionFunctions({admin}) {
   const db = () => admin.firestore();
   const serverTimestamp = () => admin.firestore.FieldValue.serverTimestamp();
   const opts = {region: REGION, enforceAppCheck: true};
+  const isBlocked = createBlockedCache({
+    onError: (err) => console.warn("billing block check failed", {message: err.message}),
+  });
 
-  const signal = (fn) => onCall(opts, async (request) => {
+  let configCache = {value: {}, expiresAt: 0};
+  const loadConfig = async () => {
+    const now = Date.now();
+    if (configCache.expiresAt > now) return configCache.value;
+    let value = {};
+    try {
+      const snap = await db().doc(CONFIG_DOC).get();
+      value = snap.exists ? sanitizeConfig(snap.data()) : {};
+    } catch (error) {
+      console.warn("billing config read failed", {message: error.message});
+    }
+    configCache = {value, expiresAt: now + CONFIG_CACHE_MS};
+    return value;
+  };
+
+  // checkBlocked: 하트비트·재개만 차단 계정을 가려낸다. 정지·종료는 차단돼도 장부를 닫아야 한다.
+  const signal = (fn, {checkBlocked = false} = {}) => onCall(opts, async (request) => {
     const uid = requireUid(request);
     const {sessionId, seq} = requireSignal(request);
-    return fn({db: db(), uid, sessionId, seq, nowMs: Date.now(), serverTimestamp});
+    return fn({
+      db: db(), uid, sessionId, seq, nowMs: Date.now(), serverTimestamp,
+      config: await loadConfig(),
+      blocked: checkBlocked ? await isBlocked(db(), uid) : false,
+    });
   });
 
   return {
@@ -72,42 +121,30 @@ function createBillingSessionFunctions({admin}) {
         historyId: text(data.historyId, 128),
         deviceId: text(data.deviceId, 128),
         appVersion: text(data.appVersion, 32),
+        resumeSessionId: text(data.resumeSessionId, 40),
+        resumeToken: text(data.resumeToken, 80),
         nowMs: Date.now(),
         serverTimestamp,
+        config: await loadConfig(),
       });
     }),
-    billingHeartbeat: signal(session.heartbeat),
+    billingHeartbeat: signal(session.heartbeat, {checkBlocked: true}),
     pauseBillingSession: signal(session.pauseSession),
-    resumeBillingSession: signal(session.resumeSession),
+    resumeBillingSession: signal(session.resumeSession, {checkBlocked: true}),
     endBillingSession: signal(session.endSession),
 
     // 신호가 끊긴 세션을 정리한다(앱이 다시 부르지 않는 경우의 안전망).
     sweepBillingSessions: onSchedule(
       {region: REGION, schedule: "every 5 minutes", timeoutSeconds: 120},
       async () => {
-        const nowMs = Date.now();
-        // 마감 여유(15초)와 정지 한도(30분) 중 큰 쪽보다 오래 지난 것만 후보로 본다.
-        const cutoff = nowMs - session.LEASE_GRACE_MS;
-        const snap = await db().collection(session.SESSIONS)
-          .where("status", "in", ["active", "paused"])
-          .where("leaseUntilMs", "<", cutoff)
-          .limit(SWEEP_BATCH)
-          .get();
-        let expired = 0;
-        for (const doc of snap.docs) {
-          try {
-            const r = await session.expireSession({
-              db: db(), sessionId: doc.id, nowMs, serverTimestamp,
-            });
-            if (r.expired) expired += 1;
-          } catch (error) {
-            console.error("sweepBillingSessions failed", {id: doc.id, message: error.message});
-          }
-        }
-        console.log("sweepBillingSessions", {candidates: snap.size, expired});
+        const result = await session.sweepDueSessions({
+          db: db(), nowMs: Date.now(), limit: SWEEP_BATCH, serverTimestamp,
+          config: await loadConfig(),
+        });
+        console.log("sweepBillingSessions", result);
       },
     ),
   };
 }
 
-module.exports = {createBillingSessionFunctions};
+module.exports = {createBillingSessionFunctions, sanitizeConfig};
