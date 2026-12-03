@@ -59,7 +59,7 @@ async function callOverHttp(fn, data, bearer, appCheck) {
 test("every callable rejects a request without a login", async () => {
   const f = make();
   for (const name of ["startBillingSession", "billingHeartbeat", "pauseBillingSession",
-    "resumeBillingSession", "endBillingSession"]) {
+    "resumeBillingSession", "rollBillingSegment", "endBillingSession"]) {
     await assert.rejects(
       () => run(f[name], null, { sessionId: hex24(), seq: 1, mode: "circle_talk" }),
       error => error.code === "unauthenticated",
@@ -98,7 +98,7 @@ test("App Check is enforced: a logged-in call without a token is rejected", asyn
   assert.equal(ok.body.result.uid, uid);
 
   for (const name of ["startBillingSession", "billingHeartbeat", "pauseBillingSession",
-    "resumeBillingSession", "endBillingSession"]) {
+    "resumeBillingSession", "rollBillingSegment", "endBillingSession"]) {
     const res = await callOverHttp(f[name], { mode: "circle_talk", sessionId: hex24(), seq: 1 }, token);
     assert.notEqual(res.status, 200, `${name} must not reach the handler without App Check`);
     assert.ok(res.status === 401 || res.status === 403, `${name}: ${res.status} ${JSON.stringify(res.body)}`);
@@ -170,4 +170,47 @@ test("the scheduled sweeper function cleans a lost session and is safe to run tw
   assert.equal(s.status, "expired");
   assert.equal((await db.doc(`users/${uid}`).get()).data().activeBillingSessionId, "");
   assert.equal((await db.doc(`users/${uid}`).get()).data().remainingTime, 540, "billed once");
+});
+
+test("end needs no seq, the other signals still do", async () => {
+  const f = make();
+  const uid = uidOf();
+  await db.doc(`users/${uid}`).set({ remainingTime: 600 });
+  const started = await run(f.startBillingSession, uid, { mode: "circle_talk" });
+  for (const name of ["billingHeartbeat", "pauseBillingSession", "resumeBillingSession", "rollBillingSegment"]) {
+    await assert.rejects(() => run(f[name], uid, { sessionId: started.sessionId }),
+      error => error.code === "invalid-argument", name);
+  }
+  const end = await run(f.endBillingSession, uid, { sessionId: started.sessionId });
+  assert.equal(end.status, "ended");
+  await assert.rejects(() => run(f.endBillingSession, uid, { sessionId: started.sessionId, seq: 0 }),
+    error => error.code === "invalid-argument");
+});
+
+test("roomId and historyId pass through the callables; roll writes the usage log", async () => {
+  const f = make();
+  const uid = uidOf();
+  await db.doc(`users/${uid}`).set({ remainingTime: 600 });
+  const started = await run(f.startBillingSession, uid, { mode: "circle_talk" });
+  assert.ok(started.reservedPremium > 0 && started.serverNowMs > 0);
+  await run(f.billingHeartbeat, uid, { sessionId: started.sessionId, seq: 1, roomId: "room-A", historyId: "h-A" });
+  let s = (await db.doc(`billing_sessions/${started.sessionId}`).get()).data();
+  assert.equal(s.roomId, "room-A");
+  assert.equal(s.historyId, "h-A");
+  // 사용 시간이 생기도록 정산 기준 시각을 과거로 돌린다
+  await db.doc(`billing_sessions/${started.sessionId}`).update({
+    lastSettledAtMs: Date.now() - 20000, leaseUntilMs: Date.now() + 40000,
+    deadlineMs: Date.now() + 55000,
+  });
+  const rolled = await run(f.rollBillingSegment, uid, { sessionId: started.sessionId, seq: 2 });
+  assert.ok(rolled.segmentSecondsUsed >= 19, JSON.stringify(rolled));
+  const logs = await db.collection(`users/${uid}/usage_logs`).get();
+  assert.equal(logs.size, 1);
+  assert.equal(logs.docs[0].data().room_id, "room-A");
+  s = (await db.doc(`billing_sessions/${started.sessionId}`).get()).data();
+  assert.equal(s.status, "active");
+  // 길이 제한(128자)
+  await run(f.billingHeartbeat, uid, { sessionId: started.sessionId, seq: 3, roomId: "x".repeat(300) });
+  s = (await db.doc(`billing_sessions/${started.sessionId}`).get()).data();
+  assert.equal(s.roomId.length, 128);
 });

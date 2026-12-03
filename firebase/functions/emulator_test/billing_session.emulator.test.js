@@ -345,3 +345,34 @@ test("grace eligibility is spent only when the grace really starts", async () =>
   const over = await signal(bs.heartbeat, used, b.sessionId, 2, b.graceUntilMs + sec(1));
   assert.equal(over.endReason, "grace_end");
 });
+
+test("segment roll racing heartbeat and end keeps the books exact", async () => {
+  for (let round = 0; round < 6; round++) {
+    const uid = nextUid();
+    await makeUser(uid, 600);
+    const first = await startFor(uid, { roomId: "room-A" });
+    await Promise.all([
+      signal(bs.rollSegment, uid, first.sessionId, 1, T0 + sec(40)),
+      signal(bs.heartbeat, uid, first.sessionId, 2, T0 + sec(41)),
+    ]);
+    await signal(bs.endSession, uid, first.sessionId, 3, T0 + sec(60));
+    const user = await userOf(uid);
+    const s = await sessionOf(first.sessionId);
+    assert.equal(s.status, "ended");
+    assert.equal(s.reservedPremium, 0);
+    assert.equal(user.remainingTime + s.chargedPremium, 600, `round ${round}`);
+    const logs = await db.collection(`users/${uid}/usage_logs`).get();
+    const logged = logs.docs.reduce((sum, d) => sum + d.data().seconds_used, 0);
+    assert.equal(logged, s.chargedPremium, "usage logs add up to exactly what was charged");
+  }
+});
+
+test("a repeated segment roll in parallel logs once", async () => {
+  const uid = nextUid();
+  await makeUser(uid, 600);
+  const first = await startFor(uid);
+  await Promise.all(Array.from({ length: 5 }, () =>
+    signal(bs.rollSegment, uid, first.sessionId, 1, T0 + sec(40))));
+  const logs = await db.collection(`users/${uid}/usage_logs`).get();
+  assert.equal(logs.size, 1);
+});

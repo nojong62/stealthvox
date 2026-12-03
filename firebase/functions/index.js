@@ -119,6 +119,7 @@ exports.startBillingSession = billingSessions.startBillingSession;
 exports.billingHeartbeat = billingSessions.billingHeartbeat;
 exports.pauseBillingSession = billingSessions.pauseBillingSession;
 exports.resumeBillingSession = billingSessions.resumeBillingSession;
+exports.rollBillingSegment = billingSessions.rollBillingSegment;
 exports.endBillingSession = billingSessions.endBillingSession;
 exports.sweepBillingSessions = billingSessions.sweepBillingSessions;
 

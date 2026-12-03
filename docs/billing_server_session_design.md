@@ -113,6 +113,12 @@
 
 `active:false`(앱의 무반응 신고)는 §6.4에 따라 처리.
 
+### 4.2-b 앱 연동 보완 (2026-12-03 구현)
+- **응답 필드**: 모든 상태 응답에 `reservedPremium`(예약 중인 초)와 `serverNowMs`(서버 시각)를 싣는다. 앱의 표시 잔액 = `remainingTime + reservedPremium`. 임대는 `leaseUntilMs − serverNowMs`로 계산한다.
+- **세션 도중 방·기록 id**: 하트비트·정지·재개·구간정산·종료 요청에 선택 항목 `roomId`, `historyId`를 받는다(보내면 그 값으로 바꾸고, 빈 문자열은 비움, 안 보내면 그대로, 128자 제한, 늦게 도착한 옛 요청의 값은 무시). 사용 기록은 닫는 시점의 값을 쓴다.
+- **`rollBillingSegment({sessionId, seq})`**: 세션·예약은 그대로 두고 지금까지의 사용분을 정산해 사용 기록 한 줄(현재 방 id)을 쓴다. 응답에 `segmentSecondsUsed`. 정지 중·종료된 세션이면 아무것도 하지 않는다. 같은 `seq` 재전송은 `duplicate:true`로 돌아온다(앱은 성공으로 본다).
+- **`endBillingSession`의 `seq`는 선택**이다(종료는 순서와 무관하게 항상 처리). 나머지 신호는 `seq` 필수.
+
 ### 4.3 `endSession({sessionId, reason})`
 `elapsed` 정산 후 **미사용 예약분을 잔액에 반환**, `status = ended`, 사용 기록 확정, `activeBillingSessionId = null`. 이미 ended면 같은 결과 반환(멱등).
 

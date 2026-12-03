@@ -53,17 +53,29 @@ function text(value, max) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
-function requireSignal(request) {
+// 종료는 순서와 무관하게 항상 처리되므로 번호가 없어도 된다(있으면 검증만 한다).
+function requireSignal(request, {seqOptional = false} = {}) {
   const data = request.data || {};
   const sessionId = text(data.sessionId, 40);
   if (!SESSION_ID.test(sessionId)) {
     throw new HttpsError("invalid-argument", "sessionId is invalid.");
   }
   const seq = data.seq;
-  if (!Number.isInteger(seq) || seq < 1 || seq > 1e9) {
+  const missing = seq === undefined || seq === null;
+  if (!(seqOptional && missing) &&
+      (!Number.isInteger(seq) || seq < 1 || seq > 1e9)) {
     throw new HttpsError("invalid-argument", "seq must be a positive integer.");
   }
-  return {sessionId, seq};
+  return {sessionId, seq: missing ? undefined : seq};
+}
+
+// 방·기록 id는 보냈을 때만 바꾼다(안 보내면 undefined, 빈 문자열은 "비움").
+function optionalContext(data) {
+  const out = {};
+  for (const key of ["roomId", "historyId"]) {
+    if (data && typeof data[key] === "string") out[key] = text(data[key], 128);
+  }
+  return out;
 }
 
 function createBillingSessionFunctions({admin}) {
@@ -90,11 +102,12 @@ function createBillingSessionFunctions({admin}) {
   };
 
   // checkBlocked: 하트비트·재개만 차단 계정을 가려낸다. 정지·종료는 차단돼도 장부를 닫아야 한다.
-  const signal = (fn, {checkBlocked = false} = {}) => onCall(opts, async (request) => {
+  const signal = (fn, {checkBlocked = false, seqOptional = false} = {}) => onCall(opts, async (request) => {
     const uid = requireUid(request);
-    const {sessionId, seq} = requireSignal(request);
+    const {sessionId, seq} = requireSignal(request, {seqOptional});
     return fn({
       db: db(), uid, sessionId, seq, nowMs: Date.now(), serverTimestamp,
+      ...optionalContext(request.data),
       config: await loadConfig(),
       blocked: checkBlocked ? await isBlocked(db(), uid) : false,
     });
@@ -131,7 +144,8 @@ function createBillingSessionFunctions({admin}) {
     billingHeartbeat: signal(session.heartbeat, {checkBlocked: true}),
     pauseBillingSession: signal(session.pauseSession),
     resumeBillingSession: signal(session.resumeSession, {checkBlocked: true}),
-    endBillingSession: signal(session.endSession),
+    rollBillingSegment: signal(session.rollSegment),
+    endBillingSession: signal(session.endSession, {seqOptional: true}),
 
     // 신호가 끊긴 세션을 정리한다(앱이 다시 부르지 않는 경우의 안전망).
     sweepBillingSessions: onSchedule(

@@ -152,7 +152,12 @@ function publicState(s, balance, nowMs) {
     rate: s.rate,
     leaseUntilMs: s.leaseUntilMs,
     graceUntilMs: s.graceUntilMs || null,
+    // remainingTime은 예약을 뺀 잔액이다. 화면에 보일 잔여 시간은
+    // remainingTime + reservedPremium(예약은 아직 쓰지 않은 내 시간).
     remainingTime: balance,
+    reservedPremium: s.reservedPremium || 0,
+    // 앱이 기기 시계가 아니라 (leaseUntilMs − serverNowMs)로 남은 임대를 계산한다.
+    serverNowMs: nowMs,
     endReason: s.endReason || null,
     heartbeatSeconds: HEARTBEAT_SECONDS,
   };
@@ -163,7 +168,7 @@ const refuse = (reason, extra = {}) => ({ ok: false, reason, ...extra });
 /** 사용 기록 한 줄(사용분이 있을 때만). 정산 때마다가 아니라 닫을 때 쓴다. */
 function writeUsage(tx, db, s, balanceAfter, serverTimestamp) {
   const used = s.chargedPremium - s.loggedPremium;
-  if (used <= 0) return;
+  if (used <= 0) return 0;
   s.logSeq += 1;
   const requestId = `session:${s.sessionId}:${s.logSeq}`;
   const id = crypto.createHash("sha256")
@@ -183,6 +188,7 @@ function writeUsage(tx, db, s, balanceAfter, serverTimestamp) {
   });
   s.loggedPremium = s.chargedPremium;
   s.loggedActiveMs = s.activeMs;
+  return used;
 }
 
 /** 세션을 닫는다: 정산 → 미사용 예약 반환(정상 종료일 때만) → 기록. */
@@ -300,6 +306,23 @@ async function startSession({
   });
 }
 
+/**
+ * 세션 도중에 방·기록 id가 정해지는 앱 흐름(방 문서는 첫 저장 때 만들어진다)을
+ * 받는다. 값이 오면(빈 문자열 포함) 그 값으로 바꾸고, 안 오면 그대로 둔다.
+ * 사용 기록은 닫는 시점의 값을 쓰므로 "구간이 속한 방"이 기록된다.
+ */
+function applyContext(s, args) {
+  let changed = false;
+  for (const key of ["roomId", "historyId"]) {
+    const value = args[key];
+    if (typeof value === "string" && value !== (s[key] || "")) {
+      s[key] = value;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 // ── 공통: 기존 세션을 읽어 신호를 처리 ──────────────────────────────────
 async function withSession(args, kind, handler) {
   const { db, uid, sessionId, seq, nowMs, serverTimestamp } = args;
@@ -337,8 +360,9 @@ async function withSession(args, kind, handler) {
     }
 
     const graceMark = markGraceStarted(s, nowMs);
+    const contextChanged = applyContext(s, args);
     const out = await handler({ tx, s, user, balance, cfg });
-    if (out.sessionChanged !== false || graceMark) {
+    if (out.sessionChanged !== false || graceMark || contextChanged) {
       if (ordered && Number.isInteger(seq)) s.lastSeq = seq;
       refreshDeadline(s, cfg);
       tx.set(sessionRef(db, sessionId), s);
@@ -459,6 +483,29 @@ function resumeSession(args) {
   });
 }
 
+// ── 구간 정산(10분 롤오버) ─────────────────────────────────────────────
+/**
+ * 세션과 예약은 그대로 두고, 지금까지의 사용분을 정산해 사용 기록 한 줄(현재
+ * 방 id)로 남긴다. 앱은 이게 성공한 뒤에야 새 방을 만든다 — 순서가 어긋나면
+ * 직전 10분이 새 방 id로 붙는다. 같은 seq 재전송은 "이미 처리됨"으로 돌아온다.
+ */
+function rollSegment(args) {
+  const { nowMs, serverTimestamp, db } = args;
+  return withSession(args, "roll", async ({ tx, s, balance }) => {
+    if (s.status !== "active") {
+      // 정지 중이면 정지 때 이미 기록됐다. 할 일이 없다.
+      return {
+        state: { ...publicState(s, balance, nowMs), segmentSecondsUsed: 0 },
+        balance, sessionChanged: false,
+      };
+    }
+    const { fromBalance } = settle(s, nowMs);
+    balance = Math.max(0, balance - fromBalance);
+    const used = writeUsage(tx, db, s, balance, serverTimestamp);
+    return { state: { ...publicState(s, balance, nowMs), segmentSecondsUsed: used }, balance };
+  });
+}
+
 // ── 종료 ───────────────────────────────────────────────────────────────
 function endSession(args) {
   const { nowMs, serverTimestamp, db } = args;
@@ -530,6 +577,7 @@ module.exports = {
   rateFor,
   resolveConfig,
   resumeSession,
+  rollSegment,
   settle,
   startSession,
   sweepDueSessions,

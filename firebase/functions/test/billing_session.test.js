@@ -544,3 +544,94 @@ test("ending inside the grace spends the eligibility; the next grace waits 60 mi
   await start(db, { sessionId: "s3", requestId: "r3", nowMs: later });
   assert.ok(db.session("s3").graceUntilMs > 0, "after 60 minutes: grace is available again");
 });
+
+// ── 앱 연동용 보완(응답 필드·세션 도중 방 id·구간 정산) ────────────────────
+test("responses carry the reserved seconds and the server clock", async () => {
+  const db = dbWith(600);
+  const r = await start(db);
+  assert.equal(r.reservedPremium, 60);
+  assert.equal(r.serverNowMs, T0);
+  assert.equal(r.remainingTime + r.reservedPremium, 600, "display balance is unchanged by the reservation");
+  const hb = await call(bs.heartbeat, db, T0 + sec(30), 1);
+  assert.equal(hb.serverNowMs, T0 + sec(30));
+  assert.equal(hb.remainingTime + hb.reservedPremium, 570);
+  const paused = await call(bs.pauseSession, db, T0 + sec(40), 2);
+  assert.equal(paused.reservedPremium, 0);
+  assert.equal(paused.remainingTime, 560);
+});
+
+test("room and history ids sent mid-session are used by the usage log of that segment", async () => {
+  const db = dbWith(600);
+  await start(db); // 방이 아직 없다
+  await call(bs.heartbeat, db, T0 + sec(30), 1, { roomId: "room-A", historyId: "hist-A" });
+  assert.equal(db.session("s1").roomId, "room-A");
+  await call(bs.endSession, db, T0 + sec(50), 2);
+  const [log] = db.logs("u1");
+  assert.equal(log.room_id, "room-A");
+  assert.equal(log.seconds_used, 50);
+});
+
+test("an id that is not sent stays unchanged; an empty string clears it", async () => {
+  const db = dbWith(600);
+  await start(db, { roomId: "room-A" });
+  await call(bs.heartbeat, db, T0 + sec(10), 1);
+  assert.equal(db.session("s1").roomId, "room-A");
+  await call(bs.heartbeat, db, T0 + sec(20), 2, { roomId: "" });
+  assert.equal(db.session("s1").roomId, "");
+});
+
+test("ids on a stale request are ignored", async () => {
+  const db = dbWith(600);
+  await start(db);
+  await call(bs.heartbeat, db, T0 + sec(30), 5, { roomId: "room-new" });
+  await call(bs.heartbeat, db, T0 + sec(31), 3, { roomId: "room-stale" });
+  assert.equal(db.session("s1").roomId, "room-new");
+});
+
+test("segment roll logs the old room, keeps the session and reservation", async () => {
+  const db = dbWith(600);
+  await start(db, { roomId: "room-A" });
+  const r = await call(bs.rollSegment, db, T0 + sec(40), 1);
+  assert.equal(r.status, "active");
+  assert.equal(r.segmentSecondsUsed, 40);
+  assert.equal(db.logs("u1").length, 1);
+  assert.equal(db.logs("u1")[0].room_id, "room-A");
+  assert.equal(db.session("s1").status, "active");
+  assert.equal(db.session("s1").reservedPremium, 20, "60 reserved − 40 used, nothing refunded");
+  // 새 방 id는 다음 신호에 실려 오고, 이어지는 구간은 새 방에 붙는다
+  await call(bs.heartbeat, db, T0 + sec(45), 2, { roomId: "room-B" });
+  await call(bs.endSession, db, T0 + sec(70), 3);
+  const logs = db.logs("u1");
+  assert.equal(logs.length, 2);
+  assert.deepEqual(logs.map(l => [l.room_id, l.seconds_used]).sort(), [["room-A", 40], ["room-B", 30]]);
+  assert.equal(db.user("u1").remainingTime, 600 - 70);
+});
+
+test("segment roll twice with the same seq logs once", async () => {
+  const db = dbWith(600);
+  await start(db);
+  await call(bs.rollSegment, db, T0 + sec(40), 1);
+  const again = await call(bs.rollSegment, db, T0 + sec(41), 1);
+  assert.equal(again.duplicate, true);
+  assert.equal(db.logs("u1").length, 1);
+});
+
+test("segment roll on a paused or ended session does nothing and never errors", async () => {
+  const db = dbWith(600);
+  await start(db);
+  await call(bs.pauseSession, db, T0 + sec(22), 1);
+  const paused = await call(bs.rollSegment, db, T0 + sec(30), 2);
+  assert.equal(paused.segmentSecondsUsed, 0);
+  assert.equal(db.logs("u1").length, 1, "only the pause log");
+  await call(bs.endSession, db, T0 + sec(40), 3);
+  const ended = await call(bs.rollSegment, db, T0 + sec(50), 4);
+  assert.equal(ended.status, "ended");
+});
+
+test("segment roll with no usage since the last log writes nothing", async () => {
+  const db = dbWith(600);
+  await start(db);
+  const r = await call(bs.rollSegment, db, T0, 1);
+  assert.equal(r.segmentSecondsUsed, 0);
+  assert.equal(db.logs("u1").length, 0);
+});
