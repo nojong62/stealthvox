@@ -7,7 +7,7 @@
 |---|---|
 | 서버 함수 9개 | **운영 배포됨**(2026-12-03, 서울): `startBillingSession` `billingHeartbeat` `pauseBillingSession` `resumeBillingSession` `rollBillingSegment` `endBillingSession` `sweepBillingSessions`(5분 주기) + Duo용 `refreshBillingSession` `approveDuoCover` |
 | Firestore 규칙 | **운영 배포됨**: 사용자 문서의 `activeBillingSessionId`·`lastGraceAtMs`를 앱이 못 쓰고, `billing_sessions`는 서버 전용. Duo 방 문서의 과금 칸(`talkHostRoom` `billPartner` `promoGuestRoom` `callLimitSeconds` `hostCoversPartnerServer` `hostCoversPartnerAtMs`)도 앱이 못 씀 |
-| 앱 | 브랜치 `feat/billing-app-client`(HEAD `080ecbe9`, 원격에 푸시됨, 어느 브랜치에도 병합 안 됨). S25·M33에 이 빌드(1.0.271, 진단 로그 포함)가 설치됨. Duo 서버 과금 이전(`86dd1652`)·진단 로그(`cddeeb59`)·로비 잔여 시간 읽기 실패 수정(`94d1fa09`)·읽기 실패 안내와 다시 시도 버튼(`080ecbe9`) 포함 |
+| 앱 | 브랜치 `feat/billing-app-client`(HEAD `6687eec1`, 원격에 푸시됨, 어느 브랜치에도 병합 안 됨). S25·M33에 이 빌드(1.0.271, 진단 로그 포함)가 설치됨. Duo 서버 과금 이전(`86dd1652`)·진단 로그(`cddeeb59`)·로비 잔여 시간 읽기 실패 수정(`94d1fa09`)·읽기 실패 안내와 다시 시도 버튼(`080ecbe9`)·버디/홍보 3분 삭제(`6687eec1`) 포함. **S25·M33에 설치된 빌드는 이 삭제 전(`080ecbe9`+진단 로그) 빌드** |
 | Remote Config | `billing_server_session`(기본 **false**), 조건 `billing_test_s25`의 값도 현재 **false**(2026-12-03 시험 후 껐음). 다시 켜려면 그 조건값을 true로 |
 | 시험 조건 대상 | 설치 ID `cObEFrwWStyqaheN5N4rTz`(S25), `eYR_i1RVTsqmPNbbrMdLGv`(M33, 12-03 재설치로 새로 생김) **그리고** 앱 버전 `1.0.271`. 값이 false라 지금은 전부 꺼짐 |
 | 서버 쪽 시험 계정 제한 | **없음**(로그인+App Check만 확인) |
@@ -16,8 +16,8 @@
 ## 2. 코드 위치 (작업 공간은 지우지 말 것)
 | 무엇 | 어디 |
 |---|---|
-| 서버 코드·설계서 | `C:\sv\work\proxy_observe_wt` — 브랜치 `feat/billing-session`(HEAD `6c3d49a1`, 원격과 일치 — 12-03 푸시함). 관찰 로그 커밋 `e1aec41c`도 이 브랜치에 있음. Duo 설계서 `docs/billing_duo_migration_design.md`, 옛 코드 폐기 목록 `docs/billing_legacy_removal_inventory.md` |
-| 앱 코드 | `C:\sv\work\billing_app_wt` — 브랜치 `feat/billing-app-client`(HEAD `080ecbe9`, 원격과 일치 — 12-03 푸시함). 빌드용 `android/key.properties`·키스토어를 메인에서 복사해 둠(저장소 무시 대상) |
+| 서버 코드·설계서 | `C:\sv\work\proxy_observe_wt` — 브랜치 `feat/billing-session`(HEAD `0c488e78`, 원격과 일치 — 12-03 푸시함). **운영에 배포된 서버 코드는 `6c3d49a1` 기준**이고 버디 삭제(`0c488e78`)는 배포 전. 관찰 로그 커밋 `e1aec41c`도 이 브랜치에 있음. Duo 설계서 `docs/billing_duo_migration_design.md`, 옛 코드 폐기 목록 `docs/billing_legacy_removal_inventory.md` |
+| 앱 코드 | `C:\sv\work\billing_app_wt` — 브랜치 `feat/billing-app-client`(HEAD `6687eec1`, 원격과 일치 — 12-03 푸시함). 빌드용 `android/key.properties`·키스토어를 메인에서 복사해 둠(저장소 무시 대상) |
 | 시험 스크립트 | `C:\sv\work\billing_tests\` — `killwatch.py`(강제 사망), `q.py`(방·세션·잔액 조회), `bal.py`(시험 계정 잔액 변경, **운영 데이터 쓰기**), `run_cover.sh`(대신 내기 재현), `rcdeploy\`(Remote Config 가져오기·게시용) |
 | Remote Config 백업(v37) | `C:\sv\work\billing_tests\rc_template_v37_backup.json` — **운영 비밀값(RevenueCat 키 등)이 들어 있으니 저장소·메신저에 올리지 말 것** |
 | 메인 작업 공간 `C:\sv\stealth_vox` | 브랜치 `merge/pc-and-cloud`. Neural2 TTS(`secure_ai_gateway.js` 미커밋)·로비/Duo 등 작업 중인 파일이 있음 — 이번 작업과 섞지 않았다 |
@@ -87,7 +87,10 @@
 13. **대신 내기 승인창 3초 제한**(2026-11-10 결정)은 그대로다. 서버 방식에서도 3초 안에 답하지 않으면 통화가 끝난다.
 14. **로비 잔여 시간 읽기 실패**는 고쳤다(`94d1fa09`): 실패하면 "불러오기 완료"로 두지 않고 최대 3번 재시도. 실패 안내 문구는 아직 없다.
 15. **옛 과금 코드 폐기**는 목록만 정리(`billing_legacy_removal_inventory.md`), 삭제는 하지 않았다. 전제: Duo 이전 시험 완료, 스위치 100%, 최소 지원 버전 상향, 14일 호출 수 0.
-16. 두 브랜치는 푸시했지만 **병합 전**이다. 서버 함수·규칙은 이미 운영에 배포돼 있다.
+16. 두 브랜치는 푸시했지만 **병합 전**이다. 서버 함수·규칙은 `6c3d49a1`까지 운영에 배포돼 있다.
+17. **Duo 버디(대화맨)·비회원 3분 상한 삭제(2026-12-03 결정: 버디 방은 쓰지 않음)**: 앱 `6687eec1`, 서버 `0c488e78`로 코드는 지웠고 **운영 배포는 아직이다**. 삭제 범위: 앱 `duo_buddy_sheet.dart`·신청 함수·방 판정·재게시 안내·3분 타이머, 서버 `duo_talk_host.js`(`setDuoTalkHost`)·`adminSetTalkHost`·게시판의 대화맨 판정·`callLimitSeconds`·`guestCallSeconds`·과금 판정의 버디 분기·AI 자격·`duo_talk_hosts` 규칙·관리자 웹 카드. **남긴 것**: `promoGuestRoom`(비회원이 연 방 표시), 비회원 하루 통화 집계, 비회원 초대 올리기(서버가 비회원 글은 회원만 받게 막아 비회원끼리 통화는 없음), 비회원 통화 끝 안내 카드(가입·공부방 체험), 푸시 받기 문구. 운영의 `duo_talk_hosts` 문서 데이터는 지우지 않았다.
+    - **배포 순서**: ① 앱 배포 → ② 옛 앱의 `setDuoTalkHost` 호출이 사라진 것 확인 → ③ 서버 함수 삭제·규칙 배포(`setDuoTalkHost`·`adminSetTalkHost` 삭제는 `--force` 확인 필요). 서버를 먼저 올리면 옛 앱의 버디 신청이 실패하고, `talkHostRoom`이 남은 기존 방은 일반 방처럼 과금된다.
+    - 삭제 후 이 문서 3-1의 "버디 방" 관련 서술은 해당 없음. 번역 파일 `DuoInviteCopy`의 `promoThirty*` 키는 쓰이지 않지만 남아 있다.
 
 ## 6. 롤백·점검 명령
 - **스위치 끄기**: Remote Config 템플릿에서 `billing_server_session`의 조건값을 빼거나 `billing_test_s25` 조건을 삭제해 게시한다(운영 구성 변경이라 승인 필요). 백업 v37은 이 파일 2번 표 참고. 서버 함수는 그대로 두어도 앱이 안 부르면 무해하다.
