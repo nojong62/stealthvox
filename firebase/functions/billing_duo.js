@@ -7,7 +7,6 @@
 //   · 호출자의 회원 여부는 **로그인 토큰**으로,
 //   · 상대의 회원 여부는 **real_members 장부**(서버만 씀)로,
 //   · 대신 내기는 **서버 함수가 쓴 hostCoversPartnerServer**로,
-//   · 버디방 부담은 **서버가 쓴 talkHostRoom/billPartner**로
 // 판정한다. 그래서 상대 회원 여부를 모르는 경우(null)는 없다.
 
 const SHARE = Object.freeze({ none: "none", own: "own", both: "both" });
@@ -22,16 +21,10 @@ function isDirectRoom(room) {
 /**
  * 순수 판정. facts는 모두 서버가 확인한 값이다.
  * { callerIsHost, callerIsMember, hostIsMember, partnerIsMember,
- *   talkHostRoom, billPartner, hostCoversPartner }
+ *   hostCoversPartner }
  * 돌려주는 값: { share, reason }
  */
 function duoShareFor(f) {
-  // 버디 방: 버디(호스트)는 안 낸다. 회원 게스트는 자기 몫(billPartner일 때만).
-  if (f.talkHostRoom) {
-    if (f.callerIsHost) return { share: SHARE.none, reason: "talk_host" };
-    if (f.billPartner && f.callerIsMember) return { share: SHARE.own, reason: "buddy_guest" };
-    return { share: SHARE.none, reason: "promo_guest" };
-  }
   if (!f.callerIsMember) return { share: SHARE.none, reason: "non_member" };
   const otherIsMember = f.callerIsHost ? f.partnerIsMember : f.hostIsMember;
   if (!otherIsMember) return { share: SHARE.both, reason: "other_non_member" };
@@ -48,7 +41,6 @@ function duoShareFor(f) {
  * 나머지는 요청한 등급을 따른다(등급 서버 검증은 별도 후속 작업).
  */
 function effectiveTier(f, requestedTier) {
-  if (f.talkHostRoom) return requestedTier === "basic" ? "basic" : "premium";
   if (!f.hostIsMember || !f.partnerIsMember) return "basic";
   return requestedTier === "basic" ? "basic" : "premium";
 }
@@ -89,8 +81,6 @@ async function resolveDuo({ tx, db, uid, roomId, callerIsMember, requestedTier }
     callerIsMember: Boolean(callerIsMember),
     hostIsMember: callerIsHost ? Boolean(callerIsMember) : otherIsMember,
     partnerIsMember: callerIsHost ? otherIsMember : Boolean(callerIsMember),
-    talkHostRoom: room.talkHostRoom === true,
-    billPartner: room.billPartner === true,
     hostCoversPartner: room.hostCoversPartnerServer === true,
   };
   const { share, reason } = duoShareFor(facts);
@@ -115,7 +105,6 @@ async function approveCover({ db, uid, roomId, callerIsMember, nowMs }) {
     if (!callerIsMember) return { ok: false, reason: "host_not_member" };
     const partnerUid = String(room.partnerUid || "");
     if (room.isPartnerJoined !== true || !partnerUid) return { ok: false, reason: "not_joined" };
-    if (room.talkHostRoom === true) return { ok: false, reason: "talk_host_room" };
     if (room.hostCoversPartnerServer === true) return { ok: true, already: true };
     const partnerSnap = await tx.get(db.doc(`real_members/${partnerUid}`));
     if (!isMemberDoc(partnerSnap)) return { ok: false, reason: "partner_not_member" };

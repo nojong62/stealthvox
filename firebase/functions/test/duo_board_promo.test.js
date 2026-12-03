@@ -11,12 +11,11 @@ test("promo is closed unless the switch is exactly true", () => {
   assert.equal(promoConfigFrom({guestPostsEnabled: true}).guestPostsEnabled, true);
 });
 
-test("promo defaults are 3 minutes and 50 guest calls a day", () => {
+test("promo default is 50 guest calls a day (no per-call time limit)", () => {
   const config = promoConfigFrom({guestPostsEnabled: true});
-  assert.equal(config.guestCallSeconds, 180);
+  assert.equal(config.guestCallSeconds, undefined);
   assert.equal(config.dailyGuestCallLimit, 50);
-  const custom = promoConfigFrom({guestCallSeconds: 240, dailyGuestCallLimit: 0});
-  assert.equal(custom.guestCallSeconds, 240);
+  const custom = promoConfigFrom({dailyGuestCallLimit: 0});
   assert.equal(custom.dailyGuestCallLimit, 50);
 });
 

@@ -110,16 +110,6 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // 대화맨 등록·통화 수. 본인은 자기 문서만 읽는다. 쓰기는 duo_talk_host.js·admin_ops.js.
-    match /duo_talk_hosts/{uid} {
-      allow read: if isOwner(uid) || isAdmin();
-      allow write: if false;
-      match /{sub=**} {
-        allow read: if isAdmin();
-        allow write: if false;
-      }
-    }
-
     // 익명 통역 통화를 회원 계정으로 옮기는 표. 해시만 저장한다.
     match /duo_history_handoffs/{ticketHash} {
       allow read, write: if false;
@@ -283,21 +273,17 @@ service cloud.firestore {
           && request.resource.data.hostUid == resource.data.hostUid;
       }
 
-      // 🔒 과금 판정에 쓰는 칸은 서버(Admin SDK)만 쓴다. 앱이 쓰면 호스트가 자기 방을
-      // 버디 방으로 꾸며 시간을 안 내거나, 게스트가 대신 내기를 위조할 수 있다.
+      // 🔒 과금 판정에 쓰는 칸은 서버(Admin SDK)만 쓴다. 앱이 쓰면 게스트가
+      // 대신 내기를 위조하거나 비회원 방 표시를 바꿀 수 있다.
       function billingFieldsUntouched() {
         return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-          'talkHostRoom', 'billPartner', 'promoGuestRoom', 'callLimitSeconds',
-          'hostCoversPartnerServer', 'hostCoversPartnerAtMs'
+          'promoGuestRoom', 'hostCoversPartnerServer', 'hostCoversPartnerAtMs'
         ]);
       }
 
       function interpreterNegotiationCreateValid() {
         return !request.resource.data.keys().hasAny([
-            'talkHostRoom',
-            'billPartner',
             'promoGuestRoom',
-            'callLimitSeconds',
             'hostCoversPartnerServer',
             'hostCoversPartnerAtMs',
             'partnerInterpreterCallablePcV2',

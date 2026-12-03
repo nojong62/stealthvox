@@ -2,7 +2,6 @@ const functions = require('firebase-functions/v1');
 const { defineSecret } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const { readBlocked } = require('./block_check');
-const talkHost = require('./duo_talk_host');
 
 const db = () => admin.firestore();
 const openAiApiKey = defineSecret('OPENAI_API_KEY');
@@ -11,7 +10,6 @@ const badTopic = /(https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\b\d{2,3}[- .]?
 // 홍보 기간 비회원 초대. 스위치는 app_config/duo_board_promo 문서 하나다.
 // 문서가 없거나 guestPostsEnabled가 true가 아니면 비회원 글은 닫힌다.
 const PROMO_CONFIG_PATH = 'app_config/duo_board_promo';
-const DEFAULT_GUEST_CALL_SECONDS = 180;
 const DEFAULT_DAILY_GUEST_CALL_LIMIT = 50;
 // 비회원 한 폰(익명 계정)이 하루에 할 수 있는 비회원끼리 통화 수.
 // 한 사람이 하루 상한을 혼자 다 쓰지 못하게 한다.
@@ -54,11 +52,8 @@ function promoConfigFrom(data) {
   };
   return {
     guestPostsEnabled: value.guestPostsEnabled === true,
-    guestCallSeconds: positive(value.guestCallSeconds, DEFAULT_GUEST_CALL_SECONDS),
     dailyGuestCallLimit: positive(value.dailyGuestCallLimit, DEFAULT_DAILY_GUEST_CALL_LIMIT),
     perGuestDailyCalls: positive(value.perGuestDailyCalls, DEFAULT_PER_GUEST_DAILY_CALLS),
-    // 대화맨 하루 통화 상한. 지금은 세기만 한다 — 0(기본)이면 상한 없음.
-    talkHostDailyCallLimit: positive(value.talkHostDailyCallLimit, 0),
   };
 }
 
@@ -142,7 +137,6 @@ const guestDailyRef = (uid, nowMs) =>
 
 // 비회원끼리 통화를 더 받을 수 있는지. 하루 전체 상한과 1인 상한을 같이 본다.
 // 반환: null(가능) 또는 거절 이유. 트랜잭션 안에서 부른다(읽기만 한다).
-// 대화맨 글이면 ownerUid를 비운다 — 대화맨에게는 1인 상한이 없다.
 async function guestCallBlockReason(tx, promo, {requesterUid, ownerUid}) {
   const [daily, requester, owner] = await Promise.all([
     tx.get(dailyGuestCallRef()),
@@ -303,8 +297,8 @@ exports.publishDuoBoardPost = functions.runWith({secrets: [openAiApiKey]})
       throw new functions.https.HttpsError('failed-precondition', '활성화된 본인 Duo 방이 아닙니다.');
     }
     if (anonymous) {
-      // 비회원이 연 방은 서버 비용이다. 두 폰이 이 값을 읽어 통화를 끊는다.
-      tx.update(roomRef, {promoGuestRoom: true, callLimitSeconds: promo.guestCallSeconds});
+      // 비회원이 연 방 표시. 비회원 글은 회원만 받고 회원이 양쪽을 부담한다.
+      tx.update(roomRef, {promoGuestRoom: true});
     }
     tx.set(postRef, {
       ownerUid: uid, ownerIsMember: !anonymous,
@@ -441,24 +435,10 @@ exports.requestDuoBoardPost = functions.https.onCall(async (data, context) => {
   const requesterRef = db().collection('duo_board_requesters').doc(uid);
   const promo = await readPromoConfig();
   // 앱이 켜져 있으면 바로 창을 띄우고, 꺼져 있으면 푸시 시간 안에서만 알림으로
-  // 부른다. 주인과 대화맨 여부는 트랜잭션 밖에서 미리 본다(RTDB·다른 문서).
+  // 부른다. 주인이 앱에 있는지는 트랜잭션 밖에서 미리 본다(RTDB).
   const initialPost = await postRef.get();
   const initialOwner = initialPost.exists ? initialPost.get('ownerUid') : '';
-  const [ownerForeground, ownerIsTalkHost, requesterSnap] = await Promise.all([
-    initialOwner ? isHostForeground(initialOwner) : false,
-    initialOwner ? talkHost.isActiveTalkHost(initialOwner) : false,
-    requesterAnonymous ? null : db().collection('users').doc(uid).get(),
-  ]);
-  if (ownerIsTalkHost && promo.talkHostDailyCallLimit > 0 &&
-      await talkHost.readTalkHostDailyCalls(initialOwner, kstDayKey()) >=
-        promo.talkHostDailyCallLimit) {
-    throw guestLimitError('host_daily_limit');
-  }
-  // 대화맨과의 통화는 회원 상대가 낸다. 남은 시간이 없으면 받지 않는다.
-  if (ownerIsTalkHost && !requesterAnonymous &&
-      !(Number(requesterSnap?.get('remainingTime') || 0) > 0)) {
-    throw guestLimitError('requester_no_time');
-  }
+  const ownerForeground = initialOwner ? await isHostForeground(initialOwner) : false;
   const viaPush = !ownerForeground;
   const expiresAt = admin.firestore.Timestamp.fromMillis(
       Date.now() + (viaPush ? PUSH_REQUEST_WAIT_MS : IN_APP_REQUEST_WAIT_MS));
@@ -496,11 +476,6 @@ exports.requestDuoBoardPost = functions.https.onCall(async (data, context) => {
         const reason = await guestCallBlockReason(tx, promo, {requesterUid: uid, ownerUid});
         if (reason) throw guestLimitError(reason);
       }
-    } else if (ownerIsTalkHost && requesterAnonymous) {
-      // 비회원이 대화맨 글에 들어가면 홍보 3분(서버 부담)이다. 대화맨 쪽 상한은 없다.
-      if (!promo.guestPostsEnabled) throw promoClosedError();
-      const reason = await guestCallBlockReason(tx, promo, {requesterUid: uid, ownerUid: ''});
-      if (reason) throw guestLimitError(reason);
     }
     const pendingRequestId = runtime.get('pendingRequestId') || '';
     const pendingExpiresAt = runtime.get('pendingRequestExpiresAt');
@@ -575,7 +550,6 @@ exports.openDuoBoardRequest = functions.https.onCall(async (data, context) => {
     throw new functions.https.HttpsError('not-found', '요청자가 더 이상 기다리고 있지 않습니다.');
   }
   const requesterUid = before.get('requesterUid');
-  const ownerIsTalkHost = await talkHost.isActiveTalkHost(uid);
   const presenceRef = admin.database()
       .ref(`duo_board_waiting/${requestId}/${requesterUid}`);
   const gate = await presenceRef.transaction(current => {
@@ -624,30 +598,13 @@ exports.openDuoBoardRequest = functions.https.onCall(async (data, context) => {
           if (reason) throw guestLimitError(reason);
         }
       }
-      // 대화맨 방은 대화맨 시간을 쓰지 않는다. 비회원 상대면 홍보 3분(서버),
-      // 회원 상대면 상대가 낸다(billPartner). 두 폰이 이 값을 읽어 과금을 고른다.
-      let talkHostRoom = {};
-      if (ownerIsTalkHost && room.get('promoGuestRoom') !== true) {
-        if (request.get('requesterAnonymous') === true) {
-          const promo = await readPromoConfig();
-          if (!promo.guestPostsEnabled) throw promoClosedError();
-          const reason = await guestCallBlockReason(tx, promo, {
-            requesterUid: request.get('requesterUid'), ownerUid: ''});
-          if (reason) throw guestLimitError(reason);
-          talkHostRoom = {talkHostRoom: true, promoGuestRoom: true,
-            callLimitSeconds: promo.guestCallSeconds, billPartner: false};
-        } else {
-          talkHostRoom = {talkHostRoom: true, billPartner: true};
-        }
-      }
       tx.update(requestRef, {status: 'matched', matchedAt:
         admin.firestore.FieldValue.serverTimestamp()});
       tx.set(db().collection('duo_board_requesters').doc(request.get('requesterUid')),
           {status: 'matched', updatedAt: admin.firestore.FieldValue.serverTimestamp()},
           {merge: true});
       tx.update(roomRef, {partnerUid: request.get('requesterUid'),
-        boardReservedAt: admin.firestore.FieldValue.serverTimestamp(),
-        ...talkHostRoom});
+        boardReservedAt: admin.firestore.FieldValue.serverTimestamp()});
       tx.update(postRef, {state: 'reserved', discoverable: false,
         reservedAt: admin.firestore.FieldValue.serverTimestamp(),
         updatedAt: admin.firestore.FieldValue.serverTimestamp()});
@@ -932,13 +889,9 @@ exports.completeDuoBoardPostOnJoin = functions.firestore
           matchedAt: admin.firestore.FieldValue.serverTimestamp(),
           updatedAt: admin.firestore.FieldValue.serverTimestamp()});
       }
-      const isTalkHostRoom = change.after.get('talkHostRoom') === true;
       if (change.after.get('promoGuestRoom') === true) {
         await countGuestCallOnJoin(roomId, change.after.get('hostUid'),
-            change.after.get('partnerUid'), {countHost: !isTalkHostRoom});
-      }
-      if (isTalkHostRoom) {
-        await talkHost.countTalkHostCallOnJoin(roomId, change.after.get('hostUid'), kstDayKey());
+            change.after.get('partnerUid'), {countHost: true});
       }
       return null;
     });

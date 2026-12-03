@@ -31,7 +31,7 @@ class FakeDb {
 test("share table: member/non-member x host/guest x cover", () => {
   const f = (o) => duo.duoShareFor({
     callerIsHost: true, callerIsMember: true, hostIsMember: true, partnerIsMember: true,
-    talkHostRoom: false, billPartner: false, hostCoversPartner: false, ...o,
+    hostCoversPartner: false, ...o,
   }).share;
   assert.equal(f({ callerIsMember: false }), "none");
   assert.equal(f({ callerIsHost: false, callerIsMember: false, hostIsMember: true }), "none");
@@ -43,12 +43,6 @@ test("share table: member/non-member x host/guest x cover", () => {
   assert.equal(f({ callerIsHost: false, hostCoversPartner: true }), "none");
   // 비회원이 낀 방에서는 대신 내기가 의미 없다(이미 회원이 양쪽을 낸다).
   assert.equal(f({ partnerIsMember: false, hostCoversPartner: true }), "both");
-  // 버디 방
-  const buddy = { talkHostRoom: true };
-  assert.equal(f({ ...buddy }), "none"); // 호스트
-  assert.equal(f({ ...buddy, callerIsHost: false, billPartner: true }), "own");
-  assert.equal(f({ ...buddy, callerIsHost: false, billPartner: false }), "none"); // 홍보
-  assert.equal(f({ ...buddy, callerIsHost: false, billPartner: true, callerIsMember: false }), "none");
 });
 
 test("rate table matches duoBillingRateFor", () => {
@@ -63,7 +57,7 @@ test("rate table matches duoBillingRateFor", () => {
 });
 
 test("tier is forced basic when a non-member is in the room", () => {
-  const f = { talkHostRoom: false, hostIsMember: true, partnerIsMember: false };
+  const f = { hostIsMember: true, partnerIsMember: false };
   assert.equal(duo.effectiveTier(f, "premium"), "basic");
   assert.equal(duo.effectiveTier({ ...f, partnerIsMember: true }, "premium"), "premium");
   assert.equal(duo.effectiveTier({ ...f, partnerIsMember: true }, "basic"), "basic");
@@ -133,13 +127,6 @@ test("rejects strangers, missing room and a host still waiting", async () => {
 
 test("guest cannot dodge paying by writing hostCoversPartner on the room", async () => {
   const db = world({ hostCoversPartner: true });
-  const g = await startDuo(db, "g");
-  assert.equal(g.share, "own");
-});
-
-test("buddy room: host free, member guest pays own", async () => {
-  const db = world({ talkHostRoom: true, billPartner: true });
-  assert.equal((await startDuo(db, "h")).billable, false);
   const g = await startDuo(db, "g");
   assert.equal(g.share, "own");
 });

@@ -95,8 +95,8 @@ test("duo room: clients cannot write billing-decision fields (create or update)"
   for (const uid of ["rules_h", "rules_g"]) {
     for (const [key, value] of [
       ["hostCoversPartnerServer", { booleanValue: true }],
-      ["talkHostRoom", { booleanValue: true }],
-      ["billPartner", { booleanValue: true }],
+      ["promoGuestRoom", { booleanValue: true }],
+      ["hostCoversPartnerAtMs", { integerValue: "1" }],
     ]) {
       const status = await clientPatch(uid, "duo_sessions/rules_room", { [key]: value }, [key]);
       assert.equal(status, 403, `${uid} wrote ${key}`);
@@ -104,8 +104,8 @@ test("duo room: clients cannot write billing-decision fields (create or update)"
   }
   // 새 방을 만들면서 심는 것도 막힌다.
   const create = await clientPatch("rules_h2", "duo_sessions/rules_room2", {
-    hostUid: { stringValue: "rules_h2" }, talkHostRoom: { booleanValue: true },
-  }, ["hostUid", "talkHostRoom"]);
+    hostUid: { stringValue: "rules_h2" }, promoGuestRoom: { booleanValue: true },
+  }, ["hostUid", "promoGuestRoom"]);
   assert.equal(create, 403);
   // 평소 쓰는 칸은 그대로 된다.
   const ok = await clientPatch("rules_g", "duo_sessions/rules_room",
