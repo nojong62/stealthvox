@@ -328,3 +328,20 @@ test("starting over a paused session voids its token; it can never be resumed", 
   assert.equal((await sessionOf(first.sessionId)).status, "ended");
   assert.equal((await userOf(uid)).activeBillingSessionId, second.sessionId);
 });
+
+test("grace eligibility is spent only when the grace really starts", async () => {
+  const early = nextUid();
+  await makeUser(early, 20);
+  const a = await startFor(early);
+  await signal(bs.endSession, early, a.sessionId, 1, T0 + sec(5));
+  assert.equal((await userOf(early)).lastGraceAtMs, undefined);
+
+  const used = nextUid();
+  await makeUser(used, 20);
+  const b = await startFor(used);
+  const inGrace = await signal(bs.heartbeat, used, b.sessionId, 1, b.leaseUntilMs + sec(30));
+  assert.equal(inGrace.status, "grace");
+  assert.equal((await userOf(used)).lastGraceAtMs, b.leaseUntilMs);
+  const over = await signal(bs.heartbeat, used, b.sessionId, 2, b.graceUntilMs + sec(1));
+  assert.equal(over.endReason, "grace_end");
+});

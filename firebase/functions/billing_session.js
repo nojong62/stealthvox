@@ -28,7 +28,7 @@ const DEFAULTS = Object.freeze({
   leaseGraceMs: 15 * 1000, // 신호가 늦어도 봐주는 네트워크 여유
   freeLeaseMs: 60 * 1000, // 무과금(rate 0) 세션의 임대 길이
   graceMs: 180 * 1000, // 잔액 소진 후 무료 유예 길이
-  graceCooldownMs: 24 * 60 * 60 * 1000, // 유예 재사용 대기(미확정 시험값)
+  graceCooldownMs: 60 * 60 * 1000, // 유예 재사용 대기(2026-12-03 확정: 60분, 유예가 실제로 시작된 때부터)
   maxActiveMs: 2 * 60 * 60 * 1000, // 한 세션의 최대 과금 시간
   pauseMaxMs: 30 * 60 * 1000, // 정지 상태로 둘 수 있는 최대 시간
 });
@@ -120,16 +120,26 @@ function topUp(s, balance, nowMs, cfg) {
 
 /**
  * 잔액이 예약을 다 채우지 못했다 = 이 예약이 마지막이다. 유예 자격이 있으면
- * 예약이 끝나는 순간부터 graceMs를 무료로 준다(graceCooldownMs에 1회).
+ * 예약이 끝나는 순간부터 graceMs를 무료로 줄 준비를 한다.
+ *
+ * 자격(users.lastGraceAtMs)은 여기서 쓰지 않는다. 유예가 **실제로 시작될 때**
+ * (예약 구간이 끝난 뒤에도 사용자가 세션에 있을 때) markGraceStarted가 쓴다.
+ * 그래서 5초 만에 종료하거나 충전으로 예약이 다시 찬 경우 자격이 사라지지 않는다.
  */
-function armGraceIfExhausted({ s, filled, user, nowMs, tx, userDocRef, cfg }) {
+function armGraceIfExhausted({ s, filled, user, nowMs, cfg }) {
   if (filled || s.rate <= 0 || s.graceUntilMs) return;
   const last = Number(user.lastGraceAtMs) || 0;
   if (nowMs - last < cfg.graceCooldownMs) return;
   s.graceUntilMs = s.leaseUntilMs + cfg.graceMs;
-  s.prevLastGraceAtMs = last;
-  s.graceGranted = true;
-  tx.update(userDocRef, { lastGraceAtMs: nowMs });
+  s.graceStarted = false;
+}
+
+/** 예약이 끝난 뒤에도 세션이 살아 있다 = 유예가 시작됐다. 자격을 이때 소진한다. */
+function markGraceStarted(s, nowMs) {
+  if (!s.graceUntilMs || s.graceStarted || s.status !== "active") return null;
+  if (!(nowMs > s.leaseUntilMs)) return null;
+  s.graceStarted = true;
+  return { lastGraceAtMs: s.leaseUntilMs };
 }
 
 function publicState(s, balance, nowMs) {
@@ -282,7 +292,7 @@ async function startSession({
     };
     const filled = topUp(s, balance, nowMs, cfg);
     balance = filled.balance;
-    armGraceIfExhausted({ s, filled: filled.filled, user, nowMs, tx, userDocRef: ref, cfg });
+    armGraceIfExhausted({ s, filled: filled.filled, user, nowMs, cfg });
     refreshDeadline(s, cfg);
     tx.set(sessionRef(db, sessionId), { ...s, createdAt: serverTimestamp() });
     tx.update(ref, { remainingTime: balance, activeBillingSessionId: sessionId });
@@ -326,13 +336,14 @@ async function withSession(args, kind, handler) {
       return publicState(s, balance, nowMs);
     }
 
+    const graceMark = markGraceStarted(s, nowMs);
     const out = await handler({ tx, s, user, balance, cfg });
-    if (out.sessionChanged !== false) {
+    if (out.sessionChanged !== false || graceMark) {
       if (ordered && Number.isInteger(seq)) s.lastSeq = seq;
       refreshDeadline(s, cfg);
       tx.set(sessionRef(db, sessionId), s);
     }
-    const update = { remainingTime: out.balance, ...(out.userPatch || {}) };
+    const update = { remainingTime: out.balance, ...(graceMark || {}), ...(out.userPatch || {}) };
     if (out.clearPointer) update.activeBillingSessionId = "";
     tx.update(ref, update);
     return out.state;
@@ -380,10 +391,11 @@ function heartbeat(args) {
     const filled = topUp(s, balance, nowMs, cfg);
     balance = filled.balance;
     // 충전 등으로 예약이 다시 가득 찼다 — 유예 예약은 필요 없다.
-    if (filled.filled) s.graceUntilMs = 0;
-    armGraceIfExhausted({
-      s, filled: filled.filled, user, nowMs, tx, userDocRef: userRef(db, s.uid), cfg,
-    });
+    if (filled.filled) {
+      s.graceUntilMs = 0;
+      s.graceStarted = false;
+    }
+    armGraceIfExhausted({ s, filled: filled.filled, user, nowMs, cfg });
     return { state: publicState(s, balance, nowMs), balance };
   });
 }
@@ -410,15 +422,11 @@ function pauseSession(args) {
     s.reservedPremium = 0;
     s.status = "paused";
     s.pausedAtMs = nowMs;
-    // 아직 쓰지 않은 유예는 돌려준다(정지 때문에 자격만 사라지지 않게).
-    let userPatch;
-    if (s.graceGranted && s.graceUntilMs) {
-      userPatch = { lastGraceAtMs: s.prevLastGraceAtMs || 0 };
-    }
+    // 유예가 시작되기 전의 정지라면 자격은 그대로다(소진은 시작 때만 한다).
     s.graceUntilMs = 0;
-    s.graceGranted = false;
+    s.graceStarted = false;
     writeUsage(tx, db, s, balance, serverTimestamp);
-    return { state: publicState(s, balance, nowMs), balance, userPatch };
+    return { state: publicState(s, balance, nowMs), balance };
   });
 }
 
@@ -446,9 +454,7 @@ function resumeSession(args) {
     s.pausedAtMs = 0;
     const filled = topUp(s, balance, nowMs, cfg);
     balance = filled.balance;
-    armGraceIfExhausted({
-      s, filled: filled.filled, user, nowMs, tx, userDocRef: userRef(db, s.uid), cfg,
-    });
+    armGraceIfExhausted({ s, filled: filled.filled, user, nowMs, cfg });
     return { state: publicState(s, balance, nowMs), balance };
   });
 }

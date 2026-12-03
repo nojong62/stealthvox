@@ -284,9 +284,10 @@ test("grace: partial reservation opens 180s free time once", async () => {
   const hb = await call(bs.heartbeat, db, T0 + sec(30), 1); // settle 30, top up 10 only
   assert.equal(db.user("u1").remainingTime, 0);
   assert.ok(hb.graceUntilMs > hb.leaseUntilMs);
-  assert.equal(db.user("u1").lastGraceAtMs, T0 + sec(30));
+  assert.equal(db.user("u1").lastGraceAtMs, undefined, "eligibility is not spent when only armed");
   const inGrace = await call(bs.heartbeat, db, hb.leaseUntilMs + sec(60), 2);
   assert.equal(inGrace.status, "grace");
+  assert.equal(db.user("u1").lastGraceAtMs, hb.leaseUntilMs, "spent when the grace actually starts");
   assert.equal(db.user("u1").remainingTime, 0);
   assert.equal(db.session("s1").chargedPremium, 70);
   const over = await call(bs.heartbeat, db, hb.graceUntilMs + sec(1), 3);
@@ -295,7 +296,7 @@ test("grace: partial reservation opens 180s free time once", async () => {
   assert.equal(db.user("u1").activeBillingSessionId, "");
 });
 
-test("grace cannot be repeated within 24 hours", async () => {
+test("grace cannot be repeated within the 60 minute cooldown", async () => {
   const db = dbWith(65, { lastGraceAtMs: T0 - sec(60) });
   await start(db); // reserve 60, balance 5
   const hb = await call(bs.heartbeat, db, T0 + sec(30), 1);
@@ -316,13 +317,13 @@ test("topping up during grace resumes normal billing", async () => {
   assert.equal(db.user("u1").remainingTime, 440);
 });
 
-test("pausing before the grace was used gives the eligibility back", async () => {
+test("pausing before the grace started leaves the eligibility untouched", async () => {
   const db = dbWith(70);
   await start(db);
   await call(bs.heartbeat, db, T0 + sec(30), 1);
-  assert.equal(db.user("u1").lastGraceAtMs, T0 + sec(30));
   await call(bs.pauseSession, db, T0 + sec(35), 2);
-  assert.equal(db.user("u1").lastGraceAtMs, 0);
+  assert.equal(db.user("u1").lastGraceAtMs, undefined);
+  assert.equal(db.session("s1").graceUntilMs, 0);
 });
 
 test("resume is refused without balance", async () => {
@@ -462,7 +463,7 @@ test("blocked account: heartbeat reserves nothing more, resume is refused", asyn
   assert.equal(end.status, "ended");
 });
 
-test("the grace cooldown comes from config, not a fixed constant", async () => {
+test("the grace cooldown comes from config; the default is 60 minutes", async () => {
   const lastGrace = T0 - sec(60);
   const strict = dbWith(20, { lastGraceAtMs: lastGrace });
   await start(strict);
@@ -506,4 +507,40 @@ test("starting over a paused session voids its reconnect token and it can never 
   });
   assert.equal(reuse.reason, "session_active"); // 살아 있는 건 s2 하나뿐
   assert.equal(db.user("u1").activeBillingSessionId, "s2");
+});
+
+test("ending a 20s session early never spends the grace eligibility", async () => {
+  const db = dbWith(20);
+  await start(db); // 부분 예약 → 유예 준비만
+  await call(bs.endSession, db, T0 + sec(5), 1);
+  assert.equal(db.user("u1").lastGraceAtMs, undefined);
+  // 곧바로 다시 충전해 시작하면 유예 자격이 그대로 있다
+  db.docs.set("users/u1", { ...db.user("u1"), remainingTime: 20 });
+  await start(db, { sessionId: "s2", requestId: "r2", nowMs: T0 + sec(10) });
+  assert.ok(db.session("s2").graceUntilMs > 0);
+});
+
+test("a top-up before the reservation ends cancels the grace without spending it", async () => {
+  const db = dbWith(70);
+  await start(db);
+  await call(bs.heartbeat, db, T0 + sec(30), 1); // 부분 예약 → 유예 준비
+  db.docs.set("users/u1", { ...db.user("u1"), remainingTime: 500 });
+  const r = await call(bs.heartbeat, db, T0 + sec(40), 2); // 예약이 아직 남은 시점
+  assert.equal(r.graceUntilMs, null);
+  assert.equal(db.user("u1").lastGraceAtMs, undefined);
+});
+
+test("ending inside the grace spends the eligibility; the next grace waits 60 minutes", async () => {
+  const db = dbWith(20);
+  const r = await start(db);
+  await call(bs.endSession, db, r.leaseUntilMs + sec(30), 1); // 유예 중 종료
+  assert.equal(db.user("u1").lastGraceAtMs, r.leaseUntilMs);
+  db.docs.set("users/u1", { ...db.user("u1"), remainingTime: 20 });
+  await start(db, { sessionId: "s2", requestId: "r2", nowMs: r.leaseUntilMs + sec(60) });
+  assert.equal(db.session("s2").graceUntilMs, 0, "within 60 minutes: no grace");
+  await call(bs.endSession, db, r.leaseUntilMs + sec(70), 1, { sessionId: "s2" });
+  db.docs.set("users/u1", { ...db.user("u1"), remainingTime: 20 });
+  const later = r.leaseUntilMs + 61 * 60 * 1000;
+  await start(db, { sessionId: "s3", requestId: "r3", nowMs: later });
+  assert.ok(db.session("s3").graceUntilMs > 0, "after 60 minutes: grace is available again");
 });
