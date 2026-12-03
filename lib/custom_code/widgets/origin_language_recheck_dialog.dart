@@ -21,6 +21,7 @@ import 'package:flutter/material.dart';
 
 import '/custom_code/services/origin_language_session.dart'
     show kOriginLanguageOptions;
+import '/custom_code/services/origin_surface_localization.dart';
 import 'first_utterance_context_judge.dart';
 
 /// 창에서 유저가 고른 결과. 닫기만 했으면 호출부가 null을 받는다.
@@ -64,6 +65,8 @@ Future<OriginLanguageRecheckResult?> showOriginLanguageRecheckDialog({
       : (langs.contains(currentNative) ? currentNative : 'English');
   String target = langs.contains(currentTarget) ? currentTarget : 'English';
   bool targetTouched = false;
+  // 로비와 같은 이름(Chat Lang / Learn Lang)을 감지된 언어로 적는다.
+  final labels = OriginSurfaceCopy.forLanguage(detected);
 
   return showDialog<OriginLanguageRecheckResult>(
     context: context,
@@ -134,11 +137,11 @@ Future<OriginLanguageRecheckResult?> showOriginLanguageRecheckDialog({
                       style: const TextStyle(
                           color: Colors.white54, fontSize: 13, height: 1.35)),
                   const SizedBox(height: 22),
-                  dropdown("Original", native, const Color(0xFF93C5FD), (val) {
+                  dropdown(labels['languageLabelOrigin'], native, const Color(0xFF93C5FD), (val) {
                     if (val != null) setLocal(() => native = val);
                   }),
                   const SizedBox(height: 18),
-                  dropdown("Target", target, const Color(0xFF4ADE80), (val) {
+                  dropdown(labels['languageLabelLearning'], target, const Color(0xFF4ADE80), (val) {
                     if (val == null) return;
                     setLocal(() {
                       target = val;
