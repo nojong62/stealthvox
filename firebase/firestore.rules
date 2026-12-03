@@ -283,8 +283,23 @@ service cloud.firestore {
           && request.resource.data.hostUid == resource.data.hostUid;
       }
 
+      // 🔒 과금 판정에 쓰는 칸은 서버(Admin SDK)만 쓴다. 앱이 쓰면 호스트가 자기 방을
+      // 버디 방으로 꾸며 시간을 안 내거나, 게스트가 대신 내기를 위조할 수 있다.
+      function billingFieldsUntouched() {
+        return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'talkHostRoom', 'billPartner', 'promoGuestRoom', 'callLimitSeconds',
+          'hostCoversPartnerServer', 'hostCoversPartnerAtMs'
+        ]);
+      }
+
       function interpreterNegotiationCreateValid() {
         return !request.resource.data.keys().hasAny([
+            'talkHostRoom',
+            'billPartner',
+            'promoGuestRoom',
+            'callLimitSeconds',
+            'hostCoversPartnerServer',
+            'hostCoversPartnerAtMs',
             'partnerInterpreterCallablePcV2',
             'partnerSameOriginDirectV1',
             'interpreterProtocol',
@@ -416,6 +431,7 @@ service cloud.firestore {
         && interpreterNegotiationCreateValid();
       allow update: if ((isParticipant() && ownersUnchanged())
           || isTakingFreeSeat())
+        && billingFieldsUntouched()
         && interpreterNegotiationUpdateValid();
       allow delete: if isAuth()
         && resource.data.get('hostUid', '') == request.auth.uid;

@@ -167,7 +167,7 @@ test("no balance and unsupported modes are refused", async () => {
   const empty = dbWith(0);
   assert.equal((await start(empty)).reason, "insufficient_balance");
   const db = dbWith(600);
-  assert.equal((await start(db, { mode: "duo" })).reason, "unsupported_mode");
+  assert.equal((await start(db, { mode: "karaoke" })).reason, "unsupported_mode");
   assert.equal(db.user("u1").remainingTime, 600);
 });
 

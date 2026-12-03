@@ -86,3 +86,29 @@ test("billing_sessions is unreadable and unwritable from the client", async () =
     { uid: { stringValue: "rules_u1" } }, []);
   assert.equal(status2, 403);
 });
+
+test("duo room: clients cannot write billing-decision fields (create or update)", async () => {
+  await db.doc("duo_sessions/rules_room").set({
+    hostUid: "rules_h", partnerUid: "rules_g", isPartnerJoined: true, mode: "interpreter",
+  });
+  // 게스트·호스트 모두 서버 전용 칸을 못 쓴다.
+  for (const uid of ["rules_h", "rules_g"]) {
+    for (const [key, value] of [
+      ["hostCoversPartnerServer", { booleanValue: true }],
+      ["talkHostRoom", { booleanValue: true }],
+      ["billPartner", { booleanValue: true }],
+    ]) {
+      const status = await clientPatch(uid, "duo_sessions/rules_room", { [key]: value }, [key]);
+      assert.equal(status, 403, `${uid} wrote ${key}`);
+    }
+  }
+  // 새 방을 만들면서 심는 것도 막힌다.
+  const create = await clientPatch("rules_h2", "duo_sessions/rules_room2", {
+    hostUid: { stringValue: "rules_h2" }, talkHostRoom: { booleanValue: true },
+  }, ["hostUid", "talkHostRoom"]);
+  assert.equal(create, 403);
+  // 평소 쓰는 칸은 그대로 된다.
+  const ok = await clientPatch("rules_g", "duo_sessions/rules_room",
+    { hostCoversPartner: { booleanValue: true } }, ["hostCoversPartner"]);
+  assert.equal(ok, 200);
+});

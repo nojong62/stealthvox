@@ -121,6 +121,8 @@ exports.pauseBillingSession = billingSessions.pauseBillingSession;
 exports.resumeBillingSession = billingSessions.resumeBillingSession;
 exports.rollBillingSegment = billingSessions.rollBillingSegment;
 exports.endBillingSession = billingSessions.endBillingSession;
+exports.refreshBillingSession = billingSessions.refreshBillingSession;
+exports.approveDuoCover = billingSessions.approveDuoCover;
 exports.sweepBillingSessions = billingSessions.sweepBillingSessions;
 
 // 쿠폰 코드 (스토어 입력칸 + 관리자 웹 발급). firebase/functions/coupons.js

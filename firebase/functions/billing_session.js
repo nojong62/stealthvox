@@ -20,6 +20,7 @@
 //     이미 끝났으면 같은 결과를 돌려준다.
 
 const crypto = require("crypto");
+const duo = require("./billing_duo");
 
 // 정책이 확정되기 전의 시험값이다. 코드에 박아 두지 않고 설정(app_config/
 // billing_session)으로 덮어쓸 수 있다(billing_session_functions.js loadConfig).
@@ -94,7 +95,9 @@ function settle(s, uptoMs) {
   s.lastSettledAtMs = Math.max(s.lastSettledAtMs, uptoMs);
   if (s.rate <= 0) return { fromBalance: 0 };
   // 누적 방식이라 구간마다 올림 오차가 쌓이지 않는다(내림 = 고객 유리).
-  const target = Math.floor((s.activeMs / 1000) * s.rate);
+  // 배율이 바뀐 세션(Duo refresh)은 바뀐 시점의 누적값을 바닥으로 삼는다.
+  const target = (s.baseCharged || 0) +
+    Math.floor(((s.activeMs - (s.baseActiveMs || 0)) / 1000) * s.rate);
   const due = Math.max(0, target - s.chargedPremium);
   const pay = Math.min(due, s.reservedPremium);
   s.chargedPremium += pay;
@@ -228,9 +231,11 @@ function expireLost({ tx, db, s, balance, serverTimestamp, cfg }) {
 async function startSession({
   db, uid, sessionId, requestId, mode, tier, roomId, historyId, deviceId,
   appVersion, resumeSessionId, resumeToken, nowMs, serverTimestamp, config,
+  callerIsMember,
 }) {
   const cfg = resolveConfig(config);
-  const rate = rateFor(mode, tier === "basic" ? "basic" : "premium");
+  const isDuo = mode === "duo";
+  let rate = isDuo ? 0 : rateFor(mode, tier === "basic" ? "basic" : "premium");
   if (rate === null) return refuse("unsupported_mode");
   const ref = userRef(db, uid);
 
@@ -247,6 +252,23 @@ async function startSession({
       const prevSnap = await tx.get(sessionRef(db, prevId));
       // 포인터가 남의 세션을 가리켜도 절대 건드리지 않는다(소유자 확인).
       if (prevSnap.exists && prevSnap.data().uid === uid) prev = prevSnap.data();
+    }
+
+    // Duo: 부담 주체·배율은 서버가 방과 장부를 읽어 정한다(읽기는 쓰기보다 먼저).
+    let duoPlan = null;
+    if (isDuo) {
+      duoPlan = await duo.resolveDuo({
+        tx, db, uid, roomId, callerIsMember, requestedTier: tier,
+      });
+      if (!duoPlan.ok) return refuse(duoPlan.reason);
+      if (duoPlan.rate === null) {
+        // 내 몫이 없는 통화(무료·대신 내는 쪽이 따로 있음): 세션도 예약도 만들지 않는다.
+        return {
+          ok: true, billable: false, share: duoPlan.share, reason: duoPlan.reason,
+          remainingTime: balance, serverNowMs: nowMs,
+        };
+      }
+      rate = duoPlan.rate;
     }
 
     if (prev && isLive(prev)) {
@@ -292,7 +314,9 @@ async function startSession({
 
     const token = newResumeToken();
     const s = {
-      sessionId, uid, mode, tier: tier === "basic" ? "basic" : "premium", rate,
+      sessionId, uid, mode, rate,
+      tier: (duoPlan ? duoPlan.tier : tier) === "basic" ? "basic" : "premium",
+      share: duoPlan ? duoPlan.share : "",
       status: "active", startRequestId: requestId || "",
       resumeTokenHash: hashToken(token),
       startedAtMs: nowMs, lastSettledAtMs: nowMs, leaseUntilMs: nowMs,
@@ -309,7 +333,10 @@ async function startSession({
     refreshDeadline(s, cfg);
     tx.set(sessionRef(db, sessionId), { ...s, createdAt: serverTimestamp() });
     tx.update(ref, { remainingTime: balance, activeBillingSessionId: sessionId });
-    return { ...publicState(s, balance, nowMs), resumeToken: token };
+    return {
+      ...publicState(s, balance, nowMs), resumeToken: token,
+      ...(duoPlan ? { billable: true, share: duoPlan.share } : {}),
+    };
   });
 }
 
@@ -321,6 +348,7 @@ async function startSession({
 function applyContext(s, args) {
   let changed = false;
   for (const key of ["roomId", "historyId"]) {
+    if (key === "roomId" && s.mode === "duo") continue; // Duo 방은 시작 때 정해져 바뀌지 않는다
     const value = args[key];
     if (typeof value === "string" && value !== (s[key] || "")) {
       s[key] = value;
@@ -385,6 +413,16 @@ async function withSession(args, kind, handler) {
 function heartbeat(args) {
   const { nowMs, serverTimestamp, db, blocked } = args;
   return withSession(args, "heartbeat", async ({ tx, s, user, balance, cfg }) => {
+    // Duo: 방이 바뀌어 몫·배율이 달라졌는지 본다(읽기는 쓰기보다 먼저). 앱이 변화를 놓쳤을 때의 안전망.
+    let needsRefresh = false;
+    if (s.mode === "duo" && s.status === "active") {
+      const plan = await duo.resolveDuo({
+        tx, db, uid: s.uid, roomId: s.roomId, callerIsMember: args.callerIsMember,
+        requestedTier: s.tier,
+      });
+      needsRefresh = !plan.ok || plan.rate !== s.rate;
+    }
+    const withHint = state => (needsRefresh ? { ...state, needsRefresh: true } : state);
     if (s.status !== "active") {
       return {
         state: { ...publicState(s, balance, nowMs), ok: false, reason: "paused" },
@@ -427,7 +465,64 @@ function heartbeat(args) {
       s.graceStarted = false;
     }
     armGraceIfExhausted({ s, filled: filled.filled, user, nowMs, cfg });
-    return { state: publicState(s, balance, nowMs), balance };
+    return { state: withHint(publicState(s, balance, nowMs)), balance };
+  });
+}
+
+// ── Duo 몫·배율 다시 맞추기 ────────────────────────────────────────────
+/**
+ * 통화 도중 상대 입장·이탈, 대신 내기 승인, 통화 방식 확정으로 내 몫이 달라질 때
+ * 앱이 부른다. 몫이 사라지면 정산하고 닫고, 배율만 바뀌면 지금까지를 옛 배율로
+ * 기록한 뒤 새 배율로 잇는다(예약은 그대로 두고 임대만 다시 계산).
+ */
+function refreshSession(args) {
+  const { nowMs, serverTimestamp, db } = args;
+  return withSession(args, "refresh", async ({ tx, s, balance, cfg }) => {
+    if (s.mode !== "duo") {
+      return {
+        state: { ...publicState(s, balance, nowMs), ok: false, reason: "not_duo" },
+        balance, sessionChanged: false,
+      };
+    }
+    const plan = await duo.resolveDuo({
+      tx, db, uid: s.uid, roomId: s.roomId, callerIsMember: args.callerIsMember,
+      requestedTier: s.tier,
+    });
+    const gone = !plan.ok || plan.rate === null;
+    if (gone) {
+      balance = closeSession({
+        tx, db, s, balance, nowMs, refund: true, serverTimestamp, cfg,
+        reason: plan.ok ? plan.reason : "partner_left",
+      });
+      return {
+        state: { ...publicState(s, balance, nowMs), share: plan.ok ? plan.share : "none" },
+        balance, clearPointer: true,
+      };
+    }
+    const share = { share: plan.share };
+    if (plan.rate === s.rate) {
+      if (s.share !== plan.share) {
+        s.share = plan.share;
+        return { state: { ...publicState(s, balance, nowMs), ...share }, balance };
+      }
+      return {
+        state: { ...publicState(s, balance, nowMs), ...share }, balance, sessionChanged: false,
+      };
+    }
+    if (s.status === "active") {
+      const { fromBalance } = settle(s, nowMs);
+      balance = Math.max(0, balance - fromBalance);
+      writeUsage(tx, db, s, balance, serverTimestamp); // 옛 배율 구간을 먼저 기록
+    }
+    s.baseCharged = s.chargedPremium;
+    s.baseActiveMs = s.activeMs;
+    s.rate = plan.rate;
+    s.share = plan.share;
+    s.tier = plan.tier === "basic" ? "basic" : "premium";
+    if (s.status === "active" && s.reservedPremium > 0) {
+      s.leaseUntilMs = nowMs + Math.floor((s.reservedPremium / s.rate) * 1000);
+    }
+    return { state: { ...publicState(s, balance, nowMs), ...share }, balance };
   });
 }
 
@@ -582,6 +677,7 @@ module.exports = {
   newSessionId,
   pauseSession,
   rateFor,
+  refreshSession,
   resolveConfig,
   resumeSession,
   rollSegment,

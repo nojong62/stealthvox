@@ -11,6 +11,12 @@ const {HttpsError, onCall} = require("firebase-functions/v2/https");
 const {onSchedule} = require("firebase-functions/v2/scheduler");
 const {createBlockedCache, readBlocked} = require("./block_check");
 const session = require("./billing_session");
+const duo = require("./billing_duo");
+const {effectiveSignInProvider, isRealMemberProvider} = require("./member_registry");
+
+// 호출자의 회원 여부는 로그인 토큰으로만 안다(앱이 보낸 값은 받지 않는다).
+const callerIsMemberOf = (request) =>
+  isRealMemberProvider(effectiveSignInProvider(request.auth && request.auth.token));
 
 const REGION = "asia-northeast3";
 const SESSION_ID = /^[a-f0-9]{24}$/;
@@ -107,6 +113,7 @@ function createBillingSessionFunctions({admin}) {
     const {sessionId, seq} = requireSignal(request, {seqOptional});
     return fn({
       db: db(), uid, sessionId, seq, nowMs: Date.now(), serverTimestamp,
+      callerIsMember: callerIsMemberOf(request),
       ...optionalContext(request.data),
       config: await loadConfig(),
       blocked: checkBlocked ? await isBlocked(db(), uid) : false,
@@ -132,6 +139,7 @@ function createBillingSessionFunctions({admin}) {
         tier: text(data.tier, 12),
         roomId: text(data.roomId, 128),
         historyId: text(data.historyId, 128),
+        callerIsMember: callerIsMemberOf(request),
         deviceId: text(data.deviceId, 128),
         appVersion: text(data.appVersion, 32),
         resumeSessionId: text(data.resumeSessionId, 40),
@@ -146,6 +154,16 @@ function createBillingSessionFunctions({admin}) {
     resumeBillingSession: signal(session.resumeSession, {checkBlocked: true}),
     rollBillingSegment: signal(session.rollSegment),
     endBillingSession: signal(session.endSession, {seqOptional: true}),
+    refreshBillingSession: signal(session.refreshSession, {checkBlocked: true}),
+
+    // Duo: 호스트가 잔액이 소진된 회원 게스트의 몫까지 대신 내기로 승인한다.
+    approveDuoCover: onCall(opts, async (request) => {
+      const uid = requireUid(request);
+      const roomId = text((request.data || {}).roomId, 128);
+      return duo.approveCover({
+        db: db(), uid, roomId, callerIsMember: callerIsMemberOf(request), nowMs: Date.now(),
+      });
+    }),
 
     // 신호가 끊긴 세션을 정리한다(앱이 다시 부르지 않는 경우의 안전망).
     sweepBillingSessions: onSchedule(
