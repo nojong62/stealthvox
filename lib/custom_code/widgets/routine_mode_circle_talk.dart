@@ -6059,15 +6059,31 @@ $userFixPolicy$finalLanguageRule''';
   // ────────────────────────────────────────────────────────────────────
 
   /// chat_history 방 문서 보장 (없으면 생성)
-  Future<void> _ensureHistoryRef() async {
+  Future<void>? _historyRefCreating;
+
+  /// 방 문서를 한 번만 만든다. 참조를 성공 뒤에 대입하므로, 같은 순간 두 저장이
+  /// 들어와도 문서가 두 개 생기지 않게 진행 중인 생성을 같이 기다린다.
+  Future<void> _ensureHistoryRef() {
+    final running = _historyRefCreating;
+    if (running != null) return running;
+    final creating = _createHistoryRef();
+    _historyRefCreating = creating;
+    return creating.whenComplete(() {
+      if (identical(_historyRefCreating, creating)) _historyRefCreating = null;
+    });
+  }
+
+  Future<void> _createHistoryRef() async {
     final user = FirebaseAuth.instance.currentUser;
     if (_myHistoryRef == null && user != null) {
-      _myHistoryRef = FirebaseFirestore.instance
+      // set()이 거절돼도 존재하지 않는 방을 가리키는 참조가 남지 않게, 성공한 뒤에만
+      // _myHistoryRef에 대입한다(시나리오톡과 같은 방식).
+      final newRef = FirebaseFirestore.instance
           .collection('users')
           .doc(user.uid)
           .collection('chat_history')
           .doc();
-      await _myHistoryRef!.set({
+      await newRef.set({
         'created_at': FieldValue.serverTimestamp(),
         'room_name': "Circle Talk · ${widget.circleDescription}",
         'mode': 'circle_talk',
@@ -6088,6 +6104,7 @@ $userFixPolicy$finalLanguageRule''';
         ...historyDraftSeed(),
         if (_trialAuthoring) ...studyTrialRoomFields(_nativeLangName()),
       });
+      _myHistoryRef = newRef;
       BillingTicker.instance.setSessionIdentifiers(
         sessionDocId: _sessionDocId,
         roomId: _myHistoryRef?.id,
