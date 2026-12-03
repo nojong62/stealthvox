@@ -37,6 +37,9 @@ const HEARTBEAT_SECONDS = 30; // 앱이 신호를 보내는 간격(안내용)
 const SESSIONS = "billing_sessions";
 
 // 지원하는 모드. Duo는 부담 주체 판정이 필요해 D단계에서 연다.
+// 사용 기록의 mode는 옛 앱 방식의 이름을 그대로 쓴다(기록을 읽는 화면·관리자 웹 호환).
+const LOG_MODE = Object.freeze({ history_keepers: "history_list" });
+
 const MODE_BASE_RATE = Object.freeze({
   circle_talk: 1,
   scenario_talk: 1,
@@ -177,12 +180,14 @@ function writeUsage(tx, db, s, balanceAfter, serverTimestamp) {
     .update(`${s.uid}:${requestId}`).digest("hex");
   tx.set(db.doc(`users/${s.uid}/usage_logs/${id}`), {
     created_at: serverTimestamp(),
-    mode: s.mode,
+    mode: LOG_MODE[s.mode] || s.mode,
     rate: s.rate,
     seconds_used: used,
     actual_seconds: Math.floor((s.activeMs - s.loggedActiveMs) / 1000),
     room_id: s.roomId || "",
-    session_id: s.sessionId,
+    // 옛 기록과 같은 뜻: 대화 기록(history) 문서 id. 없으면 과금 세션 id.
+    session_id: s.historyId || s.sessionId,
+    billing_session_id: s.sessionId,
     request_id: requestId,
     before_seconds: balanceAfter + used,
     after_seconds: balanceAfter,

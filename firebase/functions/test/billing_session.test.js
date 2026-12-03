@@ -653,3 +653,19 @@ test("responses expose lastSeq so a reconnecting app can continue numbering", as
   const stale = await call(bs.heartbeat, db, T0 + sec(41), 1);
   assert.equal(stale.duplicate, true);
 });
+
+test("usage logs keep the old meaning of session_id and the old mode names", async () => {
+  const db = dbWith(600);
+  await start(db, { mode: "history_keepers", historyId: "hist-1", roomId: "room-1" });
+  await call(bs.endSession, db, T0 + sec(30), 1);
+  const [log] = db.logs("u1");
+  assert.equal(log.mode, "history_list");
+  assert.equal(log.session_id, "hist-1");
+  assert.equal(log.billing_session_id, "s1");
+  assert.equal(log.room_id, "room-1");
+  const db2 = dbWith(600);
+  await start(db2); // 대화 기록 id가 없으면 과금 세션 id
+  await call(bs.endSession, db2, T0 + sec(30), 1);
+  assert.equal(db2.logs("u1")[0].session_id, "s1");
+  assert.equal(db2.logs("u1")[0].mode, "circle_talk");
+});
