@@ -231,15 +231,26 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
         FirebaseAuth.instance.currentUser,
       );
       debugPrint('[Lobby] Firestore remainingTime=$serverRemainingTime');
+      // 읽기에 실패했는데 "불러오기 완료"로 두면, 계정을 바꾼 직후 화면의 0이
+      // "확정된 0"이 되어 결제한 회원도 막힌다. 실패하면 이전에 확인한 값이
+      // 있을 때만(같은 계정 재진입) 그대로 두고, 아니면 로딩 상태를 유지한다.
+      final bool fetchFailed =
+          serverRemainingTime == null && LobbyBrain.lastFetchFailed;
       if (mounted) {
         setState(() {
           if (serverRemainingTime != null) {
             FFAppState().remainingTime = serverRemainingTime;
           }
-          FFAppState().remainingTimeLoaded = true;
+          if (fetchFailed) {
+            FFAppState().remainingTimeLoaded =
+                isSameAccountAsLastSync && alreadyLoaded;
+          } else {
+            FFAppState().remainingTimeLoaded = true;
+          }
         });
       }
-      if (currentUid != null) {
+      if (fetchFailed) _scheduleRemainingTimeRetry();
+      if (currentUid != null && !fetchFailed) {
         LobbyBrain.lastSyncedUid = currentUid;
       }
       if (serverRemainingTime != null) {
@@ -270,11 +281,42 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
     } catch (e) {
       debugPrint("Init Error: $e");
       if (mounted) {
-        setState(() => FFAppState().remainingTimeLoaded = true);
+        // 시간 읽기 자체는 위에서 끝났거나 실패했다. 초기화(RevenueCat 등) 오류가
+        // 잔여 시간 판정을 바꾸지 않게, 값이 한 번도 확인되지 않았다면 그대로 둔다.
+        setState(() {
+          if (LobbyBrain.lastSyncedUid == currentUid && currentUid != null) {
+            FFAppState().remainingTimeLoaded = true;
+          }
+        });
       }
     } finally {
       if (mounted) setState(() => isLoading = false);
     }
+  }
+
+  int _remainingRetryCount = 0;
+
+  /// 잔여 시간 읽기에 실패했을 때 몇 초 뒤 다시 읽는다(최대 3번).
+  void _scheduleRemainingTimeRetry() {
+    if (_remainingRetryCount >= 3) return;
+    _remainingRetryCount++;
+    Future<void>.delayed(Duration(seconds: 2 * _remainingRetryCount), () async {
+      if (!mounted || FFAppState().remainingTimeLoaded) return;
+      final user = FirebaseAuth.instance.currentUser;
+      final value = await LobbyBrain.getRemainingTime(user);
+      if (!mounted) return;
+      if (value != null) {
+        _remainingRetryCount = 0;
+        setState(() {
+          FFAppState().remainingTime = value;
+          FFAppState().remainingTimeLoaded = true;
+        });
+        if (user != null) LobbyBrain.lastSyncedUid = user.uid;
+        BillingTicker.instance.remainingSecondsNotifier.value = value;
+      } else if (LobbyBrain.lastFetchFailed) {
+        _scheduleRemainingTimeRetry();
+      }
+    });
   }
 
   @override
@@ -1482,7 +1524,11 @@ class LobbyBrain {
   static String? lastSyncedUid;
 
   // 💡 서버 남은 시간 동기화
+  /// 마지막 읽기가 "실패"였는가(문서·필드가 없는 것은 실패가 아니다).
+  static bool lastFetchFailed = false;
+
   static Future<int?> getRemainingTime(User? user) async {
+    lastFetchFailed = false;
     if (user == null) return null;
     try {
       final doc = await FirebaseFirestore.instance
@@ -1491,11 +1537,11 @@ class LobbyBrain {
           .get();
       if (doc.exists) {
         final data = doc.data() as Map<String, dynamic>;
-        if (data.containsKey('remainingTime')) {
-          return data['remainingTime'] as int;
-        }
+        final v = data['remainingTime'];
+        if (v is num) return v.toInt();
       }
     } catch (e) {
+      lastFetchFailed = true;
       debugPrint("DB Fetch Error: $e");
     }
     return null;
