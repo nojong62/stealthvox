@@ -22,6 +22,7 @@ import '/custom_code/services/study_access.dart';
 import '/custom_code/services/origin_surface_localization.dart';
 import '/custom_code/services/billing_session_client.dart';
 import '/custom_code/services/secure_ai_gateway.dart';
+import 'package:firebase_app_installations/firebase_app_installations.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:android_id/android_id.dart';
@@ -122,10 +123,28 @@ class BillingServerFlag {
     final forced = debugOverride;
     if (forced != null) return forced;
     try {
-      return FirebaseRemoteConfig.instance.getBool(remoteConfigKey);
+      final value = FirebaseRemoteConfig.instance.getBool(remoteConfigKey);
+      _logInstallationOnce(value);
+      return value;
     } catch (_) {
       return false;
     }
+  }
+
+  static bool _loggedInstallation = false;
+
+  /// 시험 기기만 골라 켜려면 Remote Config 조건에 이 설치 ID를 넣는다. 한 번만 기록한다
+  /// (기기 로그에만 남고 서버로 보내지 않는다).
+  static void _logInstallationOnce(bool enabled) {
+    if (_loggedInstallation) return;
+    _loggedInstallation = true;
+    try {
+      unawaited(FirebaseInstallations.instance.getId().then((id) {
+        // 릴리스 빌드는 debugPrint를 꺼 두므로 print를 쓴다(시험 기기의 설치 ID 확인용, 한 번만).
+        // ignore: avoid_print
+        print('[BILLING-FLAG] installationId=$id $remoteConfigKey=$enabled');
+      }).catchError((Object _) {}));
+    } catch (_) {}
   }
 }
 
