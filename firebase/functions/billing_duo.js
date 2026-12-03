@@ -129,7 +129,11 @@ async function approveCover({ db, uid, roomId, callerIsMember, nowMs }) {
       const sSnap = await tx.get(db.doc(`billing_sessions/${sid}`));
       if (sSnap.exists && sSnap.data().uid === partnerUid &&
           (sSnap.data().status === "active" || sSnap.data().status === "paused")) {
-        reserved = Number(sSnap.data().reservedPremium) || 0;
+        const sd = sSnap.data();
+        // 임대(lease)가 이미 끝났으면(= 유예 중) 예약은 다 쓴 것이다. 예약 칸(reservedPremium)은
+        // 다음 정산 때까지 옛 값이 남으므로, 그 값만 보면 소진된 게스트를 잔액 있음으로 오판한다.
+        const leaseOver = Number(sd.leaseUntilMs) > 0 && Number(sd.leaseUntilMs) <= nowMs;
+        reserved = leaseOver ? 0 : (Number(sd.reservedPremium) || 0);
       }
     }
     if (balance >= 1 || reserved > 0) return { ok: false, reason: "partner_has_balance" };

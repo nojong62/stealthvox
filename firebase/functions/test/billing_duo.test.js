@@ -201,3 +201,15 @@ test("refresh on a non-duo session is refused", async () => {
   });
   assert.equal(r.reason, "not_duo");
 });
+
+test("cover approval: guest in grace (lease over, stale reservation) counts as out of time", async () => {
+  const mk = (leaseUntilMs) => world({}, {
+    "users/g": { remainingTime: 0, activeBillingSessionId: "s9" },
+    "billing_sessions/s9": { uid: "g", status: "active", reservedPremium: 45, leaseUntilMs },
+  });
+  const a = { roomId: "r1", nowMs: T0, callerIsMember: true, uid: "h" };
+  // 임대가 아직 남음 → 소진 아님
+  assert.equal((await duo.approveCover({ ...a, db: mk(T0 + 30000) })).reason, "partner_has_balance");
+  // 임대가 끝남(유예 중) → 승인
+  assert.equal((await duo.approveCover({ ...a, db: mk(T0 - 1000) })).ok, true);
+});
