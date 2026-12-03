@@ -31,6 +31,9 @@ import 'package:http/http.dart' as http;
 import 'usage_sheet.dart';
 import 'account_sheet.dart';
 import '/custom_code/actions/billing_ticker.dart';
+import '/custom_code/services/other_chat_language.dart';
+import '/custom_code/services/origin_language_session.dart';
+import 'first_utterance_context_judge.dart' show resolveNativeLanguageName;
 import '/custom_code/services/deepgram_prewarm_session.dart';
 import '/custom_code/services/dialog_brain_model.dart';
 import '/custom_code/services/recent_recommendation_history.dart';
@@ -221,12 +224,12 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
         unawaited(
           OpenAiStreamingTranscribePrewarm.instance.prepare(
             apiKey: openAiKey,
-            // 🌐 [ORIGIN-RESOLVE] 언어를 박지 않고 예열한다(빈 값 = 자동 감지).
-            //   첫 발화는 유저가 실제로 쓴 언어 그대로 받아야, 로비 ORIGIN이
-            //   기본값 그대로인 유저를 가려낼 수 있다. 언어가 확정되면 방이
-            //   `switchLanguage`로 갈아 끼운다 — 소켓은 그대로 산다.
-            //   모드 쪽 `take()`도 같은 빈 값으로 물어보므로 채택이 어긋나지 않는다.
-            languageCode: '',
+            // 방의 `_nativeLangCode()`와 같은 값으로 예열한다. Free Talk 방은 말하는
+            // 언어가 달라 이 소켓을 버리고 새로 연다.
+            languageCode: isOtherChatLanguageSelected
+                ? ''
+                : deepgramLanguageCode(
+                    resolveNativeLanguageName(nativeLanguage)),
             onLog: (tag, msg) => debugPrint('$tag $msg'),
           ),
         );

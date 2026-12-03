@@ -240,15 +240,26 @@ void main() {
 
   // ==========================================================================
   group('④-b 감지값이 몰래 새어 나가지 않는다', () {
-    test('서클톡·시나리오톡은 전사 소켓에 로비 ORIGIN을 박는다', () {
+    // 2026-12-04 실장님: 처음부터 로비 대화 언어로 전사하고, 다른 언어인지는 뒤에서
+    // 확인해 창을 띄운다. 감지값은 어디에도 박지 않는다.
+    test('서클톡·시나리오톡은 전사 소켓에 로비 ORIGIN을 박고 확인은 기다리지 않는다', () {
       for (final entry in modes.entries) {
         final String src = _read(entry.value);
         final String region = _region(src,
             'Future<void> _settleOriginLanguage(', 'Future<void> _promptOriginRecheck(');
-        expect(region, contains('switchLanguage(_nativeLangCode())'),
-            reason: '${entry.key}: 소켓에 박는 값이 로비 ORIGIN이 아니다');
+        expect(region, contains('switchLanguage(_sttLangCode())'),
+            reason: '${entry.key}: 소켓에 박는 값이 _sttLangCode가 아니다');
         expect(region, isNot(contains('switchLanguage(detected')),
             reason: '${entry.key}: 감지값을 소켓에 박고 있다');
+        expect(src, contains('String _sttLangCode() => _nativeLangCode();'),
+            reason: '${entry.key}: 처음부터 로비 언어로 열지 않는다');
+        expect(src, contains('unawaited(_checkOriginLanguage('),
+            reason: '${entry.key}: 언어 확인이 대화를 기다리게 한다');
+        expect(src, isNot(contains('await _settleOriginLanguage(transcript)')));
+        // 창에서 대화 언어를 바꾸면 첫 소리부터 다시 한다.
+        expect(src,
+            contains('if (native != previous) await _restartFromFirstUtterance();'),
+            reason: '${entry.key}: 언어를 바꿔도 처음부터 다시 하지 않는다');
       }
     });
 

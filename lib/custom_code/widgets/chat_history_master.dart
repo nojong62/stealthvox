@@ -1889,7 +1889,11 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
   ///   대화 언어로 옮겨 원문 자리에 두고, 실제로 한 말은 배울글 자리에 둔다.
   bool _duoLineSpokenInTarget(Map<String, dynamic>? data) {
     if (data == null) return false;
-    if ((data['duo_mode'] ?? '').toString().trim() != 'direct') return false;
+    // 🌐 [TWO-LANG] 서클톡·시나리오톡의 섞인 유저 줄도 같은 길을 탄다.
+    if (data[kTwoLangField] != true &&
+        (data['duo_mode'] ?? '').toString().trim() != 'direct') {
+      return false;
+    }
     if ((data['target_generated_by'] ?? '').toString() ==
         kDuoNativeRenderMarker) {
       return false;
@@ -1907,69 +1911,8 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
     //   옮기고 배울글은 확정 뒤 그 원문에서 새로 만든다(내가 맞게 말한 배울
     //   언어 구간은 그대로 살린다). 사용자가 이미 고친 줄은 건드리지 않는다.
     if (data[kMessageUserEditedAtField] != null) return false;
-    return _duoTextMixesTarget(
+    return textMixesTarget(
         (data['original_text'] ?? '').toString(), native, target);
-  }
-
-  /// 언어 이름 → 글자 계열. 모르는 언어는 빈 값이다.
-  String _scriptOfLanguage(String language) {
-    switch (_normLangCode(language)) {
-      case 'korean':
-        return 'hangul';
-      case 'japanese':
-      case 'chinese':
-        return 'cjk';
-      case 'russian':
-        return 'cyrillic';
-      case 'hindi':
-        return 'devanagari';
-      case 'english':
-      case 'spanish':
-      case 'french':
-      case 'german':
-      case 'portuguese':
-      case 'italian':
-      case 'dutch':
-      case 'vietnamese':
-      case 'indonesian':
-        return 'latin';
-    }
-    return '';
-  }
-
-  /// 🌐 [TWO-LANG] 글자로 보아 [text]에 **배울 언어가 섞여 있는가.**
-  ///
-  /// 대화 언어와 배울 언어가 글자 계열이 달라야 가를 수 있다(한국어↔영어 등).
-  /// 둘 다 라틴 문자(영어↔스페인어)이거나 일본어↔중국어면 글자로 못 가르므로
-  /// false다 — 근거 없이 줄을 옮기지 않는다. 라틴 문자는 상표·약어("iPhone",
-  /// "Wi-Fi")로 어느 언어에나 섞이므로, 낱말 둘 이상에 글자 여섯 이상일 때만
-  /// 섞였다고 본다.
-  bool _duoTextMixesTarget(String text, String native, String target) {
-    final String nativeScript = _scriptOfLanguage(native);
-    final String targetScript = _scriptOfLanguage(target);
-    if (nativeScript.isEmpty || targetScript.isEmpty) return false;
-    if (nativeScript == targetScript) return false;
-    switch (targetScript) {
-      case 'latin':
-        final words = RegExp(r'[A-Za-z\u00C0-\u024F]{2,}').allMatches(text);
-        int letters = 0;
-        for (final m in words) {
-          letters += m.end - m.start;
-        }
-        return words.length >= 2 && letters >= 6;
-      case 'hangul':
-        return RegExp(r'[\uAC00-\uD7A3]').allMatches(text).length >= 2;
-      case 'cjk':
-        return RegExp(r'[\u3040-\u30FF\u4E00-\u9FFF]')
-                .allMatches(text)
-                .length >=
-            2;
-      case 'cyrillic':
-        return RegExp(r'[\u0400-\u04FF]').allMatches(text).length >= 3;
-      case 'devanagari':
-        return RegExp(r'[\u0900-\u097F]').allMatches(text).length >= 3;
-    }
-    return false;
   }
 
   /// 🌐 [TWO-LANG] 공부방을 열기 전에 배울 언어로 말한 Duo 줄을 대화 언어로
@@ -2211,7 +2154,8 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
       String spokenReference = '';
       final Map<String, dynamic>? cachedLineData =
           cachedDoc?.data() as Map<String, dynamic>?;
-      if ((cachedLineData?['duo_mode'] ?? '').toString().trim() == 'direct') {
+      if ((cachedLineData?['duo_mode'] ?? '').toString().trim() == 'direct' ||
+          cachedLineData?[kTwoLangField] == true) {
         try {
           final fresh = await messageRef.get();
           final freshData = fresh.data() as Map<String, dynamic>?;
