@@ -86,7 +86,6 @@ exports.completeDuoBoardPostOnJoin = duoBoard.completeDuoBoardPostOnJoin;
 exports.expireInactiveDuoBoardPosts = duoBoard.expireInactiveDuoBoardPosts;
 exports.reportDuoPartner = duoBoard.reportDuoPartner;
 exports.setDuoBoardPushWindow = duoBoard.setDuoBoardPushWindow;
-exports.setDuoTalkHost = require("./duo_talk_host").setDuoTalkHost;
 const duoHistoryHandoff = require("./duo_history_handoff");
 exports.issueDuoHistoryHandoff = duoHistoryHandoff.issueDuoHistoryHandoff;
 exports.redeemDuoHistoryHandoff = duoHistoryHandoff.redeemDuoHistoryHandoff;
@@ -105,12 +104,24 @@ exports.adminSetTestAccount = adminOps.adminSetTestAccount;
 exports.adminAdjustTime = adminOps.adminAdjustTime;
 exports.adminSetBlocked = adminOps.adminSetBlocked;
 exports.adminSetHold = adminOps.adminSetHold;
-exports.adminSetTalkHost = adminOps.adminSetTalkHost;
 
 // 공부방 체험 (인트로 버튼). firebase/functions/study_trial.js
 const studyTrial = require("./study_trial").createStudyTrial({admin});
 exports.startStudyTrial = studyTrial.startStudyTrial;
 const signupBonus = require("./signup_bonus");
+
+// 서버 세션·예약·정산 (설계서 docs/billing_server_session_design.md). 새 앱 전용.
+// 옛 deductRemainingTime은 이전 기간 동안 그대로 둔다.
+const billingSessions = require("./billing_session_functions").createBillingSessionFunctions({ admin });
+exports.startBillingSession = billingSessions.startBillingSession;
+exports.billingHeartbeat = billingSessions.billingHeartbeat;
+exports.pauseBillingSession = billingSessions.pauseBillingSession;
+exports.resumeBillingSession = billingSessions.resumeBillingSession;
+exports.rollBillingSegment = billingSessions.rollBillingSegment;
+exports.endBillingSession = billingSessions.endBillingSession;
+exports.refreshBillingSession = billingSessions.refreshBillingSession;
+exports.approveDuoCover = billingSessions.approveDuoCover;
+exports.sweepBillingSessions = billingSessions.sweepBillingSessions;
 
 // 쿠폰 코드 (스토어 입력칸 + 관리자 웹 발급). firebase/functions/coupons.js
 const coupons = require("./coupons").createCouponFunctions({admin});

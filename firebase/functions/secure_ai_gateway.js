@@ -6,6 +6,7 @@ const { onCall } = require("firebase-functions/v2/https");
 const { defineSecret } = require("firebase-functions/params");
 const { GoogleAuth } = require("google-auth-library");
 const { resolveAiAccess } = require("./ai_access");
+const { describeProxyRequest, createUsageTap } = require("./proxy_observe");
 const { createBlockedCache } = require("./block_check");
 
 const openAiApiKey = defineSecret("OPENAI_API_KEY");
@@ -901,7 +902,7 @@ async function tryProxyGeminiSpeech(req, res) {
   }
 }
 
-function proxyOpenAiRequest(req, res, upstreamPath, apiKey, bodyOverride = null) {
+function proxyOpenAiRequest(req, res, upstreamPath, apiKey, bodyOverride = null, observed = null) {
   const headers = {
     authorization: "Bearer " + apiKey,
     accept: String(req.get("accept") || "*/*"),
@@ -933,6 +934,24 @@ function proxyOpenAiRequest(req, res, upstreamPath, apiKey, bodyOverride = null)
       }
     }
     res.setHeader("cache-control", "no-store");
+    // 관찰 전용: 응답은 그대로 흘리고, 사본에서 사용 토큰만 읽는다.
+    let tap = null;
+    if (observed) {
+      try {
+        tap = createUsageTap();
+        upstreamRes.on("data", chunk => { try { tap.push(chunk); } catch (_) { tap = null; } });
+        upstreamRes.on("end", () => {
+          try {
+            functions.logger.info("proxyResponse", {
+              path: observed.path,
+              model: observed.model || null,
+              status: upstreamRes.statusCode || 0,
+              usage: tap ? tap.result() : null,
+            });
+          } catch (_) { /* never affect the response */ }
+        });
+      } catch (_) { tap = null; }
+    }
     upstreamRes.pipe(res);
   });
   upstream.setTimeout(115000, () => upstream.destroy(new Error("upstream timeout")));
@@ -1070,6 +1089,19 @@ const openAiProxy = functions
       return;
     }
     const path = normalizedProxyPath(req);
+    // 관찰 전용 로그(요청을 막거나 바꾸지 않는다). 상한을 정하기 전의 기준선용.
+    let observed = null;
+    try {
+      observed = describeProxyRequest({
+        method: req.method,
+        path,
+        contentType: req.get("content-type"),
+        rawBody: req.rawBody,
+        body: req.body,
+        identity,
+      });
+      functions.logger.info("proxyRequest", observed);
+    } catch (_) { observed = null; }
     const isSpeech = req.method === "POST" && path === "/v1/audio/speech";
     if (isSpeech && await tryProxyGeminiSpeech(req, res)) {
       return;
@@ -1086,7 +1118,7 @@ const openAiProxy = functions
     const speechBody = isSpeech && req.body && typeof req.body === "object"
       ? openAiSpeechBody(req.body)
       : null;
-    proxyOpenAiRequest(req, res, upstreamPath, openAiApiKey.value(), speechBody);
+    proxyOpenAiRequest(req, res, upstreamPath, openAiApiKey.value(), speechBody, observed);
   });
 
 module.exports = {
