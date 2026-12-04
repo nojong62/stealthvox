@@ -31,6 +31,7 @@ import 'package:flutter/foundation.dart' as foundation;
 import '/custom_code/services/transcript_text_clean.dart';
 import '/custom_code/services/completion_budget.dart';
 import '/custom_code/services/duo_direct_audio.dart';
+import '/custom_code/services/duo_ice_config.dart';
 import '/custom_code/services/duo_partner_echo.dart';
 import '/custom_code/services/duo_call_resolution.dart';
 import '/custom_code/services/duo_interpreter_protocol.dart';
@@ -41,6 +42,7 @@ import '/custom_code/services/duo_stt_ab_probe.dart';
 import '/custom_code/services/duo_final_transcription_runner.dart';
 import '/custom_code/services/duo_socket_pcm_capture.dart';
 import '/custom_code/services/duo_stt_pipeline.dart';
+import '/custom_code/services/debug_stt_inject.dart';
 import '/custom_code/services/duo_utterance_capture.dart';
 import '/custom_code/services/openai_transcribe_service.dart';
 import '/custom_code/services/pcm_audio_utils.dart'
@@ -905,6 +907,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   PreparedAudioCapture? _directCapture;
   StreamSubscription<Uint8List>? _directCaptureSub;
   DuoSttPipeline? _directStt;
+  // 🧪 [STT-INJECT] 디버그 빌드에서 파일 한 줄을 내 발화 전사문으로 넣는다.
+  Timer? _debugSttInject;
 
   /// 📡 발화 경계를 재는 Deepgram 키. **글자를 만드는 데 쓰지 않는다.**
   String _deepgramKey = "";
@@ -1265,12 +1269,6 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   // 🆕 [과금정책] 게스트 입장 후에만 과금 시작 (호스트 대기 중 정지)
   bool _billingStarted = false;
 
-  /// 🤝 [DUO BUDDY] 서버가 Duo 버디 방에 박는 값. 버디(호스트) 시간은 쓰지 않고,
-  ///   회원 게스트가 낸다(`billPartner`). 비회원 게스트면 홍보 3분(서버 부담)이다.
-  bool _talkHostRoom = false;
-  bool _partnerPaysCall = false;
-  String? _talkHostRepostRoomId;
-
   /// 🎙️ [VOICE-TIER] 내가 초대자일 때 쓸 등급. 비회원(홍보 통화)은 기본 음성.
   VoiceTier get _hostVoiceTier =>
       FirebaseAuth.instance.currentUser?.isAnonymous == true
@@ -1317,9 +1315,6 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   }
 
   DuoPayShare get _myPayShare {
-    // 🤝 [DUO BUDDY] 버디 방은 예전 규칙 그대로: 버디는 안 내고 회원 게스트가 낸다.
-    if (_talkHostRoom && _amIHost) return DuoPayShare.none;
-    if (_partnerPaysCall) return DuoPayShare.own;
     return duoPayShareFor(
       iAmMember: _iAmMember,
       iAmHost: _amIHost,
@@ -1334,8 +1329,60 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         tier: VoiceTierSession.active,
       );
 
+  // ── 💰 [서버 세션] 회원의 Duo 과금은 서버가 판정한다 ──────────────────────
+  //   누가 얼마를 내는지(몫·배율)는 서버가 방과 회원 장부를 읽어 정한다. 이 화면은
+  //   "게스트가 입장했다 / 방이 바뀌었다 / 나간다"만 알린다. 방 문서에 앱이 쓴 값
+  //   (hostIsMember·hostCoversPartner)은 서버 판정에 쓰이지 않는다.
+  //   비회원은 낼 몫이 없어 옛 경로(무료)로 둔다.
+  bool get _useServerDuoBilling =>
+      _iAmMember && BillingTicker.instance.duoServerAvailable;
+
+  bool _duoShareListening = false;
+
+  void _onDuoShareChanged() {
+    final share = BillingTicker.instance.duoShare.value;
+    if (_amIHost || share.isEmpty) return;
+    // 게스트: 서버가 내 몫을 없앴으면(대신 내기·무료) 무료 게스트로 돌아간다.
+    final paying = share == 'own' || share == 'both';
+    _guestBilling = paying;
+    DuoPartnerPays.active = paying;
+    _lgDuo('[DUO-PAY]', 'server_share=$share guest_billing=$paying');
+  }
+
+  void _startDuoBillingServer() {
+    if (!_duoShareListening) {
+      _duoShareListening = true;
+      BillingTicker.instance.duoShare.addListener(_onDuoShareChanged);
+    }
+    if (!_amIHost) {
+      // 낼지 말지는 서버가 정한다. 결과가 올 때까지는 자기 몫으로 보고 연다.
+      _guestBilling = true;
+      DuoPartnerPays.active = true;
+    }
+    BillingTicker.instance.setSessionIdentifiers(
+      sessionDocId: _myHistoryRef?.id,
+      roomId: _duoSessionRef?.id ?? widget.roomId,
+    );
+    BillingTicker.instance.setRate(billingRateFor(VoiceTierSession.active));
+    BillingTicker.instance.start();
+    resetBillingIdle();
+    if (!_billingStarted) {
+      _billingStarted = true;
+      BillingTicker.instance.logMode('duo');
+    } else {
+      BillingTicker.instance.duoSync('room_changed');
+    }
+    if (BillingTicker.instance.isPaused) {
+      BillingTicker.instance.resume();
+    }
+  }
+
   /// 몫이 바뀔 때마다 다시 불러도 된다(배율만 갈아 끼운다).
   void _startDuoBilling() {
+    if (_useServerDuoBilling) {
+      _startDuoBillingServer();
+      return;
+    }
     final rate = _duoBillingRate;
     _lgDuo(
       '[DUO-PAY]',
@@ -1371,7 +1418,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   }
 
   void _stopDuoBilling() {
-    if (!_amIHost && !_partnerPaysCall && !_guestBilling) return;
+    if (!_amIHost && !_guestBilling) return;
     _billingStarted = false;
     clearBillingIdle();
     BillingTicker.instance.pause();
@@ -1388,6 +1435,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
   /// 게스트 회원의 잔액이 0이 됐다 — 초대자(회원)에게 알린다.
   Future<void> _reportPartnerBalanceEmpty(String reason) async {
+    print('[DUO-DIAG] reportPartnerBalanceEmpty reason=$reason '
+        'already=$_partnerEmptyReported');
     if (_partnerEmptyReported) return;
     _partnerEmptyReported = true;
     _lgDuo('[DUO-PAY]', 'partner_balance_empty reason=$reason');
@@ -1399,6 +1448,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   }
 
   void _onGuestBalanceGrace() {
+    print('[DUO-DIAG] guestGrace host=$_amIHost guestBilling=$_guestBilling '
+        'partnerIsMember=$_partnerIsMember '
+        'grace=${BillingTicker.instance.balanceGraceActive.value}');
     if (_amIHost || !_guestBilling || _partnerIsMember != true) return;
     if (!BillingTicker.instance.balanceGraceActive.value) return;
     unawaited(_reportPartnerBalanceEmpty('grace'));
@@ -1407,6 +1459,15 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   /// 게스트가 듣는 방 문서. 초대자가 대신 내기로 하면 내 차감을 멈춘다.
   void _onGuestSessionDoc(Map<String, dynamic> data) {
     if (_amIHost) return;
+    if (_useServerDuoBilling) {
+      // 서버 전용 칸(hostCoversPartnerServer)만 본다. 서버가 내 세션을 닫아 준다.
+      if (data['hostCoversPartnerServer'] == true && !_hostCoversPartner) {
+        _hostCoversPartner = true;
+        _lgDuo('[DUO-PAY]', 'host_covers_partner(server)');
+        BillingTicker.instance.duoSync('host_covers');
+      }
+      return;
+    }
     if (data['hostCoversPartner'] == true && !_hostCoversPartner) {
       _hostCoversPartner = true;
       _lgDuo('[DUO-PAY]', 'host_covers_partner');
@@ -1450,6 +1511,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
   /// 초대자(회원)에게: 상대 회원 잔액이 없다. 대신 내면 계속, 아니면 종료.
   Future<void> _askCoverPartner() async {
+    print('[DUO-DIAG] askCoverPartner shown');
     final copy = DuoInviteCopy.forSystemLocale();
     // ⏱️ 답이 없으면 거절로 본다(2026-11-10 실장님). 창을 띄워 둔 채 통화를
     //   이어가면 상대 몫을 아무도 내지 않기 때문이다.
@@ -1495,6 +1557,21 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     if (!mounted || _isExiting) return;
     _lgDuo('[DUO-PAY]', 'cover_partner answer=$ok');
     if (ok == true) {
+      if (_useServerDuoBilling) {
+        // 서버가 게스트 잔액 소진을 확인하고 방에 기록한다(앱이 쓰는 값은 판정에 안 쓴다).
+        final roomId = _duoSessionRef?.id ?? widget.roomId;
+        final approved = roomId != null &&
+            await BillingTicker.instance.approveDuoCover(roomId);
+        if (!mounted || _isExiting) return;
+        _lgDuo('[DUO-PAY]', 'server_cover approved=$approved');
+        if (approved) {
+          _hostCoversPartner = true;
+          BillingTicker.instance.duoSync('cover_approved');
+        } else {
+          unawaited(_handleAutoSaveAndExit('partner_balance_declined'));
+        }
+        return;
+      }
       _hostCoversPartner = true;
       try {
         await _duoSessionRef?.update({'hostCoversPartner': true});
@@ -1507,80 +1584,10 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     }
   }
 
-  // ── 📣 [PROMO] 비회원 초대 통화 상한 ──────────────────────────────
-  // 비회원이 연 방에는 서버가 `callLimitSeconds`(기본 180)를 박아 둔다.
-  // 두 폰이 각자 상대가 붙은 순간부터 센다. 30초 전에 한 번 알리고, 끝나면
-  // 저장·정리를 먼저 마친 뒤 안내 카드를 띄운다 — 카드가 떠 있는 동안
-  // 상대 퇴장 신호가 화면을 옮기지 못하게 하려는 순서다.
-  int _promoCallLimitSeconds = 0;
-  DateTime? _promoCallStartedAt;
-  Timer? _promoCallTicker;
-
-  /// 상대가 붙기 전에는 기본 3분을 보인다. 붙으면 방 문서 값으로 센다.
-  final ValueNotifier<int> _promoRemaining = ValueNotifier<int>(180);
-  bool _promoWarned = false;
-  bool _promoLimitReached = false;
+  // ── 📣 [PROMO] 비회원 초대 통화 끝 안내 ──────────────────────────
+  // 통화 시간 상한(예전 3분)은 없앴다. 비회원 글은 회원만 받고, 회원이 양쪽을
+  // 부담하기 때문이다. 끝 안내 카드(가입·공부방 체험)만 남아 있다.
   bool _promoEndCardShown = false;
-
-  bool get _isPromoCall => _promoCallLimitSeconds > 0;
-
-  /// 비회원이 연 방의 호스트. 잔액이 없으니 보유시간 대신 3분 배지를 보인다.
-  bool get _isGuestHost =>
-      _amIHost && FirebaseAuth.instance.currentUser?.isAnonymous == true;
-
-  void _armPromoCallLimit(Object? rawSeconds) {
-    if (_promoCallStartedAt != null) return;
-    final seconds = rawSeconds is num ? rawSeconds.toInt() : 0;
-    if (seconds <= 0) return;
-    _promoCallLimitSeconds = seconds;
-    _promoCallStartedAt = DateTime.now();
-    _promoRemaining.value = seconds;
-    _lgDuo('[PROMO]', 'call_limit_armed seconds=$seconds role=$_myRole');
-    _promoCallTicker?.cancel();
-    _promoCallTicker = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => _tickPromoCall(),
-    );
-    if (mounted) setState(() {});
-  }
-
-  void _tickPromoCall() {
-    final startedAt = _promoCallStartedAt;
-    if (startedAt == null || _isExiting || !mounted) {
-      _promoCallTicker?.cancel();
-      return;
-    }
-    final left =
-        _promoCallLimitSeconds - DateTime.now().difference(startedAt).inSeconds;
-    _promoRemaining.value = left < 0 ? 0 : left;
-    if (!_promoWarned && left > 0 && left <= 30) {
-      _promoWarned = true;
-      final copy = DuoInviteCopy.forSystemLocale();
-      _showDuoSnack(
-        icon: Icons.timer_outlined,
-        accent: const Color(0xFFFBBF24),
-        title: copy['promoThirtyTitle'],
-        detail: copy['promoThirtyDetail'],
-      );
-    }
-    if (left <= 0) {
-      _promoCallTicker?.cancel();
-      _promoLimitReached = true;
-      _lgDuo('[PROMO]', 'call_limit_reached role=$_myRole');
-      unawaited(_handleAutoSaveAndExit('promo_time_limit'));
-    }
-  }
-
-  /// 상대가 먼저 상한에 닿아 나간 경우도 같은 끝으로 본다(두 폰의 시계가
-  /// 몇 초 어긋난다).
-  bool get _promoCallEndedByLimit {
-    if (!_isPromoCall) return false;
-    if (_promoLimitReached) return true;
-    final startedAt = _promoCallStartedAt;
-    if (startedAt == null) return false;
-    return DateTime.now().difference(startedAt).inSeconds >=
-        _promoCallLimitSeconds - 10;
-  }
 
   /// 홍보 통화가 끝났을 때의 안내 카드. 비회원에게는 가입 아이콘을 보여 주고
   /// 'signup' / 'trial'(공부방 5분 체험, 남은 대화가 있을 때만) / 'later'를
@@ -2446,9 +2453,12 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     _releasePartnerPays();
     BillingTicker.instance.balanceGraceActive
         .removeListener(_onGuestBalanceGrace);
+    if (_duoShareListening) {
+      BillingTicker.instance.duoShare.removeListener(_onDuoShareChanged);
+      _duoShareListening = false;
+      unawaited(BillingTicker.instance.endSession());
+    }
     WidgetsBinding.instance.removeObserver(this);
-    _promoCallTicker?.cancel();
-    _promoRemaining.dispose();
     _guestBackgroundExitTimer?.cancel();
     _guestBackgroundExitTimer = null;
     _partnerJoinedSubscription?.cancel();
@@ -2593,11 +2603,25 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         //   WebRTC 검증이 끝나면 진단 게이트 뒤로 넣거나 지운다.
         //   실패해도 통화와 무관하므로 조용히 넘어간다.
         unawaited(_logInstallationId());
+        // 🧊 [DUO-ICE] TURN 자격증명을 통화 버튼 전에 미리 받아 둔다. 서버가 한동안 놀면 첫
+        //   호출이 4~6초 걸려, 통화 시작 때 부르면 그만큼 연결이 늦거나 TURN 없이 붙는다.
+        //   릴레이 통로(예전 경로)로 돌 때는 필요 없다. 실패해도 통화 시작 때 다시 시도한다.
+        if (_directTransport != kDuoTransportRelay) {
+          prefetchDuoIceConfig(onLog: _lgDuo);
+        }
         // 🔵 [INTERP-LIVE] 키가 늦게 도착했을 때의 유일한 구제 지점이다.
         //   상대가 이미 들어와 있는데 키가 없어서 마이크를 못 열었다면
         //   (`start_blocked reason=no_api_key`) 다시 시도할 계기가 여기뿐이다
         //   — 게스트에게는 그 뒤로 아무 스냅샷도 떨어지지 않는다.
         _maybeAutoStartInterpreter('keys_ready');
+        // 📞 [DIRECT-STT] 직접 통화도 같다. 게스트는 키보다 통화가 먼저 열리면
+        //   `skipped reason=no_api_key`로 전사 없이 통화만 이어 간다. 여기서 한 번 더 연다.
+        if (_directCallActive &&
+            _directStt == null &&
+            _isDirectGenerationCurrent(_directGeneration)) {
+          _lgDuo('[DIRECT-STT]', 'retry reason=keys_ready');
+          unawaited(_startDirectStt(_directGeneration));
+        }
       }
     } catch (e) {
       _lgDuo('[CONFIG]', 'fetch_failed=${e.runtimeType}');
@@ -3661,6 +3685,26 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     _sttAbProbe = await _createSttAbProbe(sttLanguageCode);
     session.openAudioGate(reason: 'direct_call');
     _directStt = session;
+    // 🧪 [STT-INJECT] 주입된 한 줄은 실제 전사문과 같은 입구로 들어간다.
+    _debugSttInject?.cancel();
+    _debugSttInject = startDebugSttInject((text) {
+      // 🌐 [TWO-LANG] 주입 글자도 실제 전사와 같은 두 언어 판정을 거친다.
+      final String primary = _mySttLangCode();
+      final String alternate = _myTargetSttLangCode();
+      final String spoken = primary.isNotEmpty &&
+              alternate.isNotEmpty &&
+              alternate != primary
+          ? (pickDuoSpokenLanguage(text,
+                  primary: primary, alternate: alternate) ??
+              primary)
+          : '';
+      _lgDuo('🧪 [STT-INJECT]', 'text="$text" spoken=${spoken.isEmpty ? '-' : spoken}');
+      final String injectId = 'inject-${DateTime.now().microsecondsSinceEpoch}';
+      final save = _handleDirectTranscript(generation, text, injectId,
+          injectedSpokenCode: spoken);
+      _directSaves.add(save);
+      unawaited(save.whenComplete(() => _directSaves.remove(save)));
+    });
     if (mounted) setState(() => _sttActive = true);
   }
 
@@ -3815,6 +3859,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     // ②③ 마지막 발화 확정 → 전사문 대기 → 저장 완료까지.
     //     `_directCallActive`와 세대는 아직 그대로다. 이 창 안에서 도착한
     //     전사문은 정상 경로로 저장된다.
+    _debugSttInject?.cancel();
+    _debugSttInject = null;
     final stt = _directStt;
     _directStt = null;
     if (stt != null) {
@@ -7429,33 +7475,21 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       //   게스트는 `_listenForPartnerJoined`를 걸지 않는다(호스트만 건다).
       //   입장에 성공한 이 시점이 곧 "상대(호스트)가 있다"는 확정이다.
       _maybeAutoStartDirectCall('guest_joined');
-      // 📣 [PROMO] 비회원이 연 방이면 여기서부터 3분을 센다.
-      _armPromoCallLimit(data['callLimitSeconds']);
-      // 🤝 [DUO BUDDY] 버디 방의 회원 게스트는 자기 시간으로 통화한다.
-      if (data['billPartner'] == true &&
-          FirebaseAuth.instance.currentUser?.isAnonymous == false) {
-        _partnerPaysCall = true;
-        DuoPartnerPays.active = true;
-        _lgDuo('[BUDDY]', 'partner_pays=true');
-        _startDuoBilling();
-      }
       // 💰 [DUO-PAY] 초대자가 회원인지 본다(옛 앱 방이면 모른다 → 안 낸다).
       _partnerIsMember = data.containsKey('hostIsMember')
           ? data['hostIsMember'] == true
           : null;
       _hostCoversPartner = data['hostCoversPartner'] == true;
-      if (_iAmMember && _partnerIsMember == false && !_partnerPaysCall) {
+      if (_iAmMember && _partnerIsMember == false) {
         _notifyNonMemberHostPay();
       }
-      if (!_partnerPaysCall) {
-        // 회원끼리인데 내 잔액이 이미 0이면 차감을 열지 않고 초대자에게 묻는다.
-        // 열면 곧바로 소진으로 방이 닫힌다.
-        if (_myPayShare == DuoPayShare.own &&
-            FFAppState().hasConfirmedZeroTime) {
-          unawaited(_reportPartnerBalanceEmpty('join_zero_balance'));
-        } else {
-          _startDuoBilling();
-        }
+      // 회원끼리인데 내 잔액이 이미 0이면 차감을 열지 않고 초대자에게 묻는다.
+      // 열면 곧바로 소진으로 방이 닫힌다.
+      if (_myPayShare == DuoPayShare.own &&
+          FFAppState().hasConfirmedZeroTime) {
+        unawaited(_reportPartnerBalanceEmpty('join_zero_balance'));
+      } else {
+        _startDuoBilling();
       }
       // 🔵 [INTERP-LIVE] 만능 통역도 여기서 자동으로 붙는다. 예전에는 소켓만
       //   미리 열고 마이크는 버튼을 기다렸다.
@@ -7846,7 +7880,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         });
         // 🆕 [과금정책] 게스트 입장 확정 시 과금 시작 / 퇴장 시 정지
         if (partnerJoined) {
-          _talkHostRoom = data['talkHostRoom'] == true;
+          print('[DUO-DIAG] hostDoc partnerBalanceEmpty='
+              '${data['partnerBalanceEmpty']} member=$_iAmMember '
+              'covers=$_hostCoversPartner prompted=$_partnerEmptyPromptShown');
           _startDuoBilling();
           // 💰 [DUO-PAY] 상대 회원 잔액이 없다 — 대신 낼지 한 번 묻는다.
           if (_iAmMember &&
@@ -7856,7 +7892,6 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
             _partnerEmptyPromptShown = true;
             unawaited(_askCoverPartner());
           }
-          _armPromoCallLimit(data['callLimitSeconds']);
           if (!_activeCallNetworkProbed) {
             _activeCallNetworkProbed = true;
             unawaited(_probeDuoNetwork('partner_joined'));
@@ -8046,11 +8081,6 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           final String? hostUid = data?['hostUid']?.toString();
           final String? myUid = FirebaseAuth.instance.currentUser?.uid;
           if (hostUid != null && myUid != null && hostUid == myUid) {
-            // 🤝 [DUO BUDDY] 게시판으로 받은 버디 통화였다. 방을 지우기 전에
-            //   적어 두고, 나갈 때 같은 주제로 다시 올릴지 묻는다.
-            if (data?['talkHostRoom'] == true) {
-              _talkHostRepostRoomId = _duoSessionRef!.id;
-            }
             // 🧩 [CANONICAL] 직접 대화는 **문서를 지우지 않는다.**
             //   원본 발화(`messages`)와 공유 결과(`canonical/current`)가 이
             //   문서 아래 산다. 지우면 하위 컬렉션이 고아로 남아, 나중에 공부방
@@ -8116,153 +8146,16 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
   void _releasePartnerPays() {
     _releaseGuestBilling();
-    if (!_partnerPaysCall) return;
-    _stopDuoBilling();
-    _partnerPaysCall = false;
-    DuoPartnerPays.active = false;
-    _lgDuo('[BUDDY]', 'partner_pays=false');
-  }
-
-  /// 🤝 [DUO BUDDY] 버디 통화가 끝났다. 같은 주제로 초대글을 다시 올릴지 묻고,
-  ///   푸시 받기 시간도 다시 고르게 한다. 올리면 새 방·새 기록을 만든다 — 방은
-  ///   통화 한 번짜리라 끝난 방을 다시 쓸 수 없다. 이 화면은 곧 닫히므로 위젯
-  ///   상태(`_duoSessionRef`·`_myHistoryRef`)는 건드리지 않는다.
-  Future<void> _offerTalkHostRepost(String endedRoomId) async {
-    Map<String, dynamic>? post;
-    try {
-      post = (await FirebaseFirestore.instance
-              .collection('duo_board_posts')
-              .doc(endedRoomId)
-              .get())
-          .data();
-    } catch (e) {
-      _lgDuo('[BUDDY]', 'repost_post_read_failed(${e.runtimeType})');
-    }
-    final topic = post?['topic']?.toString() ?? '';
-    final topicLanguage = post?['topicLanguage']?.toString() ?? '';
-    if (topic.isEmpty || topicLanguage.isEmpty || !mounted) return;
-    if (!(await DuoBoardService.fetchBuddyStatus()).active || !mounted) return;
-    final copy = DuoBuddyCopy.forSystemLocale();
-    final previous = (post?['pushHours'] as num?)?.toInt();
-    var hours = DuoBoardService.pushHourChoices.contains(previous)
-        ? previous!
-        : DuoBoardService.defaultPushHours;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (_, setDialogState) => AlertDialog(
-          backgroundColor: const Color(0xFF171A21),
-          title: Text(copy['repostTitle'],
-              style: const TextStyle(color: Colors.white)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(copy.fill('repostBody', {'topic': topic}),
-                  style: const TextStyle(color: Colors.white70, height: 1.4)),
-              const SizedBox(height: 14),
-              DuoBoardPushHoursPicker(
-                value: hours,
-                onChanged: (next) => setDialogState(() => hours = next),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text(copy['repostLater']),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(copy['repostConfirm']),
-            ),
-          ],
-        ),
-      ),
-    );
-    _lgDuo('[BUDDY]', 'repost choice=$confirmed hours=$hours');
-    if (confirmed != true || !mounted) return;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    try {
-      final pushHours = await duoBoardEnsurePushHours(context, hours);
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null || user.isAnonymous) return;
-      final roomRef =
-          FirebaseFirestore.instance.collection('duo_sessions').doc();
-      // [_shareInviteCode]의 새 방과 같은 두 단계다(만든 뒤 켠다).
-      await roomRef.set({
-        'hostUid': user.uid,
-        'createdAt': FieldValue.serverTimestamp(),
-        'isDuoEnabled': false,
-        'isPartnerJoined': false,
-        'mode': kDuoModeInterpreter,
-        'voice_tier': _hostVoiceTier.name,
-        'hostIsMember': true,
-        kDuoHostCallablePcV2Field: duoInterpreterCallableCapability(
-          remoteCandidate: _interpTransportRaw,
-        ),
-        kDuoHostSameOriginDirectV1Field: duoSameOriginDirectCapability(),
-        'hostLang': _myRoomLang(),
-      });
-      await roomRef.update({
-        'isDuoEnabled': true,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-      final historyRef = FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .collection('chat_history')
-          .doc();
-      await historyRef.set({
-        'created_at': FieldValue.serverTimestamp(),
-        'last_active': FieldValue.serverTimestamp(),
-        'last_message_time': FieldValue.serverTimestamp(),
-        'room_name': "Duo Connect Mode",
-        'is_pinned': false,
-        'msg_count': 0,
-        'native_lang': _myNative(),
-        'target_lang': _myTarget(),
-        kDuoRoomIdField: roomRef.id,
-        kDuoModeField: kDuoModeInterpreter,
-        'duo_requested_mode': kDuoModeInterpreter,
-        ...historyDraftSeed(),
-      });
-      try {
-        await DuoBoardHostPresence.instance
-            .ensureOnline()
-            .timeout(const Duration(seconds: 5));
-      } catch (presenceError) {
-        _lgDuo(
-            '[BUDDY]', 'repost_presence_pending(${presenceError.runtimeType})');
-      }
-      await DuoBoardService.publishPost(
-        roomId: roomRef.id,
-        historyPath: historyRef.path,
-        topic: topic,
-        topicLanguage: topicLanguage,
-        mode: kDuoModeInterpreter,
-        directLanguage: '',
-        availability: 'request',
-        pushHours: pushHours,
-      );
-      _lgDuo('[BUDDY]', 'reposted room=${roomRef.id} pushHours=$pushHours');
-      messenger?.showSnackBar(SnackBar(content: Text(copy['repostDone'])));
-    } catch (e) {
-      _lgDuo('[BUDDY]', 'repost_failed(${e.runtimeType})');
-      messenger?.showSnackBar(SnackBar(content: Text(copy['repostFailed'])));
-    }
   }
 
   Future<void> _handleAutoSaveAndExit([String reason = 'user_exit']) async {
+    print('[DUO-DIAG] autoSaveAndExit reason=$reason');
     _lgDuo(
       '[DUO-EXIT]',
       'requested reason=$reason role=$_myRole mode=$_effectiveDuoMode '
           'guestSession=${FFAppState().isGuestSession}',
     );
     // 정리 전에 판단한다. 정리가 몇 초 걸리는 사이에 시계가 더 간다.
-    final bool promoEnded = _promoCallEndedByLimit;
-    _promoCallTicker?.cancel();
     _releasePartnerPays();
     await _finalizeDuoSession(reason);
     // Restore the member's own board post after an incoming call ends.
@@ -8280,23 +8173,21 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       unawaited(issueDuoInterpHandoffTicket(historyRef.id));
     }
 
-    // 📣 [PROMO] 홍보 통화가 끝났다. 3분을 다 채웠으면 누구에게나, 일찍
-    //   끝났어도 비회원이고 남은 대화가 있으면 안내 카드를 띄운다. 비회원은
+    // 📣 [PROMO] 비회원이고 남은 대화가 있으면 안내 카드를 띄운다. 비회원은
     //   초대자·게스트 모두 같은 끝(Intro)으로 가고, 공부방 체험은 고를 때만.
-    final bool showPromoCard =
-        _isPromoCall && (promoEnded || (anonymousNow && hasLines));
+    final bool showPromoCard = anonymousNow && hasLines;
     if (showPromoCard) {
       // 상한 타이머와 상대 퇴장이 거의 같이 온다. 카드와 화면 이동은 한 번만.
       if (_promoEndCardShown) return;
       _promoEndCardShown = true;
       final choice = await _showPromoEndCard(
-        fullTime: promoEnded,
+        fullTime: false,
         offerStudyTrial: hasLines,
       );
       _lgDuo(
           '[PROMO]',
           'end_card choice=$choice anonymous=$anonymousNow '
-              'fullTime=$promoEnded lines=$_historyMessageCount');
+              'lines=$_historyMessageCount');
       if (!mounted) return;
       if (anonymousNow) {
         FFAppState().inviterUid = '';
@@ -8374,12 +8265,6 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         _lgDuo('[PROMO]', 'guest_host_exit reason=$reason');
         context.goNamed('Intro');
         return;
-      }
-      final repostRoomId = _talkHostRepostRoomId;
-      _talkHostRepostRoomId = null;
-      if (repostRoomId != null) {
-        await _offerTalkHostRepost(repostRoomId);
-        if (!mounted) return;
       }
       if (StealthRoomMaster.exitCurrentMode != null) {
         StealthRoomMaster.exitCurrentMode!();
@@ -9288,34 +9173,6 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           //   위젯을 그대로 쓴다 — 같은 신호가 모드마다 다르면 안 된다.
           //     · 30초 전 — 시간 칸이 남은 초를 센다
           //     · 10초 전 — 점이 주황으로 깜빡인다
-          // 📣 [PROMO] 비회원 초대 통화는 보유시간이 아니라 남은 3분을 보인다.
-          if (_isPromoCall || _isGuestHost)
-            ValueListenableBuilder<int>(
-              valueListenable: _promoRemaining,
-              builder: (_, left, __) => Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                    color: left <= 30
-                        ? const Color(0xFFB45309)
-                        : const Color(0xFF2563EB),
-                    borderRadius: BorderRadius.circular(20)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.timer_outlined,
-                      color: Colors.white, size: 15),
-                  const SizedBox(width: 5),
-                  Text(
-                    '${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ]),
-              ),
-            )
-          else
             Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 8),

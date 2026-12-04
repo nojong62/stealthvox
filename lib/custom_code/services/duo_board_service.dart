@@ -93,37 +93,12 @@ class DuoBoardRequestTicket {
   final int expiresAtMillis;
 }
 
-/// 내 Duo 버디(서버 이름 talk host) 상태. 문서는 서버만 쓴다.
-class DuoBuddyStatus {
-  const DuoBuddyStatus({
-    required this.active,
-    required this.adminDisabled,
-    required this.dailyHours,
-  });
-
-  static const none =
-      DuoBuddyStatus(active: false, adminDisabled: false, dailyHours: 0);
-
-  final bool active;
-  final bool adminDisabled;
-  final int dailyHours;
-
-  factory DuoBuddyStatus.fromData(Map<String, dynamic>? data) => DuoBuddyStatus(
-        active: data?['active'] == true && data?['adminDisabled'] != true,
-        adminDisabled: data?['adminDisabled'] == true,
-        dailyHours: (data?['dailyHours'] as num?)?.toInt() ?? 0,
-      );
-}
-
 class DuoBoardService {
   DuoBoardService._();
 
   /// 푸시 받기 시간(시간 단위). 0은 끄기. 서버 PUSH_HOURS와 같다.
   static const List<int> pushHourChoices = [0, 1, 2, 4, 8];
   static const int defaultPushHours = 2;
-
-  /// Duo 버디가 하루 평균 대화할 수 있는 시간. 서버 TALK_HOST_DAILY_HOURS와 같다.
-  static const List<int> buddyHourChoices = [2, 3, 4, 6, 8];
 
   /// 내가 남의 글에 요청을 보내고 기다리는 중인가. 이때 내 글로 들어온 요청은
   /// 창을 띄우지 않고 "다른 대화 중"으로 돌려보낸다. 두 창이 겹치면 기다림 창이
@@ -243,35 +218,6 @@ class DuoBoardService {
         .httpsCallable('setDuoBoardPushWindow')
         .call({'postId': postId, 'hours': hours}).timeout(
             const Duration(seconds: 12));
-  }
-
-  static Stream<DuoBuddyStatus> watchBuddyStatus() {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null || user.isAnonymous) {
-      return Stream<DuoBuddyStatus>.value(DuoBuddyStatus.none);
-    }
-    return FirebaseFirestore.instance
-        .collection('duo_talk_hosts')
-        .doc(user.uid)
-        .snapshots()
-        .map((snap) => DuoBuddyStatus.fromData(snap.data()));
-  }
-
-  static Future<DuoBuddyStatus> fetchBuddyStatus() =>
-      watchBuddyStatus().first.timeout(const Duration(seconds: 6),
-          onTimeout: () => DuoBuddyStatus.none);
-
-  /// Duo 버디 신청·그만두기. 신청은 시간과 서약 동의가 필요하다.
-  static Future<void> setBuddy({
-    required bool enabled,
-    int dailyHours = 0,
-    bool pledge = false,
-  }) async {
-    await _functions.httpsCallable('setDuoTalkHost').call({
-      'enabled': enabled,
-      'dailyHours': dailyHours,
-      'pledge': pledge,
-    }).timeout(const Duration(seconds: 12));
   }
 
   static Future<void> withdrawPost(String postId) async {

@@ -8,6 +8,7 @@ import '/flutter_flow/flutter_flow_util.dart';
 import 'index.dart'; // Imports other custom widgets
 import '/custom_code/actions/index.dart'; // Imports custom actions
 import '/flutter_flow/custom_functions.dart'; // Imports custom functions
+import '/custom_code/services/debug_stt_inject.dart';
 import 'package:flutter/material.dart';
 // Begin custom widget code
 // DO NOT REMOVE OR MODIFY THE CODE ABOVE!
@@ -616,6 +617,24 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
     context.pushReplacementNamed('Store');
   }
 
+  bool _handlingServerTermination = false;
+
+  /// 서버가 세션을 닫아 이어갈 수 없을 때(다른 기기·차단·시작 실패). 소진과 달리
+  /// 스토어로 보내지 않고 안내 후 이 화면에서 나간다.
+  void _onServerSessionTerminated() {
+    final reason = BillingTicker.instance.serverSessionTerminated.value;
+    if (reason.isEmpty || !mounted || _handlingServerTermination) return;
+    _handlingServerTermination = true;
+    BillingTicker.instance.acknowledgeServerTermination();
+    dismissRoutesAbove(context);
+    showBillingBlockedNotice(
+      context,
+      message: _surfaceCopy[serverTerminationMessageKey(reason)],
+      offerStore: false,
+    );
+    if (context.canPop()) context.pop();
+  }
+
   // 사용자 실제 활동 시작 시 오토포즈 즉시 해제 (중복 방지 포함)
   void _resumeHistoryFromUserAction() {
     resetBillingIdle();
@@ -675,6 +694,8 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
     }));
     _initPermissions();
     BillingTicker.instance.balanceExhausted.addListener(_onBalanceExhausted);
+    BillingTicker.instance.serverSessionTerminated
+        .addListener(_onServerSessionTerminated);
     // 💰 [BILLING-IDLE] 입장 즉시 과금 + 60초 유휴 감시. 규칙은 공용이다.
     //   첫 프레임 뒤로 미룬다 — initState에서 바로 부르면 resume()이
     //   billingState(ValueNotifier)를 빌드 도중에 고쳐서, 그걸 듣는
@@ -724,6 +745,8 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
         'generation=$_duoPreparationGeneration');
     _gatewayKeeper.dispose();
     BillingTicker.instance.balanceExhausted.removeListener(_onBalanceExhausted);
+    BillingTicker.instance.serverSessionTerminated
+        .removeListener(_onServerSessionTerminated);
     clearBillingIdle();
     _utteranceSafetyTimer?.cancel();
     _silenceTimer?.cancel();
@@ -760,7 +783,7 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
       _dgSocket?.close();
     } catch (_) {}
     _dialogSetState = null;
-    BillingTicker.instance.pause();
+    unawaited(BillingTicker.instance.endSession()); // 퇴장: 서버 세션을 끝낸다
     audioPlayer.dispose();
     _tutorAudioPlayer?.dispose();
     _appCorrectedAudio = null;
@@ -1867,7 +1890,11 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
   ///   대화 언어로 옮겨 원문 자리에 두고, 실제로 한 말은 배울글 자리에 둔다.
   bool _duoLineSpokenInTarget(Map<String, dynamic>? data) {
     if (data == null) return false;
-    if ((data['duo_mode'] ?? '').toString().trim() != 'direct') return false;
+    // 🌐 [TWO-LANG] 서클톡·시나리오톡의 섞인 유저 줄도 같은 길을 탄다.
+    if (data[kTwoLangField] != true &&
+        (data['duo_mode'] ?? '').toString().trim() != 'direct') {
+      return false;
+    }
     if ((data['target_generated_by'] ?? '').toString() ==
         kDuoNativeRenderMarker) {
       return false;
@@ -1885,69 +1912,8 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
     //   옮기고 배울글은 확정 뒤 그 원문에서 새로 만든다(내가 맞게 말한 배울
     //   언어 구간은 그대로 살린다). 사용자가 이미 고친 줄은 건드리지 않는다.
     if (data[kMessageUserEditedAtField] != null) return false;
-    return _duoTextMixesTarget(
+    return textMixesTarget(
         (data['original_text'] ?? '').toString(), native, target);
-  }
-
-  /// 언어 이름 → 글자 계열. 모르는 언어는 빈 값이다.
-  String _scriptOfLanguage(String language) {
-    switch (_normLangCode(language)) {
-      case 'korean':
-        return 'hangul';
-      case 'japanese':
-      case 'chinese':
-        return 'cjk';
-      case 'russian':
-        return 'cyrillic';
-      case 'hindi':
-        return 'devanagari';
-      case 'english':
-      case 'spanish':
-      case 'french':
-      case 'german':
-      case 'portuguese':
-      case 'italian':
-      case 'dutch':
-      case 'vietnamese':
-      case 'indonesian':
-        return 'latin';
-    }
-    return '';
-  }
-
-  /// 🌐 [TWO-LANG] 글자로 보아 [text]에 **배울 언어가 섞여 있는가.**
-  ///
-  /// 대화 언어와 배울 언어가 글자 계열이 달라야 가를 수 있다(한국어↔영어 등).
-  /// 둘 다 라틴 문자(영어↔스페인어)이거나 일본어↔중국어면 글자로 못 가르므로
-  /// false다 — 근거 없이 줄을 옮기지 않는다. 라틴 문자는 상표·약어("iPhone",
-  /// "Wi-Fi")로 어느 언어에나 섞이므로, 낱말 둘 이상에 글자 여섯 이상일 때만
-  /// 섞였다고 본다.
-  bool _duoTextMixesTarget(String text, String native, String target) {
-    final String nativeScript = _scriptOfLanguage(native);
-    final String targetScript = _scriptOfLanguage(target);
-    if (nativeScript.isEmpty || targetScript.isEmpty) return false;
-    if (nativeScript == targetScript) return false;
-    switch (targetScript) {
-      case 'latin':
-        final words = RegExp(r'[A-Za-z\u00C0-\u024F]{2,}').allMatches(text);
-        int letters = 0;
-        for (final m in words) {
-          letters += m.end - m.start;
-        }
-        return words.length >= 2 && letters >= 6;
-      case 'hangul':
-        return RegExp(r'[\uAC00-\uD7A3]').allMatches(text).length >= 2;
-      case 'cjk':
-        return RegExp(r'[\u3040-\u30FF\u4E00-\u9FFF]')
-                .allMatches(text)
-                .length >=
-            2;
-      case 'cyrillic':
-        return RegExp(r'[\u0400-\u04FF]').allMatches(text).length >= 3;
-      case 'devanagari':
-        return RegExp(r'[\u0900-\u097F]').allMatches(text).length >= 3;
-    }
-    return false;
   }
 
   /// 🌐 [TWO-LANG] 공부방을 열기 전에 배울 언어로 말한 Duo 줄을 대화 언어로
@@ -2181,7 +2147,6 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
         scope: 'the "target" translation, '
             'never the corrected $sourceName line',
       );
-      final String context = _historyRepairContext(messageRef);
       // 🌐 [TWO-LANG] 듀오 직접 대화에서 대화 언어로 옮긴 줄이면, 사용자가
       //   **실제로 한 말**(`original_text_raw`)을 참고로 함께 준다. 배울 언어를
       //   맞게 말한 구간은 배울글에 그대로 살리기 위해서다. 틀렸거나 줄이
@@ -2189,7 +2154,8 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
       String spokenReference = '';
       final Map<String, dynamic>? cachedLineData =
           cachedDoc?.data() as Map<String, dynamic>?;
-      if ((cachedLineData?['duo_mode'] ?? '').toString().trim() == 'direct') {
+      if ((cachedLineData?['duo_mode'] ?? '').toString().trim() == 'direct' ||
+          cachedLineData?[kTwoLangField] == true) {
         try {
           final fresh = await messageRef.get();
           final freshData = fresh.data() as Map<String, dynamic>?;
@@ -2210,6 +2176,7 @@ SPOKEN LINE — what the speaker actually said before LINE was written in $sourc
 - Where that wording is wrong or unnatural, or no longer matches LINE (LINE may have been edited since), translate from LINE instead.
 - LINE decides the meaning. Never add anything that is in neither. This never changes the corrected $sourceName line.
 ''';
+      final String context = _historyRepairContext(messageRef);
       // 🧭 [SUBJECT-HINT] 이 줄이 누구 얘기인지 이미 정해져 있으면 싣는다.
       //   줄마다 호출이 따로 도는 구조라 GPT 혼자서는 사람을 일관되게 못
       //   고른다. 정해진 값을 주는 것이 그 흔들림을 없애는 유일한 길이다.
@@ -2839,6 +2806,26 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
           if (!await appAudioRecorder.isRecording()) {
             timer.cancel();
             await _recoverAutoVADRecording('recorder stopped unexpectedly');
+            return;
+          }
+
+          // 🧪 [AUDIO-INJECT] 디버그: 마이크 대신 넣은 녹음 파일이 있으면 그 파일로 이 차례를 끝낸다.
+          final injected = await takeDebugAudioInject();
+          if (injected != null) {
+            timer.cancel();
+            debugPrint('🧪 [AUDIO-INJECT] practice index=$currentIndex');
+            try {
+              await appAudioRecorder.stop();
+            } catch (_) {}
+            if (mounted) {
+              setState(() {
+                _isAutoRecording = false;
+                _tutorUserRecording = false;
+              });
+            }
+            if (mounted && isPracticeMode && !isPaused) {
+              await _processAutoVADRecording(injected);
+            }
             return;
           }
 
@@ -3695,7 +3682,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
       _isPlayingAppAudio = false;
     });
     _generateAppText(baseText);
-    BillingTicker.instance.setRate(billingRateFor(VoiceTierSession.active)); // 튜터링 구간 full rate
+    BillingTicker.instance.setRate(billingRateFor(VoiceTierSession.active)); // 튜터링 구간(소리와 같은 등급)
 
     showModalBottomSheet(
       context: context,
@@ -3724,7 +3711,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
       ),
     ).whenComplete(() {
       BillingTicker.instance
-          .setRate(billingRateFor(VoiceTierSession.active)); // 튜터링 종료 (배율은 하나뿐이라 그대로)
+          .setRate(billingRateFor(VoiceTierSession.active)); // 튜터링 종료(등급은 그대로)
       _dialogSetState = null;
       if (_appIsRecording) {
         appAudioRecorder.stop().ignore();

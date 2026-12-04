@@ -14,12 +14,19 @@ import 'index.dart'; // Imports other custom actions
 
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '/custom_code/services/study_access.dart';
 import '/custom_code/services/origin_surface_localization.dart';
+import '/custom_code/services/billing_session_client.dart';
+import '/custom_code/services/secure_ai_gateway.dart';
+import 'package:firebase_app_installations/firebase_app_installations.dart';
+import 'package:firebase_remote_config/firebase_remote_config.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:android_id/android_id.dart';
+import 'server_billing_engine.dart';
 
 /// FlutterFlow Custom Action 등록용 더미 함수.
 Future billingTicker() async {}
@@ -102,6 +109,113 @@ int parseDeductRemainingTimeResponse(http.Response response) {
   return remaining.toInt();
 }
 
+/// 서버 세션 방식 스위치(Remote Config `billing_server_session`, 기본 꺼짐).
+/// 방에 들어갈 때마다 평가한다. 진행 중인 방은 시작할 때의 방식을 끝까지 쓴다.
+/// 설계: docs/billing_app_integration_design.md §8.
+class BillingServerFlag {
+  BillingServerFlag._();
+  static const String remoteConfigKey = 'billing_server_session';
+
+  /// 시험에서 값을 강제한다(null이면 Remote Config를 읽는다).
+  static bool? debugOverride;
+
+  static bool get enabled {
+    final forced = debugOverride;
+    if (forced != null) return forced;
+    try {
+      final value = FirebaseRemoteConfig.instance.getBool(remoteConfigKey);
+      _logInstallationOnce(value);
+      return value;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static bool _loggedInstallation = false;
+
+  /// 시험 기기만 골라 켜려면 Remote Config 조건에 이 설치 ID를 넣는다. 한 번만 기록한다
+  /// (기기 로그에만 남고 서버로 보내지 않는다).
+  static void _logInstallationOnce(bool enabled) {
+    if (_loggedInstallation) return;
+    _loggedInstallation = true;
+    try {
+      unawaited(FirebaseInstallations.instance.getId().then((id) {
+        // 릴리스 빌드는 debugPrint를 꺼 두므로 print를 쓴다(시험 기기의 설치 ID 확인용, 한 번만).
+        // ignore: avoid_print
+        print('[BILLING-FLAG] installationId=$id $remoteConfigKey=$enabled');
+      }).catchError((Object _) {}));
+    } catch (_) {}
+  }
+}
+
+/// 서버가 세션을 닫았을 때 사용자에게 보일 문구 키([OriginSurfaceCopy]).
+String serverTerminationMessageKey(String reason) {
+  switch (reason) {
+    case 'other_device':
+      return 'billingOtherDevice';
+    case 'superseded':
+      return 'billingSessionTakenOver';
+    case 'blocked':
+      return 'billingBlocked';
+    case 'login_required':
+      return 'billingLoginRequired';
+    case 'access_denied':
+      return 'billingAccessDenied';
+    case 'offline_timeout':
+      return 'billingOfflineEnded';
+    default: // start_failed, restart_failed
+      return 'billingStartFailed';
+  }
+}
+
+/// 앱의 모드 이름 → 서버 세션 모드. null이면 서버가 받지 않는 모드(Duo 등)로
+/// 지금 방식(앱이 계산·보고)을 그대로 쓴다.
+String? serverBillingModeFor(String appMode) {
+  switch (appMode) {
+    case 'circle_talk':
+      return 'circle_talk';
+    case 'scenario_talk':
+      return 'scenario_talk';
+    case 'history':
+      return 'history';
+    case 'history_list': // Keepers
+      return 'history_keepers';
+    case 'duo':
+      return 'duo';
+  }
+  return null;
+}
+
+/// 닫는 중에 들어온 "새 구간 열기" 요청(닫기가 끝난 뒤 이 시각 기준으로 연다).
+class _DeferredOpen {
+  const _DeferredOpen({required this.reason, required this.before, required this.at});
+  final String reason;
+  final int before;
+  final DateTime at;
+}
+
+/// 닫기 시작 시점에 복사해 둔 구간 값.
+class _ClosingSegment {
+  const _ClosingSegment({
+    required this.before,
+    required this.after,
+    required this.startedAt,
+    required this.requestId,
+    required this.mode,
+    required this.rate,
+    required this.roomId,
+    required this.sessionDocId,
+  });
+  final int before;
+  final int after;
+  final DateTime startedAt;
+  final String requestId;
+  final String mode;
+  final double rate;
+  final String roomId;
+  final String sessionDocId;
+}
+
 class BillingTicker with WidgetsBindingObserver {
   static final BillingTicker instance = BillingTicker._();
   BillingTicker._() {
@@ -178,7 +292,8 @@ class BillingTicker with WidgetsBindingObserver {
       !_paused &&
       !_billingSuppressed &&
       FFAppState().remainingTimeLoaded &&
-      !FFAppState().hasConfirmedZeroTime;
+      !FFAppState().hasConfirmedZeroTime &&
+      !(_serverModeActive && _engine?.phase == BillingEnginePhase.offline);
 
   /// 지금이 **의도된 무료 구간**인가(Duo 게스트).
   ///
@@ -205,7 +320,7 @@ class BillingTicker with WidgetsBindingObserver {
   /// "익명이면 전부 통과"로 넓히지 않는다. 체험이 끝났거나 시작도 안 한 익명
   /// 유저까지 열어 주면 잔여 0으로 방에 들어가 무료로 쓰게 된다.
   bool get isBillingBlocked {
-    if (FirebaseAuth.instance.currentUser == null) return false;
+    if (_currentUid() == null) return false;
     if (_billingSuppressed) return false;
     return FFAppState().hasConfirmedZeroTime;
   }
@@ -237,6 +352,8 @@ class BillingTicker with WidgetsBindingObserver {
       SchedulerBinding.instance.addPostFrameCallback((_) {
         if (notifier.value != next) notifier.value = next;
       });
+      // 프레임이 예약돼 있지 않으면 이 콜백이 영영 안 돈다(서버 응답은 프레임과 무관하게 온다).
+      SchedulerBinding.instance.ensureVisualUpdate();
     } else {
       notifier.value = next;
     }
@@ -251,6 +368,17 @@ class BillingTicker with WidgetsBindingObserver {
   /// 0 도달 후 유예가 도는 중인가. 유예가 끝나면 [balanceExhausted]가 켜지고
   /// 화면들은 기존 소진 경로(저장 → 종료 → 스토어)를 그대로 탄다.
   final ValueNotifier<bool> balanceGraceActive = ValueNotifier<bool>(false);
+
+  /// 서버가 세션을 닫았고 이어갈 수 없을 때의 사유('' = 없음). 값: superseded |
+  /// blocked | other_device | start_failed | restart_failed. 방을 내보내는 쪽
+  /// (StealthRoom)이 구독한다. 소진은 [balanceExhausted]가 따로 맡는다.
+  final ValueNotifier<String> serverSessionTerminated = ValueNotifier<String>('');
+
+  /// 서버와 연락이 안 되는 중인가(표시용).
+  final ValueNotifier<bool> serverOffline = ValueNotifier<bool>(false);
+
+  /// 새 AI 요청을 막는 중인가(서버 임대가 끝났는데 연락이 안 될 때).
+  final ValueNotifier<bool> aiBlocked = ValueNotifier<bool>(false);
 
   void _applyExhaustion(bool blocked) {
     if (!blocked) {
@@ -317,7 +445,8 @@ class BillingTicker with WidgetsBindingObserver {
     // ⚠️ 아래 early return보다 먼저 갱신한다. 표시등은 이미 꺼져 있는데
     //   (로비에서 pause된 채 0이 되는 경우) 소진 신호만 안 나가면, 방에
     //   들어가 있는 화면이 영영 못 나온다.
-    _applyExhaustion(isBillingBlocked);
+    // 서버 방식에서는 소진·유예를 서버 응답이 정한다(앱의 3분 타이머를 쓰지 않는다).
+    if (!_serverModeActive) _applyExhaustion(isBillingBlocked);
 
     final next = _isActuallyBilling ? 2 : 0;
     _setNotifier(
@@ -343,6 +472,7 @@ class BillingTicker with WidgetsBindingObserver {
   int _sessionBeforeSeconds = 0;
   DateTime? _sessionStartTime;
   bool _usageLogSaved = false;
+  _DeferredOpen? _deferredOpen;
   int _usageLogSequence = 0;
   String _usageLogRequestId = '';
   String? _sessionDocIdForUsage;
@@ -378,6 +508,11 @@ class BillingTicker with WidgetsBindingObserver {
         : null;
     _addBillingLog(
         '[BILLING] identifiers session=${_sessionDocIdForUsage ?? ''} room=${_roomIdForUsage ?? ''}');
+    // 서버 방식: 방 id는 세션 도중에 정해지므로 다음 신호에 실어 보낸다.
+    _engine?.setIdentifiers(
+      roomId: _roomIdForUsage ?? '',
+      historyId: _sessionDocIdForUsage ?? '',
+    );
   }
 
   // ── Foreground / Background Lifecycle ─────────────────────────────────────
@@ -419,11 +554,11 @@ class BillingTicker with WidgetsBindingObserver {
         // 단, 직전 종료가 저장에 실패했다면 기준선을 붙잡아 둔다. 백그라운드로
         // 갈 때 소켓이 끊겨 logUsageSession이 실패하는 일이 실제로 있었고,
         // 여기서 기준선을 옮기면 그 구간이 영영 사라진다.
-        if (_sessionMode.isNotEmpty && !_lastCloseFailed) {
+        if (!_serverModeActive && _sessionMode.isNotEmpty && !_lastCloseFailed) {
           _openSegment('foreground');
           _addBillingLog(
               '[BILLING] session resumed from bg, new before=$_sessionBeforeSeconds');
-        } else if (_lastCloseFailed) {
+        } else if (!_serverModeActive && _lastCloseFailed) {
           _addBillingLog(
               '[BILLING-SEG] baseline held reason=previous_close_failed '
               'before=$_sessionBeforeSeconds');
@@ -434,6 +569,417 @@ class BillingTicker with WidgetsBindingObserver {
   }
   // ──────────────────────────────────────────────────────────────────────────
 
+  // ══ 서버 세션 방식 (설계: docs/billing_app_integration_design.md) ═════════
+  // 차감량·배율·유예·종료는 서버가 정한다. 앱은 세션을 요청하고 응답을 표시한다.
+  // 서버 방식이 아닌 모든 경로는 위의 옛 방식 그대로다.
+  ServerBillingEngine? _engine;
+  String? _engineUid;
+  bool _serverModeActive = false;
+  String _serverTier = 'premium';
+  Future<void> _serverChain = Future<void>.value();
+
+  /// 지금 이 방이 서버 세션 방식으로 과금되는가.
+  bool get serverModeActive => _serverModeActive;
+
+  /// Duo: 서버가 정한 내 몫('' 아직 모름 | none | own | both). 방 화면이 지켜본다.
+  final ValueNotifier<String> duoShare = ValueNotifier<String>('');
+
+  /// Duo 통화를 서버 세션으로 과금할 수 있는가(스위치 켜짐 + 로그인 + 체험 아님).
+  /// 회원 여부는 화면이 따로 거른다(비회원은 몫이 없어 옛 경로로 둔다).
+  bool get duoServerAvailable =>
+      BillingServerFlag.enabled &&
+      _currentUid() != null &&
+      !StudyTrialSession.active;
+
+  /// Duo: 방이 바뀌었다 — 세션이 있으면 몫·배율을 다시 맞추고, 없으면(무료였다가
+  /// 몫이 생긴 경우 등) 다시 시작을 시도한다.
+  DateTime? _lastDuoSyncAt;
+
+  void duoSync(String reason) {
+    if (_sessionMode != 'duo' || !duoServerAvailable) return;
+    // 방 문서는 자주 바뀐다. 일반 변화는 10초에 한 번만 서버에 묻는다(놓친 것은
+    // 하트비트의 needsRefresh 힌트가 알려 준다). 대신 내기 같은 확정 사건은 바로 보낸다.
+    final now = DateTime.now();
+    if (reason == 'room_changed' &&
+        _lastDuoSyncAt != null &&
+        now.difference(_lastDuoSyncAt!) < const Duration(seconds: 10)) {
+      return;
+    }
+    _lastDuoSyncAt = now;
+    _addBillingLog('[BILLING] duo sync reason=$reason');
+    _serverFire(() async {
+      final engine = await _ensureEngine();
+      if (engine == null) return;
+      if (engine.isRunning && engine.mode == 'duo') {
+        await engine.refresh();
+      } else {
+        _serverModeActive = true;
+        await _serverEnter('duo', false);
+      }
+    });
+  }
+
+  /// Duo: 호스트가 게스트 몫까지 대신 내기로 승인한다(서버가 조건을 확인하고 방에 기록).
+  Future<bool> approveDuoCover(String roomId) async {
+    try {
+      final result = await FirebaseBillingTransport().call(
+        'approveDuoCover',
+        {'roomId': roomId},
+        timeout: const Duration(seconds: 8),
+      );
+      _addBillingLog('[BILLING] duo cover approve ok=${result['ok']} reason=${result['reason']}');
+      return result['ok'] == true;
+    } catch (e) {
+      _addBillingLog('[BILLING] duo cover approve failed: $e');
+      return false;
+    }
+  }
+
+  /// 서버 방식을 쓸 조건: 스위치 켜짐 + 과금 대상(게스트·체험 아님) + 로그인.
+  bool _shouldUseServer() =>
+      BillingServerFlag.enabled && !_billingSuppressed && _currentUid() != null;
+
+  /// 시험에서 로그인 계정·엔진·서버 보고 통로를 바꿔 끼운다(운영에서는 쓰지 않는다).
+  @visibleForTesting
+  static Future<void> Function(Map<String, dynamic> data)? debugUsageLogSender;
+  @visibleForTesting
+  static Future<void> Function(int seconds, String requestId)? debugDeductSender;
+  @visibleForTesting
+  static String? Function()? debugUidProvider;
+  @visibleForTesting
+  static ServerBillingEngine Function(String uid, ServerBillingCallbacks callbacks)?
+      debugEngineFactory;
+
+  String? _currentUid() =>
+      debugUidProvider != null
+          ? debugUidProvider!()
+          : FirebaseAuth.instance.currentUser?.uid;
+
+  /// 서버 호출은 모두 한 줄로 세운다 — 시작·정지·재개·종료가 서로 앞서지 않게.
+  Future<T> _serverOp<T>(Future<T> Function() job) {
+    final done = Completer<T>();
+    _serverChain = _serverChain.then((_) async {
+      try {
+        done.complete(await job());
+      } catch (e, st) {
+        done.completeError(e, st);
+      }
+    });
+    return done.future;
+  }
+
+  void _serverFire(Future<void> Function() job) {
+    unawaited(_serverOp(job).then<void>((_) {}, onError: (Object e) {
+      _addBillingLog('[BILLING-SERVER] op error: $e');
+    }));
+  }
+
+  Future<ServerBillingEngine?> _ensureEngine() async {
+    final uid = _currentUid();
+    if (uid == null) return null;
+    if (_engine != null && _engineUid == uid) return _engine;
+    _engine?.dispose(); // 다른 계정이었다: 옛 세션은 서버가 임대 만료로 정리한다
+    final callbacks = ServerBillingCallbacks(
+      onRemaining: _onServerRemaining,
+      onGrace: _onServerGrace,
+      onExhausted: _onServerExhausted,
+      onTerminated: _onServerTerminated,
+      onOffline: _onServerOffline,
+      onAiBlocked: _onServerAiBlocked,
+      onShare: (share) => duoShare.value = share,
+      onShareEnded: (reason) {
+        _addBillingLog('[BILLING] duo share ended: $reason');
+        _serverModeActive = false;
+        _paused = true;
+        _updateBillingState();
+        duoShare.value = 'none';
+      },
+      log: _addBillingLog,
+    );
+    final factory = debugEngineFactory;
+    if (factory != null) {
+      _engineUid = uid;
+      return _engine = factory(uid, callbacks);
+    }
+    var version = '';
+    var device = '';
+    try {
+      version = (await PackageInfo.fromPlatform()).version;
+    } catch (_) {}
+    try {
+      device = await const AndroidId().getId() ?? '';
+    } catch (_) {}
+    _engineUid = uid;
+    return _engine = ServerBillingEngine(
+      client: BillingSessionClient(
+        transport: FirebaseBillingTransport(),
+        store: PrefsBillingTicketStore(),
+        uid: uid,
+        appVersion: version,
+        deviceId: device,
+      ),
+      callbacks: callbacks,
+    );
+  }
+
+  /// 시험용: 싱글톤을 처음 상태로 되돌린다.
+  @visibleForTesting
+  void debugReset() {
+    _tickTimer?.cancel();
+    _tickTimer = null;
+    _engine?.dispose();
+    _engine = null;
+    _engineUid = null;
+    _serverModeActive = false;
+    _serverTier = 'premium';
+    _serverChain = Future<void>.value();
+    _paused = true;
+    _sessionMode = '';
+    _fractionalDebt = 0;
+    _sessionElapsedSeconds = 0;
+    // 옛 엔진의 구간·보고 상태(시험이 서로 새지 않게)
+    _deferredOpen = null;
+    _segmentClosing = false;
+    _usageLogSaved = false;
+    _lastCloseFailed = false;
+    _sessionStartTime = null;
+    _unflushedDeducted = 0;
+    _pendingFlushSeconds = 0;
+    _pendingFlushRequestId = '';
+    _flushInFlight = null;
+    _recoverableLifecyclePause = false;
+    _wasRunningBeforeBackground = false;
+    _lifecyclePauseTimer?.cancel();
+    _lifecyclePauseTimer = null;
+    balanceExhausted.value = false;
+    balanceGraceActive.value = false;
+    serverSessionTerminated.value = '';
+    serverOffline.value = false;
+    aiBlocked.value = false;
+    SecureAiGateway.billingBlock = false;
+    billingState.value = 0;
+  }
+
+  void _onServerRemaining(int premiumSeconds) {
+    FFAppState().remainingTime = premiumSeconds;
+    remainingSecondsNotifier.value = premiumSeconds;
+  }
+
+  void _onServerGrace(bool active, DateTime? until) {
+    print('[BILLING-DIAG] onServerGrace active=$active until=$until');
+    _setNotifier(balanceGraceActive, active,
+        '[BILLING] grace=${active ? 'on' : 'off'} (server)');
+    if (active) _showExhaustionGraceNotice();
+  }
+
+  void _onServerExhausted(String reason) {
+    _serverModeActive = false;
+    _paused = true;
+    // 서버가 "잔액 없음"을 확정했다. 화면에 남은 옛 값이 소진 판정을 되돌리지 않게 맞춘다.
+    FFAppState().remainingTime = 0;
+    remainingSecondsNotifier.value = 0;
+    _setNotifier(balanceGraceActive, false, '[BILLING] grace=off');
+    _setNotifier(balanceExhausted, true,
+        '[BILLING] balance=exhausted ($reason, server)');
+    _updateBillingState();
+  }
+
+  void _onServerTerminated(String reason) {
+    _serverModeActive = false;
+    _paused = true;
+    _setNotifier(balanceGraceActive, false, '[BILLING] grace=off');
+    _setNotifier(serverSessionTerminated, reason,
+        '[BILLING] server session terminated: $reason');
+    _updateBillingState();
+  }
+
+  /// 임대가 끝났는데 서버와 연락이 안 된다: 새 AI 토큰·연결을 내주지 않는다.
+  /// 이미 열린 연결과 이미 받은 토큰은 여기서 끊지 못한다(서버가 사용권을 세션에
+  /// 묶는 후속 작업 전까지의 한계) — 2분이 지나면 방이 닫힌다.
+  void _onServerAiBlocked(bool blocked) {
+    SecureAiGateway.billingBlock = blocked;
+    _setNotifier(aiBlocked, blocked, '[BILLING] ai blocked=$blocked (server offline)');
+  }
+
+  void _onServerOffline(bool offline) {
+    _setNotifier(serverOffline, offline,
+        '[BILLING] server offline=${offline ? 'on' : 'off'}');
+    _updateBillingState();
+  }
+
+  /// 방에서 서버 종료 사유를 처리하고 나면 지운다(같은 사유가 다시 와도 알림이 가도록).
+  void acknowledgeServerTermination() {
+    if (serverSessionTerminated.value.isNotEmpty) serverSessionTerminated.value = '';
+  }
+
+  void _enterServerMode(String appMode, String serverMode, bool startNew) {
+    final alreadyOurs = _serverModeActive && _sessionMode == appMode;
+    _serverModeActive = true;
+    if (!alreadyOurs || startNew) {
+      _sessionMode = appMode;
+      _sessionRateValue = _serverTier == 'basic' ? 0.5 : 1.0;
+      _sessionStartTime = DateTime.now();
+    }
+    if (startNew) resetConversationSession();
+    _addBillingLog(
+        '[BILLING] server mode=$serverMode tier=$_serverTier newConv=$startNew');
+    _serverFire(() => _serverEnter(serverMode, startNew));
+  }
+
+  Future<void> _serverEnter(String serverMode, bool startNew) async {
+    final engine = await _ensureEngine();
+    if (engine == null) {
+      _fallBackToLegacy();
+      return;
+    }
+    if (engine.isRunning) {
+      // 유휴 복귀가 부른 logMode다 — 이미 이어지는 세션이라 새로 열지 않는다.
+      if (!startNew && engine.mode == serverMode) return;
+      await engine.end();
+    }
+    final outcome = await engine.start(
+      mode: serverMode,
+      tier: _serverTier,
+      roomId: _roomIdForUsage,
+      historyId: _sessionDocIdForUsage,
+    );
+    switch (outcome) {
+      case EngineStartOutcome.started:
+        _updateBillingState();
+        break;
+      case EngineStartOutcome.insufficientBalance:
+        _onServerExhausted('balance');
+        break;
+      case EngineStartOutcome.otherDeviceActive:
+        _onServerTerminated('other_device');
+        break;
+      case EngineStartOutcome.blocked:
+        _onServerTerminated('blocked');
+        break;
+      case EngineStartOutcome.needsLogin:
+        _onServerTerminated('login_required');
+        break;
+      case EngineStartOutcome.denied:
+        _onServerTerminated('access_denied');
+        break;
+      case EngineStartOutcome.failed:
+        _onServerTerminated('start_failed');
+        break;
+      case EngineStartOutcome.cancelled:
+        break; // 시작 도중 종료됐다 — 알릴 것이 없다
+      case EngineStartOutcome.notBillable:
+        // Duo: 내가 낼 몫이 없다(무료 구간). 서버 세션이 없으므로 서버 방식 표시를 끈다.
+        _serverModeActive = false;
+        _paused = true;
+        _addBillingLog('[BILLING] duo not billable share=${engine.share}');
+        _updateBillingState();
+        break;
+      case EngineStartOutcome.roomNotReady:
+        _addBillingLog('[BILLING] duo room not ready — will retry on room change');
+        break;
+      case EngineStartOutcome.unsupported:
+        _fallBackToLegacy();
+        break;
+    }
+  }
+
+  /// 서버가 이 모드를 받지 않거나 엔진을 만들 수 없다. 세션이 없으므로 옛 방식으로
+  /// 넘어가도 이중 과금이 없다.
+  void _fallBackToLegacy() {
+    _addBillingLog('[BILLING] server unavailable → legacy engine');
+    _serverModeActive = false;
+    _openSegment('server_fallback');
+  }
+
+  void _leaveServerMode() {
+    if (!_serverModeActive) return;
+    _serverModeActive = false;
+    final engine = _engine;
+    if (engine != null) _serverFire(() => engine.end());
+  }
+
+  void _pauseServerMode() {
+    _cancelLifecyclePause('manual_pause');
+    _recoverableLifecyclePause = false;
+    _paused = true;
+    _addBillingLog('[BILLING] pause (server)');
+    _updateBillingState();
+    _serverFire(() async => _engine?.pause());
+  }
+
+  void _resumeServerMode() {
+    _cancelLifecyclePause('manual_resume');
+    _recoverableLifecyclePause = false;
+    _paused = false;
+    if (_tickTimer == null) start();
+    _addBillingLog('[BILLING] resume (server)');
+    _updateBillingState();
+    _serverFire(() async => _engine?.resume());
+  }
+
+  void _onServerTick() {
+    _updateBillingState();
+    final engine = _engine;
+    if (engine == null || _paused) return;
+    engine.tick();
+    // 10분 대화 시계: 유예(무료) 중에는 세지 않는다. 서버 방식에서는 로컬 틱이 센다.
+    if (engine.phase == BillingEnginePhase.active && !engine.inGrace) {
+      _fractionalDebt += engine.rate;
+      final whole = _fractionalDebt.floor();
+      if (whole >= 1) {
+        _fractionalDebt -= whole;
+        _advanceConversationSession(whole);
+      }
+    }
+  }
+
+  /// 로그아웃·계정 전환 직전에 부른다(인증이 살아 있을 때). 서버 세션 종료를 짧게
+  /// 시도하고, 못 보내도 로그아웃이 막히지 않는다(서버가 임대 만료로 정리한다).
+  /// 이후 이 엔진의 늦은 응답은 화면에 반영되지 않고 재연결 표는 지워진다.
+  Future<void> endForSignOut() async {
+    _serverModeActive = false;
+    _paused = true;
+    final engine = _engine;
+    _engine = null;
+    _engineUid = null;
+    _serverChain = Future<void>.value();
+    SecureAiGateway.billingBlock = false;
+    if (engine == null) {
+      _updateBillingState();
+      return;
+    }
+    try {
+      await engine.end().timeout(const Duration(seconds: 3));
+    } catch (e) {
+      _addBillingLog('[BILLING-SERVER] sign-out end skipped: $e');
+    }
+    try {
+      await engine.detachAndForget();
+    } catch (_) {}
+    _setNotifier(aiBlocked, false, '[BILLING] ai blocked=false');
+    _setNotifier(balanceGraceActive, false, '[BILLING] grace=off');
+    _updateBillingState();
+  }
+
+  /// 방을 나갈 때(퇴장) 부른다. 서버 방식이면 세션을 끝내 미사용 예약을 돌려받고,
+  /// 아니면 지금처럼 정지한다. 호출을 못 보내도 서버가 임대 만료로 정리한다.
+  Future<void> endSession() async {
+    if (!_serverModeActive) {
+      pause();
+      return;
+    }
+    _serverModeActive = false;
+    _paused = true;
+    _updateBillingState();
+    final engine = _engine;
+    if (engine == null) return;
+    try {
+      await _serverOp(() => engine.end());
+    } catch (e) {
+      _addBillingLog('[BILLING-SERVER] end error: $e');
+    }
+  }
+
   void start() {
     _tickTimer?.cancel();
     _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) => _onTick());
@@ -443,6 +989,15 @@ class BillingTicker with WidgetsBindingObserver {
   void setRate(BillingRate rate) {
     _rate = rate;
     _addBillingLog('[BILLING] rate=${rate.name}');
+    // 서버 방식은 배율을 보내지 않고 음성 등급만 알린다(배율은 서버가 정한다).
+    _serverTier = (rate == BillingRate.basic || rate == BillingRate.interpBasic)
+        ? 'basic'
+        : 'premium';
+    final engine = _engine;
+    if (_serverModeActive && engine != null && engine.isRunning && engine.tier != _serverTier) {
+      final tier = _serverTier;
+      _serverFire(() => engine.changeTier(tier));
+    }
     _updateBillingState();
   }
 
@@ -455,6 +1010,12 @@ class BillingTicker with WidgetsBindingObserver {
   /// 되감기면 롤오버가 영영 오지 않는다.
   void logMode(String mode, {bool startNewConversation = true}) {
     AppLogLedger.instance.onSessionStart(mode);
+    final serverMode = serverBillingModeFor(mode);
+    if (serverMode != null && _shouldUseServer()) {
+      _enterServerMode(mode, serverMode, startNewConversation);
+      return;
+    }
+    _leaveServerMode(); // 서버 방식이던 방에서 옛 방식 모드(예: Duo)로 넘어왔다
     _sessionMode = mode;
     _sessionRateValue = _rate.multiplier;
     _openSegment(startNewConversation ? 'mode_enter' : 'idle_resume');
@@ -473,14 +1034,61 @@ class BillingTicker with WidgetsBindingObserver {
   // 재시도해도 지나간 구간을 계산할 수 없다(이력 손실).
   bool _segmentClosing = false;
 
+  /// 새 과금 구간을 연다. **구간을 닫는 중이면 기준선을 덮어쓰지 않는다.**
+  ///
+  /// 닫기([_closeSegment])는 서버 보고(flush)를 기다리는 동안 이전 구간의 기준선이
+  /// 필요하다. 그 사이 정지 직후 재개(무반응 복귀·앱 복귀)가 이 함수를 부르면 기준선이
+  /// 현재 잔액으로 덮여 직전 구간이 "차감 0"으로 판정되어 사용 기록이 사라졌다.
+  /// 닫는 중의 요청은 그 시각의 잔액·시각과 함께 보류했다가, 닫기가 끝나면 그 기준으로
+  /// 연다(그 사이의 초가 어느 구간에도 안 들어가는 일이 없다).
   void _openSegment(String reason) {
-    _sessionBeforeSeconds = FFAppState().remainingTime;
-    _sessionStartTime = DateTime.now();
+    if (_segmentClosing) {
+      _deferredOpen = _DeferredOpen(
+        reason: reason,
+        before: FFAppState().remainingTime,
+        at: DateTime.now(),
+      );
+      _addBillingLog(
+          '[BILLING-SEG] open deferred reason=$reason (previous segment is closing)');
+      return;
+    }
+    _beginSegment(
+      reason,
+      before: FFAppState().remainingTime,
+      startedAt: DateTime.now(),
+    );
+  }
+
+  void _beginSegment(
+    String reason, {
+    required int before,
+    required DateTime startedAt,
+  }) {
+    _sessionBeforeSeconds = before;
+    _sessionStartTime = startedAt;
     _usageLogRequestId =
-        'segment_${_sessionStartTime!.microsecondsSinceEpoch}_${++_usageLogSequence}';
+        'segment_${startedAt.microsecondsSinceEpoch}_${++_usageLogSequence}';
     _usageLogSaved = false;
     _addBillingLog(
         '[BILLING-SEG] open reason=$reason before=$_sessionBeforeSeconds');
+  }
+
+  /// 닫을 구간의 값을 **닫기 시작 시점에** 복사한다. 이후 await 사이에 새 구간이 열리거나
+  /// 모드·방 id가 바뀌어도 이 구간의 기록은 이 값으로 나간다.
+  _ClosingSegment? _captureClosingSegment() {
+    if (_usageLogSaved) return null;
+    final started = _sessionStartTime;
+    if (_sessionMode.isEmpty || started == null) return null;
+    return _ClosingSegment(
+      before: _sessionBeforeSeconds,
+      after: FFAppState().remainingTime,
+      startedAt: started,
+      requestId: _usageLogRequestId,
+      mode: _sessionMode,
+      rate: _sessionRateValue,
+      roomId: _roomIdForUsage ?? '',
+      sessionDocId: _sessionDocIdForUsage ?? '',
+    );
   }
 
   /// 과금 구간 하나를 닫는다. usage_logs에 쓰는 유일한 경로.
@@ -493,18 +1101,31 @@ class BillingTicker with WidgetsBindingObserver {
       return false;
     }
     _segmentClosing = true;
+    _deferredOpen = null;
+    final closing = _captureClosingSegment(); // await 전에, 동기로
+    bool persisted;
     try {
       await flushNow();
-      final persisted = await _persistSegment();
+      persisted = await _persistSegment(closing);
       _lastCloseFailed = !persisted;
       _addBillingLog(
           '[BILLING-SEG] close reason=$reason persisted=$persisted reopen=$reopen');
-      if (!persisted) return false;
-      if (reopen) _openSegment(reason);
-      return true;
     } finally {
       _segmentClosing = false;
     }
+    final deferred = _deferredOpen;
+    _deferredOpen = null;
+    if (!persisted) {
+      // 저장에 실패했다: 기준선을 그대로 붙잡아 둔다(다음 닫기가 이 구간까지 합쳐
+      // 같은 요청 id로 다시 시도한다). 닫는 중에 보류된 새 구간 요청도 여기에 합쳐진다.
+      return false;
+    }
+    if (deferred != null) {
+      _beginSegment(deferred.reason, before: deferred.before, startedAt: deferred.at);
+    } else if (reopen) {
+      _openSegment(reason);
+    }
+    return true;
   }
 
   /// 이 구간을 usage_logs에 남긴다.
@@ -512,18 +1133,16 @@ class BillingTicker with WidgetsBindingObserver {
   /// 반환값은 "기준선을 앞으로 옮겨도 안전한가"다. 저장할 것이 애초에 없던
   /// 경우(차감 0, 비로그인, 이미 저장됨)도 true다 — 잃을 것이 없다. 저장을
   /// 시도했다가 실패한 경우에만 false를 돌려 기준선을 붙잡아 둔다.
-  Future<bool> _persistSegment() async {
-    if (_usageLogSaved) return true;
-    if (_sessionMode.isEmpty || _sessionStartTime == null) return true;
+  Future<bool> _persistSegment(_ClosingSegment? closing) async {
+    if (closing == null) return true;
 
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) {
+    if (_currentUid() == null) {
       _addBillingLog('[USAGE_LOG] skip: no user');
       return true;
     }
 
-    final afterSeconds = FFAppState().remainingTime;
-    final beforeSeconds = _sessionBeforeSeconds;
+    final afterSeconds = closing.after;
+    final beforeSeconds = closing.before;
     final secondsUsed = beforeSeconds - afterSeconds;
 
     if (secondsUsed <= 0 || beforeSeconds <= afterSeconds) {
@@ -532,8 +1151,7 @@ class BillingTicker with WidgetsBindingObserver {
       return true;
     }
 
-    final actualSeconds =
-        DateTime.now().difference(_sessionStartTime!).inSeconds;
+    final actualSeconds = DateTime.now().difference(closing.startedAt).inSeconds;
 
     // 중복 저장 방지: 이 플래그는 await 이전에 true로 설정
     _usageLogSaved = true;
@@ -543,9 +1161,10 @@ class BillingTicker with WidgetsBindingObserver {
       await _callLogUsageSession(
         secondsUsed: secondsUsed,
         actualSeconds: actualSeconds,
+        closing: closing,
       );
       _addBillingLog(
-          '[USAGE_LOG] saved mode=$_sessionMode seconds_used=${secondsUsed}s actual=${actualSeconds}s before=$beforeSeconds after=$afterSeconds');
+          '[USAGE_LOG] saved mode=${closing.mode} seconds_used=${secondsUsed}s actual=${actualSeconds}s before=$beforeSeconds after=$afterSeconds');
       return true;
     } catch (e) {
       // 저장 실패 시 플래그 초기화 → 다음 호출에서 재시도 가능.
@@ -572,6 +1191,19 @@ class BillingTicker with WidgetsBindingObserver {
   /// false면 정산이 실패했거나 재시도 대기 중이다. 그때 호출부는 History를
   /// 새로 만들면 안 된다 — 직전 10분 이력이 새 방 id로 붙어 버린다.
   Future<bool> rollSegment() async {
+    if (_serverModeActive) {
+      final last = _lastRolloverAttemptAt;
+      if (last != null &&
+          DateTime.now().difference(last) < _kRolloverRetryCooldown) {
+        return false;
+      }
+      _lastRolloverAttemptAt = DateTime.now();
+      final ok = await _serverOp(
+        () async => await (_engine?.rollSegment() ?? Future<bool>.value(true)),
+      );
+      if (ok) resetConversationSession();
+      return ok;
+    }
     final lastAttempt = _lastRolloverAttemptAt;
     if (lastAttempt != null &&
         DateTime.now().difference(lastAttempt) < _kRolloverRetryCooldown) {
@@ -586,6 +1218,12 @@ class BillingTicker with WidgetsBindingObserver {
 
   void pause() {
     if (_paused) return; // 이중 호출 방지
+    print('[BILLING-DIAG] pause() server=$_serverModeActive caller=' +
+        StackTrace.current.toString().split(String.fromCharCode(10)).skip(1).take(4).join(' | '));
+    if (_serverModeActive) {
+      _pauseServerMode();
+      return;
+    }
     _cancelLifecyclePause('manual_pause');
     _recoverableLifecyclePause = false;
     _paused = true;
@@ -601,9 +1239,14 @@ class BillingTicker with WidgetsBindingObserver {
   /// 실제 저장은 [_closeSegment]가 소유한다 — 저장과 기준선 이동이 갈라지면
   /// 중복 정산이나 구간 증발이 생기기 때문이다. 이 이름은 외부 호환용으로만
   /// 남긴다.
-  Future<void> saveUsageLog() => _closeSegment('manual', reopen: false);
+  Future<void> saveUsageLog() =>
+      _serverModeActive ? Future<void>.value() : _closeSegment('manual', reopen: false);
 
   void resume() {
+    if (_serverModeActive) {
+      _resumeServerMode();
+      return;
+    }
     _cancelLifecyclePause('manual_resume');
     _recoverableLifecyclePause = false;
     _paused = false;
@@ -631,7 +1274,7 @@ class BillingTicker with WidgetsBindingObserver {
 
     // 과금 구간만 새로 연다. 10분 시계는 건드리지 않는다 — idle로 잠깐 멈춘
     // 것이 10분 세션을 되감으면 안 된다.
-    _openSegment(reason);
+    if (!_serverModeActive) _openSegment(reason);
     _addBillingLog('[BILLING-RECOVER] reason=$reason');
     resume();
   }
@@ -647,6 +1290,10 @@ class BillingTicker with WidgetsBindingObserver {
     _paused = true;
     _addBillingLog('[BILLING] pause');
     _updateBillingState();
+    if (_serverModeActive) {
+      _serverFire(() async => _engine?.pause());
+      return;
+    }
     unawaited(_closeSegment('lifecycle', reopen: false));
   }
 
@@ -660,6 +1307,10 @@ class BillingTicker with WidgetsBindingObserver {
   }
 
   void _onTick() {
+    if (_serverModeActive) {
+      _onServerTick();
+      return;
+    }
     // 잔여시간 로딩 완료·소진은 pause/resume과 무관하게 일어나므로 매 초
     // 다시 판정한다. 아래 차감 조건과 같은 식이라 표시등이 어긋날 수 없다.
     _updateBillingState();
@@ -715,6 +1366,8 @@ class BillingTicker with WidgetsBindingObserver {
   Future<void>? _flushInFlight;
 
   Future<void> flushNow() {
+    // 서버 방식은 앱이 차감을 보고하지 않는다(보고할 미전송 초가 없다).
+    if (_serverModeActive) return Future<void>.value();
     final running = _flushInFlight;
     if (running != null) return running;
     final future = _flushPendingThenNew();
@@ -777,6 +1430,11 @@ class BillingTicker with WidgetsBindingObserver {
   }
 
   Future<void> _callDeductTime(int seconds, String requestId) async {
+    final deductSender = debugDeductSender;
+    if (deductSender != null) {
+      await deductSender(seconds, requestId);
+      return;
+    }
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
@@ -811,7 +1469,26 @@ class BillingTicker with WidgetsBindingObserver {
   Future<void> _callLogUsageSession({
     required int secondsUsed,
     required int actualSeconds,
+    required _ClosingSegment closing,
   }) async {
+    // 요청 본문은 await **전에** 만든다 — 토큰을 기다리는 사이 새 구간이 열려도
+    // 이 구간의 요청 id·모드·방 id가 그대로 나간다.
+    final data = <String, dynamic>{
+      'mode': closing.mode,
+      'rate': closing.rate,
+      'seconds_used': secondsUsed,
+      'actual_seconds': actualSeconds,
+      'room_id': closing.roomId,
+      'session_id': closing.sessionDocId,
+      // Stable for every retry of this billing segment. The server
+      // hashes it with uid and uses that as the Firestore document id.
+      'request_id': closing.requestId,
+    };
+    final sender = debugUsageLogSender;
+    if (sender != null) {
+      await sender(data);
+      return;
+    }
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
 
@@ -826,19 +1503,7 @@ class BillingTicker with WidgetsBindingObserver {
             'Content-Type': 'application/json',
             'Authorization': 'Bearer $idToken',
           },
-          body: jsonEncode({
-            'data': {
-              'mode': _sessionMode,
-              'rate': _sessionRateValue,
-              'seconds_used': secondsUsed,
-              'actual_seconds': actualSeconds,
-              'room_id': _roomIdForUsage ?? '',
-              'session_id': _sessionDocIdForUsage ?? '',
-              // Stable for every retry of this billing segment. The server
-              // hashes it with uid and uses that as the Firestore document id.
-              'request_id': _usageLogRequestId,
-            }
-          }),
+          body: jsonEncode({'data': data}),
         )
         .timeout(const Duration(seconds: 10));
 

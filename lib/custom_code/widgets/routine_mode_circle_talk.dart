@@ -1,3 +1,5 @@
+import '/custom_code/services/conversation_history.dart';
+import '/custom_code/services/lang_icon_painter.dart';
 import '/custom_code/services/secure_ai_gateway.dart';
 // Automatic FlutterFlow imports
 import '/backend/backend.dart';
@@ -82,6 +84,7 @@ import '/custom_code/services/circle_correction_intent.dart'
     as correction_intent;
 import '/custom_code/services/free_talk_meaning_check.dart';
 import '/custom_code/services/free_talk_prompt.dart';
+import '/custom_code/services/debug_stt_inject.dart';
 import 'deepgram_confidence_probe.dart';
 import 'first_utterance_context_judge.dart';
 import 'origin_language_recheck_dialog.dart';
@@ -537,6 +540,8 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
   bool _freeTalkNoCorrection = false;
   // 기다리는 동안 받아쓰기를 자동 감지로 돌려 두었는가.
   bool _meaningSttAuto = false;
+  // 🧪 [STT-INJECT] 디버그 빌드에서만 산다. 릴리스면 null.
+  Timer? _debugSttInject;
   // 직전 턴에서 [USER_FIX]가 확정됐으면 다음 Dialog Brain 호출 한 번만
   // 교정된 문맥을 더 주의 깊게 읽는다. 호출 직전에 소비되므로 지속 상태가 아니다.
   bool _previousTurnHadUserFix = false;
@@ -1130,8 +1135,49 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
           ? _nativeLangName()
           : _targetLangName();
 
-  String _sttLangCode() =>
-      OriginLanguageSession.instance.settled ? _nativeLangCode() : '';
+  /// 전사 소켓은 **처음부터 로비 대화 언어**로 연다(첫 소리가 늦지 않게, 2026-12-04
+  ///   실장님). 다른 언어인지는 [_checkOriginLanguage]가 같은 소리를 뒤에서 자동
+  ///   감지로 한 번 더 받아 보고 확인 창을 띄운다. 창에서 고르면 그 언어로 바뀐다.
+  String _sttLangCode() => _nativeLangCode();
+
+  bool _originCheckInFlight = false;
+
+  /// 첫 발화의 소리와 자동 감지 글. 창에서 대화 언어를 바꾸면 여기서 다시 시작한다.
+  Uint8List? _firstUtterancePcm;
+  String _firstUtteranceHeard = '';
+
+  /// 🌐 [ORIGIN-RESOLVE] 첫 발화 언어 확인. 대화를 기다리게 하지 않는다.
+  ///   언어를 박은 전사문은 다른 언어가 음차돼 판정할 수 없으므로, 같은 소리를
+  ///   언어 없이 다시 받아 본다. 소리가 없거나 실패하면 [live] 전사문으로 본다.
+  Future<void> _checkOriginLanguage(String live) async {
+    if (OriginLanguageSession.instance.settled || _originCheckInFlight) return;
+    _originCheckInFlight = true;
+    try {
+      // 버퍼는 다음 발화가 덮기 전에(첫 await 전에) 떠 둔다.
+      final pcm = _snapshotTurnPcm();
+      var heard = live;
+      if (pcm != null && pcm.isNotEmpty && _openAiKey.isNotEmpty) {
+        final auto = await OpenAiTranscribeService.transcribePcm16(
+          apiKey: _openAiKey,
+          pcm: pcm,
+          sampleRate: kStealthVoxSttSampleRate,
+          language: '',
+          model: OpenAiTranscribeService.firstTurnModel,
+          timeout: const Duration(seconds: 6),
+          onLog: _log,
+        );
+        if (auto != null && auto.trim().isNotEmpty) heard = auto;
+      }
+      if (!mounted || _isDisposing) return;
+      _firstUtterancePcm = pcm;
+      _firstUtteranceHeard = heard;
+      await _settleOriginLanguage(heard);
+    } catch (e) {
+      _log('🌐 [ORIGIN-RESOLVE]', 'check_failed ${e.runtimeType}');
+    } finally {
+      _originCheckInFlight = false;
+    }
+  }
 
   /// 🌐 [ORIGIN-RESOLVE] 첫 발화 전사문으로 실제 발화 언어를 **판정만** 한다.
   ///
@@ -1172,7 +1218,7 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
     session.adopt(detected);
     // 소켓에는 **로비 ORIGIN을** 박는다(지금까지는 자동 감지 상태였다).
     // `_nativeLangCode()`는 유저가 확정하기 전까지 로비값을 그대로 낸다.
-    unawaited(_streamingStt?.switchLanguage(_nativeLangCode()) ??
+    unawaited(_streamingStt?.switchLanguage(_sttLangCode()) ??
         Future<bool>.value(false));
     if (detected == null) return;
     // 🗣️ 확인 창은 로비 Origin/Target을 고치는 창이다. Free Talk 방은 말하는
@@ -1216,6 +1262,44 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
     await _applyOriginRecheck(result.native, result.target);
   }
 
+  /// 🌐 [ORIGIN-RESTART] 대화 언어를 바꿨으면 첫 소리부터 다시 한다(2026-12-04 실장님).
+  ///   옛 언어로 받은 대화(말풍선·저장본)를 지우고, 첫 발화 소리를 새 언어로
+  ///   다시 받아 적어 처음 턴처럼 처리한다. 유저가 다시 말하지 않아도 된다.
+  Future<void> _restartFromFirstUtterance() async {
+    final pcm = _firstUtterancePcm;
+    var text = _firstUtteranceHeard;
+    _firstUtterancePcm = null;
+    _firstUtteranceHeard = '';
+    if (!mounted || _isDisposing || !_isConversationActive) return;
+    _invalidateAssistantTurn(reason: 'origin_restart');
+    _isPipelineRunning = false;
+    _turnInFlight = false;
+    for (var i = 0;
+        i < 5 && _localMessages.any((m) => m['role'] == 'HOST');
+        i++) {
+      await _handleConversationCancelCommand(_pipelineGeneration);
+      if (!mounted || _isDisposing) return;
+    }
+    if (pcm != null && pcm.isNotEmpty && _openAiKey.isNotEmpty) {
+      final again = await OpenAiTranscribeService.transcribePcm16(
+        apiKey: _openAiKey,
+        pcm: pcm,
+        sampleRate: kStealthVoxSttSampleRate,
+        language: _nativeLangCode(),
+        model: OpenAiTranscribeService.firstTurnModel,
+        timeout: const Duration(seconds: 6),
+        onLog: _log,
+      );
+      if (again != null && again.trim().isNotEmpty) text = again;
+    }
+    if (!mounted || _isDisposing || !_isConversationActive) return;
+    if (text.trim().isEmpty) return;
+    _lastTurnPcm = pcm;
+    _log('🌐 [ORIGIN-RESTART]', 'replay first utterance len=${text.length}');
+    _onStreamingTranscriptCompleted(
+        'origin-restart-${DateTime.now().microsecondsSinceEpoch}', text);
+  }
+
   /// 고른 설정을 **로비까지 영구 반영**한다. 세션 한정으로 두면 방을 드나들
   /// 때마다 같은 창을 다시 보게 된다.
   ///
@@ -1228,7 +1312,7 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
     // 이 방의 ORIGIN도 고른 값으로 다시 잡는다 — 판정과 다른 언어를 고를 수
     // 있고, 그러면 전사기도 히스토리도 그 값을 따라야 한다.
     OriginLanguageSession.instance.override(native);
-    final ok = await _streamingStt?.switchLanguage(_nativeLangCode()) ?? false;
+    final ok = await _streamingStt?.switchLanguage(_sttLangCode()) ?? false;
     await _syncHistoryRoomLanguages();
     _log(
         '🌐 [ORIGIN-RECHECK]',
@@ -1236,6 +1320,7 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
             'target=${target ?? 'unchanged'} '
             'switchLanguage=$ok persisted=true');
     if (mounted) setState(() {});
+    if (native != previous) await _restartFromFirstUtterance();
   }
 
   /// 📚 [HISTORY-LANG] 이미 만들어진 히스토리 방 문서의 언어값을 지금 설정에
@@ -1308,6 +1393,12 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
     unawaited(isStudyTrialAuthor().then((author) {
       if (author && mounted) setState(() => _isTrialAuthor = true);
     }));
+    // 🧪 [STT-INJECT] 주입된 한 줄은 소켓의 completed와 같은 입구로 들어간다.
+    _debugSttInject = startDebugSttInject((text) {
+      _log('🧪 [STT-INJECT]', 'text="$text"');
+      _onStreamingTranscriptCompleted(
+          'inject-${DateTime.now().microsecondsSinceEpoch}', text);
+    });
     _costTracker.onOriginPcmSnapshot =
         () => OriginPcmStore.instance.logSnapshot(_myHistoryRef?.id ?? '');
     _ttsAdapter = TtsAdapter(
@@ -1375,6 +1466,7 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
 
   @override
   void dispose() {
+    _debugSttInject?.cancel();
     _continuationPulse.dispose();
     // 🧹 [DISPOSE-GUARD] dispose 중에는 setState가 금지된다(위젯이 이미 defunct).
     //   이 플래그를 먼저 세워 _stopEverything의 setState를 건너뛴다.
@@ -1389,7 +1481,7 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
     _startupRetryTimer?.cancel();
     _rolloverNoticeTimer?.cancel();
     clearBillingIdle();
-    BillingTicker.instance.pause();
+    unawaited(BillingTicker.instance.endSession()); // 퇴장: 서버 세션을 끝낸다
     _stopEverything();
     _voiceManager?.dispose();
     final preparedCapture = _preparedCapture;
@@ -3442,7 +3534,7 @@ $userFixPolicy$finalLanguageRule''';
     // 🌐 [ORIGIN-RESOLVE] 이 세션의 ORIGIN을 확정하는 자리. 아래 파이프라인이
     //   전부 ORIGIN에 기대므로 무엇보다 먼저 끝나야 한다. 두 번째 턴부터는
     //   이미 확정돼 있어 즉시 반환한다.
-    await _settleOriginLanguage(transcript);
+    unawaited(_checkOriginLanguage(transcript));
     if (!mounted || _isDisposing) return;
     // 🔁 [LATE-CONTINUATION] 후보가 살아 있으면 조각은 전부 여기로 온다.
     //   **아래 [ONE-TURN] 가드를 타면 안 된다** — 그 가드는 파이프라인이 도는
@@ -3798,7 +3890,7 @@ $userFixPolicy$finalLanguageRule''';
     // 🌐 [ORIGIN-RESOLVE] Deepgram 폴백 경로도 같은 자리에서 ORIGIN을 정한다.
     //   전사문은 방금 gpt-transcribe가 자동 감지로 만든 것이다.
     if (userOriginal.isNotEmpty) {
-      await _settleOriginLanguage(userOriginal);
+      unawaited(_checkOriginLanguage(userOriginal));
       if (!mounted || pipelineGeneration != _pipelineGeneration) return;
     }
     if (userOriginal.isEmpty) {
@@ -6059,15 +6151,31 @@ $userFixPolicy$finalLanguageRule''';
   // ────────────────────────────────────────────────────────────────────
 
   /// chat_history 방 문서 보장 (없으면 생성)
-  Future<void> _ensureHistoryRef() async {
+  Future<void>? _historyRefCreating;
+
+  /// 방 문서를 한 번만 만든다. 참조를 성공 뒤에 대입하므로, 같은 순간 두 저장이
+  /// 들어와도 문서가 두 개 생기지 않게 진행 중인 생성을 같이 기다린다.
+  Future<void> _ensureHistoryRef() {
+    final running = _historyRefCreating;
+    if (running != null) return running;
+    final creating = _createHistoryRef();
+    _historyRefCreating = creating;
+    return creating.whenComplete(() {
+      if (identical(_historyRefCreating, creating)) _historyRefCreating = null;
+    });
+  }
+
+  Future<void> _createHistoryRef() async {
     final user = FirebaseAuth.instance.currentUser;
     if (_myHistoryRef == null && user != null) {
-      _myHistoryRef = FirebaseFirestore.instance
+      // set()이 거절돼도 존재하지 않는 방을 가리키는 참조가 남지 않게, 성공한 뒤에만
+      // _myHistoryRef에 대입한다(시나리오톡과 같은 방식).
+      final newRef = FirebaseFirestore.instance
           .collection('users')
           .doc(user.uid)
           .collection('chat_history')
           .doc();
-      await _myHistoryRef!.set({
+      await newRef.set({
         'created_at': FieldValue.serverTimestamp(),
         'room_name': "Circle Talk · ${widget.circleDescription}",
         'mode': 'circle_talk',
@@ -6088,6 +6196,7 @@ $userFixPolicy$finalLanguageRule''';
         ...historyDraftSeed(),
         if (_trialAuthoring) ...studyTrialRoomFields(_nativeLangName()),
       });
+      _myHistoryRef = newRef;
       BillingTicker.instance.setSessionIdentifiers(
         sessionDocId: _sessionDocId,
         roomId: _myHistoryRef?.id,
@@ -6123,6 +6232,43 @@ $userFixPolicy$finalLanguageRule''';
     return seq;
   }
 
+  /// 🌐 [TWO-LANG] 저장한 줄을 대화 언어로 옮기고, 화면 말풍선도 같이 바꾼다.
+  ///   실패하면 그대로 두며 공부방이 열릴 때 다시 시도한다.
+  Future<void> _renderTwoLangLine(
+      DocumentReference messageRef, String source) async {
+    try {
+      final ok = await renderStep2MessageToNative(
+        messageRef: messageRef,
+        source: source,
+        apiKey: _openAiKey,
+        nativeLang: _nativeLangName(),
+        targetLang: _targetLangName(),
+        talkRoomUser: true,
+      );
+      if (!ok) return;
+      final native =
+          ((await messageRef.get()).data() as Map<String, dynamic>?)?['original_text']
+              ?.toString();
+      if (native == null || native.isEmpty || !mounted || _isDisposing) return;
+      for (final m in _localMessages.reversed) {
+        if (m['role'] != 'HOST') continue;
+        var changed = false;
+        for (final key in const ['target', 'original']) {
+          if ((m[key] ?? '').toString().trim() == source) {
+            m[key] = native;
+            changed = true;
+          }
+        }
+        if (changed) {
+          setState(() {});
+          return;
+        }
+      }
+    } catch (e) {
+      _log('🌐 [TWO-LANG]', 'render_failed ${e.runtimeType}');
+    }
+  }
+
   /// 턴마다 chat_history/messages 서브컬렉션에 기록 병행 저장
   Future<void> _saveHistoryMessages(
       List<Map<String, dynamic>> chatLines) async {
@@ -6150,11 +6296,17 @@ $userFixPolicy$finalLanguageRule''';
         // 💾 [ORIGIN-PCM] 유저가 실제로 낸 소리를 이 줄에 묶어 둔다.
         //   **두 저장 경로가 여기 하나로 모이므로 배선도 여기 하나뿐이다.**
         //   기다리지 않는다 — 창고가 늦어도 대화 기록은 제 속도로 저장된다.
-        final int? pcmSeq = _stashTurnPcm(line);
-        await _myHistoryRef!.collection('messages').add({
+        // 🌐 [TWO-LANG] 기본 모드에서 배울 언어가 섞인 유저 줄은 대화 언어로 옮긴다.
+        //   소리는 묶지 않는다 — 원문 복원기가 다시 들어 옮긴 줄을 되돌리면 안 된다.
+        final bool twoLang = !_freeTalk &&
+            line['role'] == 'HOST' &&
+            textMixesTarget(original, _nativeLangName(), _targetLangName());
+        final int? pcmSeq = twoLang ? null : _stashTurnPcm(line);
+        final addedRef = await _myHistoryRef!.collection('messages').add({
           'role': line['role'] ?? '',
           // Target은 History가 [kHistoryRepairModel]로 최초 1회 생성해 채운다.
           'original_text': original,
+          if (twoLang) kTwoLangField: true,
           if (pcmSeq != null) 'pcm_seq': pcmSeq,
           // 🎧 [LISTENING] Step 2의 AI 줄은 배울 언어 그대로다. source_lang이
           //   있어야 History가 유저 원문으로 착각하지 않는다.
@@ -6168,6 +6320,7 @@ $userFixPolicy$finalLanguageRule''';
             kFreeTalkAttemptField: line[kFreeTalkAttemptField],
           'created_at': FieldValue.serverTimestamp(),
         });
+        if (twoLang) unawaited(_renderTwoLangLine(addedRef, original));
       }
 
       // 🔧 [핵심] 턴마다 msg_count/last_message 업데이트
@@ -6227,7 +6380,7 @@ $userFixPolicy$finalLanguageRule''';
   Future<void> _handleAutoSaveAndExit({
     DocumentReference? openStudyRoomRef,
   }) async {
-    BillingTicker.instance.pause();
+    unawaited(BillingTicker.instance.endSession()); // 퇴장: 서버 세션을 끝낸다
     try {
       if (_myHistoryRef != null) {
         // 롤오버 뒤에는 화면 말풍선에 직전 세션 발화가 남아 있어 항상 "발화
@@ -6471,7 +6624,7 @@ $userFixPolicy$finalLanguageRule''';
                 IconButton(
                   icon: CustomPaint(
                     size: const Size(26, 26),
-                    painter: _LangIconPainter(active: _showOriginal),
+                    painter: LangIconPainter(active: _showOriginal),
                   ),
                   tooltip: _showOriginal
                       ? _uiCopy['hideOriginal']
@@ -6933,53 +7086,7 @@ class PreparedAudioCapture {
   }
 }
 
-// ====================================================================
-// 📦 [Box 7-A: ConversationHistory] — 슬라이딩 윈도우 히스토리 관리자
-// 기존 버전 문제: 히스토리가 주석에만 존재, 실제 구현 없음
-// 개선: 2000토큰 슬라이딩 윈도우, 역할 구분, 직렬화 지원
-// ====================================================================
-class ConversationHistory {
-  final int maxTokens;
-  final List<Map<String, String>> _turns = [];
 
-  ConversationHistory({this.maxTokens = 2000});
-
-  /// 대화 한 턴 추가 (role: 'user' | 'assistant')
-  void add(String role, String content) {
-    _turns.add({'role': role, 'content': content});
-    _trim();
-  }
-
-  /// 오래된 턴을 제거하여 토큰 예산 유지
-  /// 💡 토큰 추산: 한국어는 글자당 ~1.8토큰, 영어는 ~0.75토큰
-  void _trim() {
-    while (_estimatedTokens() > maxTokens && _turns.length > 2) {
-      _turns.removeAt(0); // 가장 오래된 턴부터 제거
-    }
-  }
-
-  int _estimatedTokens() {
-    return _turns.fold(0, (total, turn) {
-      final content = turn['content'] ?? '';
-      // 한글 비율에 따라 토큰 추산 조정
-      final koreanChars = RegExp(r'[가-힣]').allMatches(content).length;
-      final ratio = koreanChars / (content.isNotEmpty ? content.length : 1);
-      final tokenRate = 0.75 + (ratio * 1.05); // 영어 0.75 ~ 한국어 1.8
-      return total + (content.length * tokenRate).round();
-    });
-  }
-
-  /// GPT API messages 배열로 직렬화
-  List<Map<String, String>> toMessages() => List.unmodifiable(_turns);
-
-  /// 히스토리를 단순 텍스트로 직렬화 (legacy 시스템 호환)
-  String toPlainText() => _turns
-      .map((t) => '[${t['role']?.toUpperCase()}]: ${t['content']}')
-      .join('\n');
-
-  void clear() => _turns.clear();
-  int get length => _turns.length;
-}
 
 // ====================================================================
 // 📦 [Box 7-B: DeepgramV2VoiceManager] — STT 엔진 (지수 백오프 재연결)
@@ -8765,81 +8872,4 @@ $questionRule
   }
 }
 
-class _LangIconPainter extends CustomPainter {
-  final bool active;
-  const _LangIconPainter({required this.active});
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final r = size.width / 2;
-    final center = Offset(r, r);
-    canvas
-        .clipPath(Path()..addOval(Rect.fromCircle(center: center, radius: r)));
-
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height),
-        Paint()..color = const Color(0xFF1E7DB5));
-    canvas.drawPath(
-      Path()
-        ..moveTo(size.width * 0.05, size.height)
-        ..lineTo(size.width, size.height * 0.05)
-        ..lineTo(size.width, size.height)
-        ..close(),
-      Paint()..color = const Color(0xFF0B4870),
-    );
-    canvas.drawLine(
-      Offset(size.width * 0.04, size.height * 0.96),
-      Offset(size.width * 0.96, size.height * 0.04),
-      Paint()
-        ..color = const Color(0xFFD4AF37)
-        ..strokeWidth = 2.0
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.drawCircle(
-      center,
-      r - 1.5,
-      Paint()
-        ..color = const Color(0xFFD4AF37)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5,
-    );
-
-    final col = active ? Colors.white : const Color(0x61FFFFFF);
-    _drawText(canvas, 'T', Offset(size.width * 0.09, size.height * 0.06),
-        size.width * 0.34, col);
-
-    final dotC = Offset(size.width * 0.63, size.height * 0.23);
-    final dotR = size.width * 0.105;
-    canvas.drawCircle(dotC, dotR, Paint()..color = const Color(0xFFE03030));
-    canvas.drawCircle(
-        dotC, dotR * 0.45, Paint()..color = const Color(0xFFFF6060));
-    canvas.drawCircle(
-        dotC,
-        dotR,
-        Paint()
-          ..color = const Color(0xBBFFFFFF)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.8);
-
-    _drawText(canvas, 'T', Offset(size.width * 0.55, size.height * 0.58),
-        size.width * 0.34, col);
-  }
-
-  void _drawText(
-      Canvas canvas, String text, Offset offset, double fontSize, Color color) {
-    final painter = TextPainter(
-      text: TextSpan(
-          text: text,
-          style: TextStyle(
-              color: color,
-              fontSize: fontSize,
-              fontWeight: FontWeight.bold,
-              height: 1.0)),
-      textDirection: ui.TextDirection.ltr,
-    )..layout();
-    painter.paint(canvas, offset);
-  }
-
-  @override
-  bool shouldRepaint(_LangIconPainter oldDelegate) =>
-      oldDelegate.active != active;
-}

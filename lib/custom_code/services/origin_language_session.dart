@@ -138,7 +138,7 @@ const double _kDominantScriptRatio = 0.6;
 const double _kNonLatinPresenceRatio = 0.3;
 
 /// 모델 판정 제한 시간. 넘기면 로비값을 그대로 쓴다 — 첫 턴을 늦추지 않는다.
-const Duration _kJudgeTimeout = Duration(milliseconds: 1500);
+const Duration _kJudgeTimeout = Duration(seconds: 6); // 확인은 뒤에서 도니 대화를 기다리게 하지 않는다.
 
 /// 문자만으로 내린 판정.
 class OriginScriptVerdict {

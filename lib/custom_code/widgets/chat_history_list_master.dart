@@ -33,6 +33,7 @@ import '/custom_code/services/study_access.dart';
 import '/custom_code/services/guide_ui_localization.dart';
 import '/custom_code/services/openai_transcribe_service.dart';
 import '/custom_code/services/tts_model_policy.dart';
+import '/custom_code/services/voice_tier.dart';
 import '/custom_code/services/deepgram_prewarm_session.dart'
     show deepgramLanguageCode;
 import '/custom_code/services/origin_language_session.dart'
@@ -348,7 +349,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
     } else if (!isKeepers && wasKeepers) {
       // 전체 목록으로 돌아왔다 = 무과금 화면. 감시도 과금도 멈춘다.
       clearBillingIdle();
-      BillingTicker.instance.pause();
+      unawaited(BillingTicker.instance.endSession()); // Keepers를 떠난다: 서버 세션을 끝낸다
     }
   }
 
@@ -407,10 +408,30 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
   @override
   void initState() {
     super.initState();
+    // Keepers 소리·요금은 로비에서 고른 음성을 따른다. 이전 방에서 남은 등급이
+    // 섞이지 않게 목록에 들어올 때 맞춘다.
+    VoiceTierSession.activate(lobbyVoiceTier, reason: 'study_list_lobby');
     _fetchApiKey();
     _gatewayKeeper.start();
     // 과금은 Keepers 필터 진입 시에만 시작한다.
     BillingTicker.instance.balanceExhausted.addListener(_onBalanceExhausted);
+    BillingTicker.instance.serverSessionTerminated
+        .addListener(_onServerSessionTerminated);
+  }
+
+  /// 서버가 Keepers 세션을 닫아 이어갈 수 없을 때(다른 기기·차단·시작 실패).
+  /// 소진과 같이 Keepers만 접고 전체 목록으로 되돌리되 스토어 버튼은 달지 않는다.
+  void _onServerSessionTerminated() {
+    final reason = BillingTicker.instance.serverSessionTerminated.value;
+    if (reason.isEmpty || !mounted || _selectedFilter != 'Keepers') return;
+    BillingTicker.instance.acknowledgeServerTermination();
+    dismissRoutesAbove(context);
+    _switchFilter('All');
+    showBillingBlockedNotice(
+      context,
+      message: _surfaceCopy[serverTerminationMessageKey(reason)],
+      offerStore: false,
+    );
   }
 
   /// Keepers를 보는 중에 잔여시간이 0이 됐을 때.
@@ -430,8 +451,10 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
   void dispose() {
     _gatewayKeeper.dispose();
     BillingTicker.instance.balanceExhausted.removeListener(_onBalanceExhausted);
+    BillingTicker.instance.serverSessionTerminated
+        .removeListener(_onServerSessionTerminated);
     clearBillingIdle();
-    BillingTicker.instance.pause();
+    unawaited(BillingTicker.instance.endSession()); // 퇴장: 서버 세션을 끝낸다
     _keepersScrollController.dispose();
     _historyFallbackTimer?.cancel();
     _keeperAudioPlayer?.dispose();
@@ -2008,7 +2031,9 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
     // STEP 1: 응용 문장 생성
     _generateKeeperAppText(baseText);
 
-    BillingTicker.instance.setRate(BillingRate.full);
+    // 소리는 VoiceTierSession.active를 따르므로(speechPayload의 voice_tier) 요금도 같은
+    // 등급으로 맞춘다. 기본 음성으로 들으면서 1배로 깎이지 않게 한다.
+    BillingTicker.instance.setRate(billingRateFor(VoiceTierSession.active));
 
     showModalBottomSheet(
       context: context,
@@ -2040,7 +2065,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
         },
       ),
     ).whenComplete(() {
-      BillingTicker.instance.setRate(BillingRate.full);
+      BillingTicker.instance.setRate(billingRateFor(VoiceTierSession.active));
       _keeperDialogSetState = null;
       if (_keeperIsRecording) {
         _keeperRecorder?.stop().catchError((_) => null);
