@@ -37,9 +37,21 @@
 - 장면마다 인물의 자세·구도를 바꿔 요청한다(같은 사진에서 시작하면 자세가 똑같아진다).
 - 360p 영상도 1080x1920 전체 화면에 써도 된다(lanczos 확대 + 약한 unsharp). 크게 확대·일부 잘라 쓸 때만 720p.
 - 내려받기는 720p 원본.
-- **작업 폴더는 G:** — 녹화·목소리·스크린샷·스크립트·중간 영상은 `G:\sv_work\stealth_vox\shorts_<이름>\`에 만든다
-  (예: `G:\sv_work\stealth_vox\shorts_ft3\`). 확정된 영상만 `C:\sv\stealth_vox\final\`에 저장한다.
-  조립 스크립트의 최종 출력 경로도 처음부터 `C:\sv\stealth_vox\final\`로 둔다.
+- **작업 폴더** — 녹화·목소리·스크린샷·스크립트·중간 영상은 `C:\sv\work\shorts_<이름>\`에 만들고,
+  확정된 영상만 `C:\sv\V\`에 저장한다(조립 스크립트 출력도 처음부터 V로).
+  쇼츠가 확정되면 작업 폴더를 `C:\sv\archive\shorts_<이름>_<날짜>.zip`으로 압축하고 폴더는 지운다. F:·G:는 쓰지 않는다.
+- **유튜브 업로드** — "올려줘"면 묻지 않고 끝까지 한다(채널 AI English Practice, Chrome의 YouTube Studio).
+  1. 브라우저 업로드는 10MB까지라 1회용으로 줄인다: ffmpeg 2-pass `-b:v 1250k -preset slow`, `-c:a aac -b:a 96k -movflags +faststart`
+     (1분 영상 ≈ 9.3MB). 결과는 세션 scratchpad에 둔다(`C:\sv\work`는 업로드 도구가 못 읽음). V 원본은 그대로.
+  2. Studio → 만들기(업로드) → 파일 입력에 올림.
+  3. 제목: `<한 줄 훅> | StealthVox 듀오콜 #shorts` 식. 설명: 내용 1~2줄 + 해시태그(#StealthVox 등) + 채널 기본 줄 `StealthVox (자기주도 어학 앱) 제공`은 남긴다. 한글 발음 표기 금지.
+  4. 아동용 아님(채널 기본값) 확인 → 다음 ×3(저작권 검사 확인) → **공개** → 게시.
+  5. 콘텐츠 > Shorts 목록에서 공개 상태·링크(`youtube.com/shorts/<id>`) 확인.
+  - Studio 입력창은 긴 글을 치면 자주 멈춘다: 한 줄씩 입력하고, 멈추면 몇 초 기다린 뒤 화면으로 확인하고 이어 친다.
+- **틱톡 업로드** — 같은 10MB 파일로 TikTok Studio(`tiktok.com/tiktokstudio/upload`, 계정 @aienglishpractice)에 올린다.
+  1. 숨은 파일 입력에 업로드 → 설명: 제목 한 줄 + 내용 + 해시태그(해시태그는 하나씩 치고 띄어쓰기).
+  2. 공개 대상 "모두", 게시 시기 "지금". **펼치기 → "AI 생성 콘텐츠" 켜기**(Flow 인물 영상이라 표시 의무).
+  3. 게시 → "검사 아직 진행 중" 창이 뜨면 "지금 게시". 검토 끝날 때까지 목록에 "나만"으로 보이다가 "모두"로 바뀐다.
 
 ## 📦 릴리스 빌드 (AAB)
 - 버전: `pubspec.yaml`의 `version: 1.0.N+N` — versionName과 versionCode를 같이 올린다
