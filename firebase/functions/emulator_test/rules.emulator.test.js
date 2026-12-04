@@ -97,6 +97,9 @@ test("duo room: clients cannot write billing-decision fields (create or update)"
       ["hostCoversPartnerServer", { booleanValue: true }],
       ["promoGuestRoom", { booleanValue: true }],
       ["hostCoversPartnerAtMs", { integerValue: "1" }],
+      ["talkHostRoom", { booleanValue: true }],
+      ["billPartner", { booleanValue: true }],
+      ["callLimitSeconds", { integerValue: "1" }],
     ]) {
       const status = await clientPatch(uid, "duo_sessions/rules_room", { [key]: value }, [key]);
       assert.equal(status, 403, `${uid} wrote ${key}`);

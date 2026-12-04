@@ -275,15 +275,21 @@ service cloud.firestore {
 
       // 🔒 과금 판정에 쓰는 칸은 서버(Admin SDK)만 쓴다. 앱이 쓰면 게스트가
       // 대신 내기를 위조하거나 비회원 방 표시를 바꿀 수 있다.
+      // talkHostRoom·billPartner·callLimitSeconds는 버디 삭제 뒤에도 잠근다: 270 이하
+      // 앱이 billPartner를 읽으므로, 풀면 호스트가 상대에게 요금을 넘길 수 있다.
       function billingFieldsUntouched() {
         return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-          'promoGuestRoom', 'hostCoversPartnerServer', 'hostCoversPartnerAtMs'
+          'talkHostRoom', 'billPartner', 'promoGuestRoom', 'callLimitSeconds',
+          'hostCoversPartnerServer', 'hostCoversPartnerAtMs'
         ]);
       }
 
       function interpreterNegotiationCreateValid() {
         return !request.resource.data.keys().hasAny([
+            'talkHostRoom',
+            'billPartner',
             'promoGuestRoom',
+            'callLimitSeconds',
             'hostCoversPartnerServer',
             'hostCoversPartnerAtMs',
             'partnerInterpreterCallablePcV2',
