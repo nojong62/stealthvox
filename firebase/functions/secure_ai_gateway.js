@@ -53,7 +53,7 @@ const CHIRP_LOCALES = new Map([
   ["vi", "vi-VN"], ["vietnamese", "vi-VN"],
   ["id", "id-ID"], ["indonesian", "id-ID"],
 ]);
-// Basic voice tier (2026-11-09): WaveNet at about 1/7 of Chirp 3 HD's price.
+// Basic voice tier (2026-11-09): WaveNet.
 // One female and one male voice per locale, taken from the live voices:list
 // on 2026-11-09. Value = the voice letter in `<locale>-Wavenet-<letter>`.
 const WAVENET_VOICES = new Map([
@@ -579,21 +579,51 @@ async function synthesizeWavenet(body, locale, voiceName) {
   return { format, voiceName, audio: Buffer.concat(audio) };
 }
 
-// Basic first when asked for; any WaveNet failure falls back to Chirp so the
+// Neural2 sits between WaveNet and Chirp 3 HD in price. The voice is looked up
+// in Google's live voice list (same cache as the dynamic-language route), so no
+// per-locale letters are hard-coded. Same gender as the request; null when the
+// locale has no Neural2 voice of that gender.
+async function neural2VoiceForRequest(body, locale) {
+  const wanted = chirpGenderForRequest(body) === "male" ? "MALE" : "FEMALE";
+  const voices = await googleVoiceList();
+  const pool = (voices || [])
+    .filter(v => String(v.name || "").startsWith(locale + "-Neural2-") &&
+      v.ssmlGender === wanted)
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  return pool.length > 0 ? pool[0].name : null;
+}
+
+// Basic first when asked for. A WaveNet failure falls back to Neural2, and only
+// when the locale has no Neural2 voice (or Neural2 fails too) to Chirp, so the
 // user still hears the line.
 async function synthesizeForTier(body, locale) {
-  const wavenetVoice = voiceTierForRequest(body) === "basic"
-    ? wavenetVoiceForRequest(body, locale)
-    : null;
-  if (wavenetVoice) {
+  if (voiceTierForRequest(body) === "basic") {
+    const wavenetVoice = wavenetVoiceForRequest(body, locale);
+    if (wavenetVoice) {
+      try {
+        const synthesized = await synthesizeWavenet(body, locale, wavenetVoice);
+        if (synthesized && synthesized.audio.length > 0) {
+          return { ...synthesized, provider: "google-wavenet-" };
+        }
+      } catch (error) {
+        if (Number(error && error.statusCode) === 400) throw error;
+        functions.logger.warn("Google WaveNet TTS failed; trying Neural2", {
+          locale,
+          message: error && error.message,
+        });
+      }
+    }
     try {
-      const synthesized = await synthesizeWavenet(body, locale, wavenetVoice);
-      if (synthesized && synthesized.audio.length > 0) {
-        return { ...synthesized, provider: "google-wavenet-" };
+      const neuralVoice = await neural2VoiceForRequest(body, locale);
+      if (neuralVoice) {
+        const synthesized = await synthesizeWavenet(body, locale, neuralVoice);
+        if (synthesized && synthesized.audio.length > 0) {
+          return { ...synthesized, provider: "google-neural2-" };
+        }
       }
     } catch (error) {
       if (Number(error && error.statusCode) === 400) throw error;
-      functions.logger.warn("Google WaveNet TTS failed; using Chirp", {
+      functions.logger.warn("Google Neural2 TTS failed; using Chirp", {
         locale,
         message: error && error.message,
       });
@@ -1150,6 +1180,7 @@ module.exports = {
   chirpInputWithCommaPauses,
   voiceTierForRequest,
   wavenetVoiceForRequest,
+  synthesizeForTier,
   dynamicLanguageCode,
   pickGoogleVoice,
   wavenetSsmlFromMarkup,
