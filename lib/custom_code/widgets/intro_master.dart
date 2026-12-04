@@ -625,18 +625,10 @@ class _IntroMasterState extends State<IntroMaster>
           decoration: BoxDecoration(
             color: active
                 ? (tealActive
-                    ? const Color(0xFF52D4C3)
+                    ? const Color(0xFF52D4C3).withValues(alpha: 0.45)
                     : const Color(0xFF7B71F4))
                 : Colors.white.withValues(alpha: 0.18),
             borderRadius: BorderRadius.circular(99),
-            boxShadow: active && tealActive
-                ? [
-                    BoxShadow(
-                      color: const Color(0xFF52D4C3).withValues(alpha: 0.26),
-                      blurRadius: 10,
-                    ),
-                  ]
-                : null,
           ),
         );
       }),
@@ -984,78 +976,53 @@ class _IntroMasterState extends State<IntroMaster>
     );
   }
 
+  /// 첫 화면의 로그인/가입 버튼. 누르기 부담 없게 옅은 청록 바탕 + 가는 테두리로
+  /// 두고, 그라데이션·그림자·움직임은 쓰지 않는다(2026-12-04).
   Widget _buildWelcomeDuoAction() {
     final copy = IntroWelcomePageCopy.forSystemLocale();
-    return AnimatedBuilder(
-      animation: _welcomeMotionController,
-      builder: (context, child) {
-        final shift = _welcomeMotionController.value * 4 - 3;
-        return Container(
-          width: double.infinity,
-          // 📐 높이를 못 박지 않는다. 기기 글자 배율이 크면 라벨이 두 줄이
-          //   되면서 52를 넘는다(실기기 2.0배에서 가로 106px 초과,
-          //   2026-08-27). 최소 높이만 두고 내용만큼 자라게 한다.
-          constraints: const BoxConstraints(minHeight: 48),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment(shift, 0),
-              end: Alignment(shift + 2, 0),
-              colors: const [
-                Color(0xFF45CDBD),
-                Color(0xFF765EEB),
-                Color(0xFF45CDBD),
-              ],
-            ),
-            borderRadius: BorderRadius.circular(99),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF765EEB).withValues(alpha: 0.20),
-                blurRadius: 22,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: Material(
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(99),
-            child: InkWell(
-              // Duo 초대 비활성 → 같은 자리에서 로그인/가입(2026-12-03).
-              onTap: _openAuthScreen,
-              borderRadius: BorderRadius.circular(99),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // 라벨이 남는 폭을 쓰고, 모자라면 줄을 바꾼다.
-                    // 화살표는 크기가 정해져 있어 그대로 둔다.
-                    Flexible(
-                      child: Text(
-                        copy['loginOrJoin']!,
-                        maxLines: 2,
-                        style: TextStyle(
-                          color: Color(0xFFF9FAFC),
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.35,
-                        ),
+    const teal = Color(0xFF52D4C3);
+    const label = Color(0xFFE6E7EA);
+    // 가운데에 내용만큼의 폭. 글자 배율이 크면 두 줄로 자라도록 높이는 최소만 둔다.
+    return Center(
+      child: Material(
+        color: teal.withValues(alpha: 0.08),
+        shape: StadiumBorder(
+          side: BorderSide(color: teal.withValues(alpha: 0.32)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          // Duo 초대 비활성 → 같은 자리에서 로그인/가입(2026-12-03).
+          onTap: _openAuthScreen,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 200),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      copy['loginOrJoin']!,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: label,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.15,
                       ),
                     ),
-                    SizedBox(width: 10),
-                    Icon(
-                      Icons.arrow_forward_rounded,
-                      size: 20,
-                      color: Color(0xFFF9FAFC),
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(Icons.arrow_forward_rounded,
+                      size: 17, color: teal),
+                ],
               ),
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 

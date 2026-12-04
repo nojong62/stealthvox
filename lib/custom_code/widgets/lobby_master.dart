@@ -1170,7 +1170,7 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
               Expanded(
                 child: _buildBottomBarItem(
                   Icons.help_outline_rounded,
-                  'User Guide',
+                  _surfaceCopy['userGuide'],
                   () => _showUsageGuideDialog(context),
                 ),
               ),
@@ -1178,7 +1178,7 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
               Expanded(
                 child: _buildBottomBarItem(
                   Icons.logout_rounded,
-                  'Log Out',
+                  _surfaceCopy['logOut'],
                   () async {
                     FFAppState().remainingTime = 0;
                     FFAppState().remainingTimeLoaded = false;
@@ -1193,7 +1193,7 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
               Expanded(
                 child: _buildBottomBarItem(
                   Icons.person_remove_alt_1_outlined,
-                  'Delete Account',
+                  _surfaceCopy['deleteAccount'],
                   () => _showDeleteAccountDialog(context),
                 ),
               ),
