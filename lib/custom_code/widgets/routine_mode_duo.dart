@@ -31,6 +31,7 @@ import 'package:flutter/foundation.dart' as foundation;
 import '/custom_code/services/transcript_text_clean.dart';
 import '/custom_code/services/completion_budget.dart';
 import '/custom_code/services/duo_direct_audio.dart';
+import '/custom_code/services/duo_ice_config.dart';
 import '/custom_code/services/duo_partner_echo.dart';
 import '/custom_code/services/duo_call_resolution.dart';
 import '/custom_code/services/duo_interpreter_protocol.dart';
@@ -2593,11 +2594,25 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         //   WebRTC 검증이 끝나면 진단 게이트 뒤로 넣거나 지운다.
         //   실패해도 통화와 무관하므로 조용히 넘어간다.
         unawaited(_logInstallationId());
+        // 🧊 [DUO-ICE] TURN 자격증명을 통화 버튼 전에 미리 받아 둔다. 서버가 한동안 놀면 첫
+        //   호출이 4~6초 걸려, 통화 시작 때 부르면 그만큼 연결이 늦거나 TURN 없이 붙는다.
+        //   릴레이 통로(예전 경로)로 돌 때는 필요 없다. 실패해도 통화 시작 때 다시 시도한다.
+        if (_directTransport != kDuoTransportRelay) {
+          prefetchDuoIceConfig(onLog: _lgDuo);
+        }
         // 🔵 [INTERP-LIVE] 키가 늦게 도착했을 때의 유일한 구제 지점이다.
         //   상대가 이미 들어와 있는데 키가 없어서 마이크를 못 열었다면
         //   (`start_blocked reason=no_api_key`) 다시 시도할 계기가 여기뿐이다
         //   — 게스트에게는 그 뒤로 아무 스냅샷도 떨어지지 않는다.
         _maybeAutoStartInterpreter('keys_ready');
+        // 📞 [DIRECT-STT] 직접 통화도 같다. 게스트는 키보다 통화가 먼저 열리면
+        //   `skipped reason=no_api_key`로 전사 없이 통화만 이어 간다. 여기서 한 번 더 연다.
+        if (_directCallActive &&
+            _directStt == null &&
+            _isDirectGenerationCurrent(_directGeneration)) {
+          _lgDuo('[DIRECT-STT]', 'retry reason=keys_ready');
+          unawaited(_startDirectStt(_directGeneration));
+        }
       }
     } catch (e) {
       _lgDuo('[CONFIG]', 'fetch_failed=${e.runtimeType}');

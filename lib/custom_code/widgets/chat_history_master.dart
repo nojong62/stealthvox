@@ -2181,7 +2181,6 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
         scope: 'the "target" translation, '
             'never the corrected $sourceName line',
       );
-      final String context = _historyRepairContext(messageRef);
       // 🌐 [TWO-LANG] 듀오 직접 대화에서 대화 언어로 옮긴 줄이면, 사용자가
       //   **실제로 한 말**(`original_text_raw`)을 참고로 함께 준다. 배울 언어를
       //   맞게 말한 구간은 배울글에 그대로 살리기 위해서다. 틀렸거나 줄이
@@ -2210,6 +2209,7 @@ SPOKEN LINE — what the speaker actually said before LINE was written in $sourc
 - Where that wording is wrong or unnatural, or no longer matches LINE (LINE may have been edited since), translate from LINE instead.
 - LINE decides the meaning. Never add anything that is in neither. This never changes the corrected $sourceName line.
 ''';
+      final String context = _historyRepairContext(messageRef);
       // 🧭 [SUBJECT-HINT] 이 줄이 누구 얘기인지 이미 정해져 있으면 싣는다.
       //   줄마다 호출이 따로 도는 구조라 GPT 혼자서는 사람을 일관되게 못
       //   고른다. 정해진 값을 주는 것이 그 흔들림을 없애는 유일한 길이다.
