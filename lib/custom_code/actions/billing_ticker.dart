@@ -1538,10 +1538,22 @@ bool guardBillingEntry(BuildContext context) {
 /// 소진으로 화면을 닫을 때 이걸 빼먹으면, 스토어가 시트 위에 얹히고 방은 그
 /// 아래에 살아남는다(Keepers 튜터링 시트·공부방 다이얼로그가 실제로 그렇다).
 /// 화면만 바뀌고 마이크와 요청은 계속 도는 상태가 된다.
+///
+/// 라우터가 이미 버린 화면(교체·이동 직후, 다음 프레임 전)은 건드리지 않는다.
+/// 그걸 닫으면 GoRouter가 자기 목록에서 못 찾아 RangeError가 난다(1.0.271 실측).
 void dismissRoutesAbove(BuildContext context) {
   final self = ModalRoute.of(context);
-  if (self == null) return;
-  Navigator.of(context).popUntil((route) => route == self);
+  // 이 화면 자체가 이미 나가는 중이면 `popUntil`이 멈출 곳이 없어 전부 닫는다.
+  if (self == null || !self.isActive) return;
+  final router = GoRouter.maybeOf(context);
+  Navigator.of(context).popUntil((route) {
+    if (route == self) return true;
+    final page = route.settings;
+    // 다이얼로그·바텀시트·Navigator.push 화면은 라우터와 무관하게 닫는다.
+    if (page is! Page || router == null) return false;
+    final matches = router.routerDelegate.currentConfiguration.matches;
+    return matches.length <= 1 || !matches.any((m) => m.pageKey == page.key);
+  });
 }
 
 /// 잔여시간이 없어 막혔다는 안내.

@@ -4583,7 +4583,8 @@ RULES — follow exactly:
             mainAxisSize: MainAxisSize.min,
             children: [
               GestureDetector(
-                  onTap: () => context.pop(),
+                  // 돌아갈 화면이 없으면 `pop`은 예외만 내고 버튼이 죽는다.
+                  onTap: () => context.safePop(),
                   behavior: HitTestBehavior.opaque,
                   child: Container(
                     width: 84,

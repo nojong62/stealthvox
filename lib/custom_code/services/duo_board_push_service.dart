@@ -91,12 +91,18 @@ class DuoBoardPushService {
   static Future<void> refreshChatLanguageForCurrentMember() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null || user.isAnonymous) return;
-    // 권한을 받은 적이 없는 폰은 건드리지 않는다. 토큰만 있고 알림이 안 뜨는
-    // 폰으로 요청을 보내면 요청자가 1분을 헛되이 기다린다.
-    if (!await isAuthorized) return;
-    final token = await FirebaseMessaging.instance.getToken();
-    if (token == null || token.isEmpty) return;
-    await _saveToken(user.uid, token);
+    // 부르는 쪽이 기다리지 않으므로 여기서 잡는다. 안 잡으면 토큰 발급 실패
+    // (TOO_MANY_REGISTRATIONS 등)가 비정상 종료로 올라간다.
+    try {
+      // 권한을 받은 적이 없는 폰은 건드리지 않는다. 토큰만 있고 알림이 안 뜨는
+      // 폰으로 요청을 보내면 요청자가 1분을 헛되이 기다린다.
+      if (!await isAuthorized) return;
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token == null || token.isEmpty) return;
+      await _saveToken(user.uid, token);
+    } catch (error) {
+      debugPrint('[DuoBoard] FCM token refresh skipped: ${error.runtimeType}');
+    }
   }
 
   static String _tokenDocumentId(String token) =>

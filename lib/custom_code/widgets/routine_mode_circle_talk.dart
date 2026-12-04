@@ -1583,8 +1583,17 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
 
   Future<void> _applySecureTokens() async {
     if (!mounted) return;
-    final deepgramKey = await SecureAiGateway.deepgramToken();
-    final openAiKey = await SecureAiGateway.gatewayToken();
+    final String deepgramKey;
+    final String openAiKey;
+    // 부르는 쪽 셋 다 예외를 받지 않는다. 실패하면 있던 키를 두고 넘어가며,
+    // 시작 재시도(`_scheduleStartupRetry`)가 다시 받는다.
+    try {
+      deepgramKey = await SecureAiGateway.deepgramToken();
+      openAiKey = await SecureAiGateway.gatewayToken();
+    } catch (e) {
+      _log('❌ [KEY-LOAD]', '토큰 발급 실패: ${e.runtimeType}');
+      return;
+    }
     if (!mounted) return;
     if (deepgramKey == _deepgramKey && openAiKey == _openAiKey) return;
     setState(() {
