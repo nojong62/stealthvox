@@ -68,7 +68,7 @@ class DuoInviteCopy {
     'boardTitle': 'Duo Invite Board',
     'boardSubtitle': 'Tap the topic you want to talk about.',
     'sameOriginDirect':
-        'When both Origin settings match, Duo switches to Direct mode so you can hear each other’s voices.',
+        'When both Chat Lang settings match, Duo switches to Direct Call mode so you can hear each other’s voices directly.',
     'write': 'Write',
     'topic': 'Topic',
     'mode': 'Mode',
@@ -174,7 +174,7 @@ class DuoInviteCopy {
       'boardTitle': 'Duo 초대 게시판',
       'boardSubtitle': '대화하고 싶은 제목을 클릭하세요.',
       'sameOriginDirect':
-          'Origin이 같으면 서로의 목소리를 직접 들으면서 대화할 수 있는 직접 통화 모드로 전환됩니다.',
+          '대화 언어가 같으면 서로의 목소리를 직접 들으면서 대화할 수 있는 직접 통화 모드로 전환됩니다.',
       'write': '글쓰기',
       'topic': '대화 주제',
       'mode': '방식',
@@ -274,7 +274,7 @@ class DuoInviteCopy {
       'postToBoardDetail': 'ルーム情報は非公開です。話題だけ入力してください。',
       'boardTitle': 'Duo 招待掲示板',
       'boardSubtitle': '話したいタイトルをタップしてください。',
-      'sameOriginDirect': 'Originが同じ場合は、お互いの声を直接聞いて話せる直接通話モードに切り替わります。',
+      'sameOriginDirect': '会話言語が同じ場合は、お互いの声を直接聞きながら話せる直接通話モードに切り替わります。',
       'write': '投稿',
       'topic': '話題',
       'mode': '方式',
@@ -372,7 +372,7 @@ class DuoInviteCopy {
       'postToBoardDetail': '房间信息不会公开，只需填写话题。',
       'boardTitle': 'Duo 邀请公告板',
       'boardSubtitle': '点击您想聊的话题。',
-      'sameOriginDirect': '如果双方的 Origin 相同，将切换为可直接听到彼此声音的直接通话模式。',
+      'sameOriginDirect': '如果双方的聊天语言相同，就会切换到直接通话模式，双方可以直接听到彼此的声音。',
       'write': '发帖',
       'topic': '话题',
       'mode': '方式',
@@ -475,7 +475,7 @@ class DuoInviteCopy {
       'boardTitle': 'Tablón de invitaciones de Duo',
       'boardSubtitle': 'Toca el tema del que quieras hablar.',
       'sameOriginDirect':
-          'Si ambos tienen el mismo Origin, Duo cambia al modo Directo para que puedan oír sus voces.',
+          'Si ambos tienen el mismo idioma de conversación, Duo cambia al modo de llamada directa para que puedan oírse directamente.',
       'write': 'Publicar',
       'topic': 'Tema',
       'mode': 'Modo',
@@ -585,7 +585,7 @@ class DuoInviteCopy {
       'boardTitle': 'Tableau d’invitations Duo',
       'boardSubtitle': 'Touchez le sujet dont vous souhaitez parler.',
       'sameOriginDirect':
-          'Si les deux Origin sont identiques, Duo passe en mode Direct pour entendre vos voix respectives.',
+          'Si vos deux langues de conversation sont identiques, Duo passe en mode appel direct pour que vous puissiez vous entendre directement.',
       'write': 'Publier',
       'topic': 'Sujet',
       'mode': 'Mode',
@@ -694,7 +694,7 @@ class DuoInviteCopy {
       'boardTitle': 'Duo-Einladungsboard',
       'boardSubtitle': 'Tippe auf das Thema, über das du sprechen möchtest.',
       'sameOriginDirect':
-          'Wenn beide dieselbe Origin-Einstellung haben, wechselt Duo in den Direktmodus, sodass ihr euch gegenseitig hören könnt.',
+          'Wenn beide dieselbe Chatsprache haben, wechselt Duo in den Direktanrufmodus, sodass ihr euch direkt hören könnt.',
       'write': 'Posten',
       'topic': 'Thema',
       'mode': 'Modus',
@@ -804,7 +804,7 @@ class DuoInviteCopy {
       'boardTitle': 'Duo आमंत्रण बोर्ड',
       'boardSubtitle': 'जिस विषय पर बात करना चाहते हैं, उस पर टैप करें।',
       'sameOriginDirect':
-          'दोनों का Origin समान होने पर Duo सीधे कॉल मोड में बदल जाता है, ताकि आप एक-दूसरे की आवाज़ सीधे सुन सकें।',
+          'दोनों की बातचीत की भाषा समान होने पर Duo सीधे कॉल मोड में चला जाता है, ताकि आप एक-दूसरे की आवाज़ सीधे सुन सकें।',
       'write': 'पोस्ट करें',
       'topic': 'विषय',
       'mode': 'तरीका',
@@ -913,7 +913,7 @@ class DuoInviteCopy {
       'boardTitle': 'Доска приглашений Duo',
       'boardSubtitle': 'Нажмите на тему, о которой хотите поговорить.',
       'sameOriginDirect':
-          'Если Origin совпадает, Duo переключается в режим прямого звонка, где вы слышите голоса друг друга.',
+          'Если язык общения у вас совпадает, Duo переключается в режим прямого звонка, чтобы вы могли напрямую слышать голоса друг друга.',
       'write': 'Опубликовать',
       'topic': 'Тема',
       'mode': 'Режим',
@@ -1021,7 +1021,7 @@ class DuoInviteCopy {
       'boardTitle': 'Mural de convites do Duo',
       'boardSubtitle': 'Toque no assunto sobre o qual deseja conversar.',
       'sameOriginDirect':
-          'Se o Origin for igual, o Duo muda para o modo Direto para vocês ouvirem a voz um do outro.',
+          'Se vocês usam o mesmo idioma na conversa, o Duo muda para o modo de chamada direta para que possam ouvir a voz um do outro diretamente.',
       'write': 'Publicar',
       'topic': 'Tema',
       'mode': 'Modo',
@@ -1130,7 +1130,7 @@ class DuoInviteCopy {
       'boardTitle': 'Bacheca degli inviti Duo',
       'boardSubtitle': 'Tocca l’argomento di cui vuoi parlare.',
       'sameOriginDirect':
-          'Se l’Origin è uguale, Duo passa alla modalità Diretta per ascoltare le vostre voci.',
+          'Se avete la stessa lingua di conversazione, Duo passa alla modalità di chiamata diretta, così potete sentirvi direttamente.',
       'write': 'Pubblica',
       'topic': 'Argomento',
       'mode': 'Modalità',
@@ -1240,7 +1240,7 @@ class DuoInviteCopy {
       'boardTitle': 'Duo-uitnodigingenbord',
       'boardSubtitle': 'Tik op het onderwerp waarover je wilt praten.',
       'sameOriginDirect':
-          'Als jullie Origin gelijk is, schakelt Duo over naar Direct zodat jullie elkaars stem horen.',
+          'Als jullie dezelfde gesprekstaal hebben, schakelt Duo over naar de modus voor directe gesprekken, zodat jullie elkaar rechtstreeks kunnen horen.',
       'write': 'Plaatsen',
       'topic': 'Onderwerp',
       'mode': 'Modus',
