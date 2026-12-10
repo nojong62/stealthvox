@@ -1,6 +1,6 @@
 # StealthVox
 
-> StealthVox is an AI speaking app (Android, Google Play) that turns the conversations you actually have into language study material. You can speak in your native language; the AI rewrites what you said as natural sentences in the language you are learning, then you practice them out loud. Supports 12 languages: Korean, English, Japanese, Chinese, Spanish, French, German, Hindi, Russian, Portuguese, Italian, Dutch.
+> StealthVox is an AI speaking app (Android, Google Play) that turns the conversations you actually have into language study material. You can speak in your native language; the AI rewrites what you said as natural sentences in the language you are learning, then you practice them out loud. Supports 14 languages: Korean, English, Japanese, Chinese, Spanish, French, German, Hindi, Russian, Portuguese, Italian, Dutch, Vietnamese, Indonesian.
 
 ## Features
 - Circle Talk: chat with a group of AI friends about topics you like
