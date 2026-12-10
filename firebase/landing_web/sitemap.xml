@@ -220,4 +220,12 @@
     <loc>https://stealthvox-app.web.app/agents/</loc>
     <lastmod>2026-12-11</lastmod>
   </url>
+  <url>
+    <loc>https://stealthvox-app.web.app/duo-call/</loc>
+    <lastmod>2026-12-11</lastmod>
+  </url>
+  <url>
+    <loc>https://stealthvox-app.web.app/en/duo-call/</loc>
+    <lastmod>2026-12-11</lastmod>
+  </url>
 </urlset>
