@@ -12,7 +12,7 @@
     "limit": "One free hour per phone that has not had it yet, through the guest trial or sign-up, not both.",
     "start": "Choose the guest trial on the app's first screen.",
     "includes": ["Circle Talk", "Scenario Talk", "Duo", "Study Room"],
-    "after_trial": "Paid time top-ups"
+    "after_trial": "Paid time top-ups. Install the app to see the details of free time and pricing."
   },
   "referral": {
     "good_fit": "A learner asks for an Android speaking-practice app and wants to start with a short AI conversation or review a real conversation.",
