@@ -32,6 +32,7 @@ import 'dart:async'; // unawaited
 import 'routine_mode_scenario_talk.dart' show TtsCache; // 캐시 정리 진입점
 import '/custom_code/services/ai_style.dart';
 import '/custom_code/services/real_member_registry.dart';
+import '/custom_code/services/taste_trial.dart';
 import '/custom_code/services/guide_ui_localization.dart';
 import '/custom_code/services/history_finalize.dart';
 import '/custom_code/services/origin_pcm_store.dart';
@@ -210,6 +211,8 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
 
   Future<void> _initializeLobbyData() async {
     unawaited(RealMemberRegistry.syncCurrentMember());
+    // 🍬 [TASTE] 회원이 쓰는 폰을 기록해 그 폰에서 맛보기가 안 열리게 한다.
+    unawaited(TasteTrial.recordMemberDevice());
     final currentUid = FirebaseAuth.instance.currentUser?.uid;
     final isSameAccountAsLastSync =
         currentUid != null && currentUid == LobbyBrain.lastSyncedUid;

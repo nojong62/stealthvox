@@ -32,36 +32,40 @@ class IntroFaqCopy {
         'A practice room where you learn a language from your own words. If you can’t say a word yet, you talk in your native language and learn from it; if you already talk freely, Free Talk lets you speak the language you are learning from the start. You can even call a friend who speaks another language — each of you speaks your own, and you pick up theirs.',
       ],
       [
-        'I can’t speak the language at all. Is that OK?',
-        'Yes. After signing in, choose your native language as the conversation language and the language you want to learn as the language you’re learning. Speak comfortably in your native language and the AI will talk with you in it too. That conversation is then turned into sentences in the language you’re learning in the Study Room. Switch to Step 2 during a conversation and only the AI will speak the language you’re learning, giving you listening practice.',
+        'Can I try it without signing up?',
+        'Yes. Tap [Try it free] on the first screen to use the chat rooms, Duo and the Study Room for 1 hour (once per phone). Trial conversations are deleted when you leave. If you sign up, your conversation history and remaining time carry over.',
       ],
       [
-        'I can also chat in a foreign language.',
-        'Each time you enter Circle Talk or Scenario Talk, you choose whether to use Free Talk. With Free Talk, you start chatting in the language you’re learning in the lobby; otherwise, you chat using your lobby settings as they are.',
+        'I can’t speak the language at all. Is that OK?',
+        'Yes. After signing in or starting the preview, choose your native language as the conversation language and the language you want to learn as the learning language. Speak comfortably in your native language, and the AI will talk with you in it too. That conversation is then turned into sentences in the language you’re learning in the Study Room. Switch to Step 2 during a conversation and only the AI will speak the language you’re learning, giving you listening practice.',
+      ],
+      [
+        'You can also chat in a foreign language.',
+        'Each time you enter Circle Talk or Scenario Talk, you choose whether to use Free Talk. If you choose Free Talk, you start chatting in the language you’re learning in the lobby; otherwise, you chat using your lobby settings as they are.',
       ],
       [
         'I have no one to talk to.',
-        'No problem. In Circle Talk you chat with several AI friends about topics you like, and in Scenario Talk you act out real situations, like an airport or a restaurant, with the AI.',
+        'No problem. In Circle Talk, you can chat with several AI friends about topics you enjoy. In Scenario Talk, you can practice real-life situations with the AI, like being at an airport or a restaurant.',
       ],
       [
         'Can I talk with a friend who speaks another language?',
-        'Invite them with Duo. Each of you speaks your own language and the AI interprets. If you both speak the same language, Duo switches to a direct call where you hear each other’s voices. If you’re both members, you each pay your own fees. If your friend isn’t a member, the inviting member pays for both.',
+        'Invite them with Duo. You can each speak your own language, and the AI interprets. If you both use the same language, the call switches to a direct call where you can hear each other’s voices. If you’re both members, you each pay your own fees. If your friend isn’t a member, the inviting member pays for both.',
       ],
       [
-        'Build your own everyday language with Duo direct calls.',
-        'Ask your family or a close friend, then use Duo instead of a regular phone call. You can invite them through the social apps you already use, and as your calls pile up, you build your own conversation patterns from the words you really use.',
+        'Build a foundation in everyday language with Duo direct calls.',
+        'Ask a family member or close friend if they’re comfortable, then try calling them on Duo instead of by phone. Invite them through the social apps you already use and start talking right away. The more calls you have, the more your own conversation patterns take shape from the words you actually use.',
       ],
       [
         'What happens after a conversation?',
-        'It is saved in the Study Room (SR). Fix any lines that were misheard, then tap [Finish final edits] to open tutoring, Practice and shadowing built from that conversation. You can finalize only once, so check everything first.',
+        'It’s saved in the Study Room (SR). Correct any sentences that were misheard, then tap [Finish final edits] to unlock tutoring, Practice, and shadowing based on that conversation. You can finalize it only once, so review everything carefully before tapping.',
       ],
       [
         'How does pricing work?',
-        'You’re charged only for the time you use, deducted from your remaining time. When you sign up, 1 hour is added automatically (once per phone). Top up more time in the Store. Time is based on HD voice; choose the basic voice in the lobby to get twice as much use from the same amount of time.',
+        'You’re charged only for the time you use, deducted from your remaining time. You get 1 free hour once per phone, through the trial or your first sign-up. Top up more time in the Store. Time is based on HD voice; choose the basic voice in the lobby to make the same amount last twice as long.',
       ],
       [
-        'Can I practice directly with English conversation Shorts?',
-        'Yes. Tap [Shorts link] in the top-right corner of the conversation mode selection screen, paste a YouTube Shorts link, and tap [Generate Shorts conversation]. The scene from the video will be turned into a conversation between two people and added as a new room in your study space. Practice the expressions you’ve only watched others use with Practice, role swapping, and Shadowing. Available only to users aged 18 or older and for public videos (the first 3 minutes are used). Each link uses 1 minute of your time. For personal practice only.',
+        'Can I practice with English conversation Shorts myself?',
+        'Yes. Tap [Shorts link] in the top-right corner of the conversation mode selection screen, paste a YouTube Shorts link, and tap [Generate Shorts conversation]. The scene from the video will be turned into a conversation between two people and added as a new room in your study space. Put the expressions you’ve only watched others use into practice yourself with Practice, role swapping, and Shadowing. Available only to users aged 18 or older and for public videos (the first 3 minutes are used). Each link uses 1 minute of your time. For personal practice only.',
       ],
     ]),
     'ko': IntroFaqCopy._('자주 묻는 질문', [
@@ -70,8 +74,12 @@ class IntroFaqCopy {
         '내 말로 연습하는 외국어 연습장입니다. 외국어를 한마디도 못 해도 모국어로 대화하며 배울 수 있고, 이미 대화가 되는 분은 Free Talk으로 배우는 언어로 바로 대화할 수 있습니다. 서로 다른 언어를 쓰는 친구와도 각자 모국어로 통화하며 상대의 언어를 배울 수 있습니다.',
       ],
       [
+        '가입하지 않고도 써 볼 수 있나요?',
+        '네. 첫 화면의 [맛보기]를 누르면 대화방·Duo·공부방을 1시간 써 볼 수 있습니다(폰 한 대당 한 번). 맛보기 대화는 나가면 삭제됩니다. 새로 가입하시면 대화 내용과 남은 시간이 이어집니다.',
+      ],
+      [
         '외국어를 전혀 못 해도 되나요?',
-        '네. 로그인한 뒤 대화 언어에 모국어를, 배울 언어에 배우고 싶은 언어를 고르세요. 모국어로 편하게 말하면 AI도 모국어로 대화하고, 그 대화가 공부방에서 배우는 언어의 문장으로 바뀝니다. 대화 중 Step 2로 바꾸면 AI만 배우는 언어로 말해 듣기 연습이 됩니다.',
+        '네. 로그인하거나 맛보기를 시작한 뒤 대화 언어에 모국어를, 배울 언어에 배우고 싶은 언어를 고르세요. 모국어로 편하게 말하면 AI도 모국어로 대화하고, 그 대화가 공부방에서 배우는 언어의 문장으로 바뀝니다. 대화 중 Step 2로 바꾸면 AI만 배우는 언어로 말해 듣기 연습이 됩니다.',
       ],
       [
         '외국어로 대화할 수도 있어요.',
@@ -95,7 +103,7 @@ class IntroFaqCopy {
       ],
       [
         '요금은 어떻게 되나요?',
-        '쓴 시간만큼만 남은 시간에서 차감됩니다. 처음 가입하면 1시간이 자동으로 충전되고(폰 한 대당 한 번), 이후 시간은 Store에서 충전합니다. 시간은 HD 음성 기준이며, 로비에서 기본 음성을 고르면 같은 시간으로 2배 오래 씁니다.',
+        '쓴 시간만큼만 남은 시간에서 차감됩니다. 맛보기나 첫 가입으로 폰 한 대당 한 번 1시간이 무료로 충전되고, 이후 시간은 Store에서 충전합니다. 시간은 HD 음성 기준이며, 로비에서 기본 음성을 고르면 같은 시간으로 2배 오래 씁니다.',
       ],
       [
         '본 영어회화 쇼츠로 직접 연습할 수 있나요?',
@@ -108,8 +116,12 @@ class IntroFaqCopy {
         '自分の言葉で練習する外国語の練習場です。外国語がまったく話せなくても母語で会話しながら学べ、すでに会話できる人は Free Talk で学ぶ言語のまますぐに話せます。違う言語を話す友だちとも、それぞれ母語で通話しながら相手の言語を学べます。',
       ],
       [
+        '登録せずに試せますか？',
+        'はい。最初の画面の［お試し］をタップすると、会話ルーム・Duo・学習ルームを1時間使えます（端末1台につき1回）。お試しの会話は退出すると削除されます。新規登録すると、会話の内容と残り時間が引き継がれます。',
+      ],
+      [
         '外国語がまったく話せなくても大丈夫？',
-        'はい。ログイン後、会話する言語に母語、学ぶ言語に学びたい言語を選んでください。母語で気軽に話すと、AIも母語で会話します。その会話は学習ルームで、学ぶ言語の文に変わります。会話中に Step 2 に切り替えると、AIだけが学ぶ言語で話すので、リスニング練習になります。',
+        'はい。ログインするかプレビューを始めたあと、会話する言語に母語、学ぶ言語に学びたい言語を選んでください。母語で気軽に話すと、AIも母語で会話します。その会話は学習ルームで、学ぶ言語の文に変わります。会話中に Step 2 に切り替えると、AIだけが学ぶ言語で話すので、リスニング練習になります。',
       ],
       [
         '外国語で会話することもできます。',
@@ -117,23 +129,23 @@ class IntroFaqCopy {
       ],
       [
         '話し相手がいません。',
-        '大丈夫です。サークルトークでは複数の AI の友だちと好きなテーマで話し、シナリオトークでは空港やレストランのような実際の場面を AI と役を分けて練習します。',
+        '大丈夫です。Circle Talkでは複数のAIの友だちと好きなテーマについて話せます。Scenario Talkでは空港やレストランなど、実際の場面をAIと役割を演じながら練習できます。',
       ],
       [
         '違う言語を話す友だちとも会話できますか？',
-        'Duo で友だちを招待すると、それぞれ自分の言語で話し、AI が通訳します。二人の会話言語が同じなら、お互いの声を直接聞ける通話に切り替わります。二人とも会員なら、それぞれ自分の分を支払います。相手が非会員なら、招待した会員が二人分を支払います。',
+        'Duo で友だちを招待すると、それぞれ自分の言語で話し、AI が通訳します。二人が同じ言語で会話する場合は、お互いの声を直接聞ける通話に切り替わります。二人とも会員なら、それぞれ自分の分を支払います。相手が非会員なら、招待した会員が二人分を支払います。',
       ],
       [
-        'Duo の直接通話で、自分だけの生活外国語の土台を作りましょう。',
-        '家族や親しい友だちに了解をもらい、電話の代わりに Duo で通話してみてください。普段使っている SNS から招待して通話でき、会話が積み重なるほど、自分が実際に使う言葉で自分だけの会話パターンができていきます。',
+        'Duoの直接通話で、自分らしい日常会話の基礎を作りましょう。',
+        '家族や親しい友だちに頼んで、いつもの電話の代わりにDuoで通話してみましょう。普段使っているSNSから招待してすぐに通話できます。通話を重ねるほど、実際に自分が使う言葉で、自分だけの会話パターンができていきます。',
       ],
       [
-        '会話が終わったら何をしますか?',
-        '会話は学習ルーム(SR)に保存されます。聞き間違えた文を直して[最終編集を完了]を押すと、その会話から実践チュータリング・Practice・シャドーイングの練習が開きます。確定は一度きりなので、よく確認してから押してください。',
+        '会話が終わったら何をしますか？',
+        '会話は学習ルーム（SR）に保存されます。聞き間違えた文を修正して［最終編集を完了］をタップすると、その会話をもとにした実践チュータリング・Practice・シャドーイングの練習が開きます。確定できるのは一度だけなので、よく確認してからタップしてください。',
       ],
       [
         '料金はどうなりますか？',
-        '使った時間分だけ残り時間から差し引かれます。初めて登録すると1時間が自動でチャージされます（端末1台につき1回）。その後は Store で時間をチャージできます。時間はHD音声を基準にしています。ロビーでベーシック音声を選ぶと、同じ時間で2倍長く使えます。',
+        '使った時間分だけ残り時間から差し引かれます。お試しまたは初回登録で、端末1台につき1回、1時間が無料でチャージされます。その後は Store で時間をチャージできます。時間はHD音声を基準にしています。ロビーでベーシック音声を選ぶと、同じ時間で2倍長く使えます。',
       ],
       [
         '英会話のショート動画を使って、自分でも練習できますか？',
@@ -146,32 +158,36 @@ class IntroFaqCopy {
         '用自己的话练习外语的练习场。一句外语都不会说,也能用母语对话来学习;已经能对话的人,可以用 Free Talk 直接用所学语言交谈。还能和说另一种语言的朋友各自用母语通话,学习对方的语言。',
       ],
       [
-        '完全不会说外语也可以吗？',
-        '可以。登录后，在对话语言中选择母语，在学习语言中选择想学的语言。用母语轻松地说，AI 也会用母语和你对话，这段对话会在学习室里变成所学语言的句子。对话中切换到 Step 2 后，只有 AI 会用所学语言说话，可以练习听力。',
+        '不注册也可以试用吗？',
+        '可以。在首页点击【免费试用】，即可使用对话房间、Duo 和学习室 1 小时（每部手机仅限一次）。离开后，试用期间的对话会被删除。注册账号后，对话内容和剩余时间会保留并转入新账号。',
       ],
       [
-        '我也可以用外语聊天。',
-        '每次进入 Circle Talk 或 Scenario Talk 时，都可以选择是否使用 Free Talk。选择 Free Talk 后，会从一开始就用大厅中正在学习的语言聊天；不选择则按大厅设置聊天。',
+        '完全不会说外语也可以吗？',
+        '可以。登录或开始体验后，在对话语言中选择母语，在学习语言中选择想学的语言。用母语轻松地说，AI 也会用母语和你对话，这段对话会在学习室里变成所学语言的句子。对话中切换到 Step 2 后，只有 AI 会用所学语言说话，可以练习听力。',
+      ],
+      [
+        '也可以用外语聊天。',
+        '每次进入 Circle Talk 或 Scenario Talk 时，都可以选择是否使用 Free Talk。选择 Free Talk 后，就会从一开始用大厅中正在学习的语言聊天；不选择则按大厅设置聊天。',
       ],
       [
         '我没有说话的对象。',
-        '没关系。在社群对话里,你可以和多位 AI 朋友聊喜欢的话题;在情景对话里,可以和 AI 分角色练习机场、餐厅等真实场景。',
+        '没关系。在 Circle Talk，你可以和多位 AI 朋友聊喜欢的话题；在 Scenario Talk，你可以和 AI 分角色练习机场、餐厅等真实场景。',
       ],
       [
         '能和说其他语言的朋友对话吗？',
-        '用 Duo 邀请朋友后，你们可以各自说自己的语言，由 AI 口译。如果两人交谈时使用的语言相同，就会切换为能直接听到彼此声音的通话。如果两人都是会员，各自支付自己的费用；如果对方不是会员，则由邀请方会员支付两人费用。',
+        '用 Duo 邀请朋友后，你们可以各自说自己的语言，由 AI 口译。如果两人使用相同的语言交谈，就会切换为能直接听到彼此声音的通话。如果两人都是会员，各自支付自己的费用；如果对方不是会员，则由邀请方会员支付两人费用。',
       ],
       [
-        '用 Duo 直接通话,打下属于你的生活外语基础。',
-        '先征得家人或好友的同意,用 Duo 代替普通电话。可以通过常用的社交软件邀请对方通话,对话积累得越多,就越能用自己真正说的话形成属于你的对话模式。',
+        '通过 Duo 直接通话，打下属于自己的日常外语基础。',
+        '先征求家人或好友的同意，试着用 Duo 通话代替普通电话。你可以通过常用的社交软件邀请对方，马上开始通话。通话越多，就越能用自己实际会说的话，形成专属的对话模式。',
       ],
       [
-        '对话结束后做什么?',
-        '对话会保存在学习室(SR)。修改听错的句子后点 [完成最终修改],就会开启用这段对话做的实战辅导、Practice 和跟读练习。确认只能进行一次,请仔细检查后再点。',
+        '对话结束后该做什么？',
+        '对话会保存在学习室（SR）中。修改听错的句子后，点击 [完成最终修改]，即可开启基于这段对话的实战辅导、Practice 和跟读练习。只能确认一次，请仔细检查后再点击。',
       ],
       [
         '如何收费？',
-        '只扣除实际使用的时间。首次注册时会自动充值 1 小时（每部手机仅限一次），之后可在 Store 充值。时长按 HD 语音计算；在大厅选择基础语音，同样的时长可使用 2 倍时间。',
+        '只扣除实际使用的时间。通过试用或首次注册，每部手机可免费获得一次 1 小时，之后可在 Store 充值。时长按 HD 语音计算；在大厅选择基础语音，同样的时长可使用 2 倍时间。',
       ],
       [
         '可以用英语会话短视频亲自练习吗？',
@@ -184,32 +200,36 @@ class IntroFaqCopy {
         'Una sala de práctica donde aprendes un idioma a partir de tus propias palabras. Si aún no sabes decir nada, conversas en tu idioma nativo y aprendes de ello; si ya conversas con soltura, Free Talk te deja hablar desde el principio en el idioma que aprendes. Incluso puedes llamar a un amigo que habla otro idioma: cada uno habla el suyo y aprendes el del otro.',
       ],
       [
-        'No hablo nada del idioma. ¿Puedo usarla?',
-        'Sí. Después de iniciar sesión, elige tu idioma nativo como idioma de conversación y el que quieres aprender como idioma de aprendizaje. Habla con tranquilidad en tu idioma y la IA también conversará contigo en él. Después, la sala de estudio convierte esa conversación en frases del idioma que estás aprendiendo. Si cambias a Step 2 durante la charla, solo la IA hablará en ese idioma: así practicas la comprensión auditiva.',
+        '¿Puedo probarla sin registrarme?',
+        'Sí. Pulsa [Pruébalo gratis] en la primera pantalla para usar las salas de conversación, Duo y la sala de estudio durante 1 hora (una vez por teléfono). Las conversaciones de prueba se borran al salir. Si te registras, se conservarán tu historial de conversación y el tiempo restante.',
       ],
       [
-        'También puedo conversar en un idioma extranjero.',
-        'Cada vez que entras en Circle Talk o Scenario Talk, eliges si usar Free Talk. Con Free Talk, empiezas a conversar en el idioma que estás aprendiendo en el lobby; si no, conversas con la configuración del lobby tal cual.',
+        'No hablo nada del idioma. ¿Puedo usarla?',
+        'Sí. Después de iniciar sesión o empezar la vista previa, elige tu idioma nativo como idioma de conversación y el que quieres aprender como idioma de aprendizaje. Habla con tranquilidad en tu idioma y la IA también conversará contigo en él. Después, la sala de estudio convierte esa conversación en frases del idioma que estás aprendiendo. Si cambias a Step 2 durante la charla, solo la IA hablará en ese idioma: así practicas la comprensión auditiva.',
+      ],
+      [
+        'También puedes conversar en un idioma extranjero.',
+        'Cada vez que entras en Circle Talk o Scenario Talk, eliges si usar Free Talk. Si lo eliges, empiezas a conversar en el idioma que estás aprendiendo en el lobby; si no, conversas con la configuración del lobby tal cual.',
       ],
       [
         'No tengo con quién hablar.',
-        'No pasa nada. En Conversación de círculo charlas con varios amigos IA sobre temas que te gustan, y en Conversación de escenario practicas situaciones reales, como un aeropuerto o un restaurante, repartiendo papeles con la IA.',
+        'No pasa nada. En Circle Talk puedes charlar con varios amigos de IA sobre temas que te gustan. En Scenario Talk puedes practicar con la IA situaciones reales, como estar en un aeropuerto o en un restaurante.',
       ],
       [
         '¿Puedo hablar con un amigo que habla otro idioma?',
-        'Invítalo con Duo. Cada uno habla su idioma y la IA interpreta. Si habláis el mismo idioma, Duo cambia a una llamada directa en la que podéis oíros. Si ambos sois miembros, cada uno paga lo suyo. Si tu amigo no es miembro, el miembro que lo invitó paga por los dos.',
+        'Invítalo con Duo. Cada uno habla su propio idioma y la IA interpreta. Si habláis el mismo idioma, la llamada cambia a una llamada directa en la que podéis oíros. Si ambos sois miembros, cada uno paga lo suyo. Si tu amigo no es miembro, el miembro que lo invitó paga por los dos.',
       ],
       [
-        'Construye la base de tu idioma cotidiano con las llamadas directas de Duo.',
-        'Pide permiso a tu familia o a un amigo cercano y usa Duo en lugar de una llamada normal. Puedes invitarlos desde las redes sociales que ya usas y, a medida que se acumulan las llamadas, construyes tus propios patrones de conversación con las palabras que de verdad usas.',
+        'Crea tus propias bases para desenvolverte en el día a día con las llamadas directas de Duo.',
+        'Pide permiso a un familiar o a un amigo cercano y prueba a llamar por Duo en vez de por teléfono. Puedes invitarle desde las redes sociales que ya usas y empezar a hablar enseguida. Cuantas más llamadas hagas, más se irán formando tus propios patrones de conversación con las palabras que usas de verdad.',
       ],
       [
-        '¿Qué hago al terminar una conversación?',
-        'Se guarda en la sala de estudio (SR). Corrige las frases que se entendieron mal y pulsa [Terminar la edición final] para abrir la tutoría, Practice y el shadowing creados con esa conversación. Solo puedes confirmar una vez, así que revísalo todo antes.',
+        '¿Qué hago cuando termina una conversación?',
+        'Se guarda en la sala de estudio (SR). Corrige las frases que se hayan entendido mal y pulsa [Terminar la edición final] para acceder a la tutoría práctica, Practice y shadowing basados en esa conversación. Solo puedes confirmar una vez, así que revísalo todo bien antes de pulsar.',
       ],
       [
         '¿Cómo se cobra?',
-        'Solo se descuenta de tu tiempo restante el tiempo que usas. Al registrarte por primera vez, se añade 1 hora automáticamente (una vez por teléfono). Después, puedes recargar tiempo en la Store. El tiempo se calcula según el uso de la voz HD; si eliges la voz básica en el lobby, podrás usarla el doble de tiempo con la misma cantidad.',
+        'Solo se descuenta de tu tiempo restante el tiempo que usas. Recibes 1 hora gratis una vez por teléfono, con la prueba o con tu primer registro. Después, puedes recargar tiempo en la Store. El tiempo se calcula según el uso de la voz HD; si eliges la voz básica en el lobby, la misma cantidad te durará el doble.',
       ],
       [
         '¿Puedo practicar por mi cuenta con Shorts de conversaciones en inglés?',
@@ -222,32 +242,36 @@ class IntroFaqCopy {
         'Une salle d’entraînement où vous apprenez une langue à partir de vos propres mots. Si vous ne savez encore rien dire, vous parlez dans votre langue maternelle et apprenez à partir de là ; si vous parlez déjà librement, Free Talk vous fait parler dès le début dans la langue apprise. Vous pouvez même appeler un ami qui parle une autre langue : chacun parle la sienne et vous apprenez celle de l’autre.',
       ],
       [
-        'Je ne parle pas du tout la langue. Est-ce possible ?',
-        'Oui. Une fois connecté, choisissez votre langue maternelle comme langue de conversation et la langue que vous souhaitez apprendre comme langue d’apprentissage. Parlez tranquillement dans votre langue maternelle : l’IA vous répondra aussi dans cette langue. La salle d’étude transforme ensuite cette conversation en phrases dans la langue que vous apprenez. Passez en Step 2 pendant la conversation et seule l’IA parlera cette langue : vous pourrez ainsi vous entraîner à la compréhension orale.',
+        'Puis-je essayer sans m’inscrire ?',
+        'Oui. Touchez [Essayer gratuitement] sur le premier écran pour utiliser les salons de conversation, Duo et la salle d’étude pendant 1 heure (une fois par téléphone). Les conversations d’essai sont supprimées quand vous quittez. En vous inscrivant, vous retrouverez votre historique de conversation et le temps restant.',
       ],
       [
-        'Je peux aussi converser dans une langue étrangère.',
-        'À chaque entrée dans Circle Talk ou Scenario Talk, vous choisissez d’utiliser ou non Free Talk. Avec Free Talk, vous commencez à parler dans la langue que vous apprenez dans le lobby ; sinon, vous gardez les réglages du lobby.',
+        'Je ne parle pas du tout la langue. Est-ce possible ?',
+        'Oui. Une fois connecté ou l’aperçu lancé, choisissez votre langue maternelle comme langue de conversation et la langue que vous souhaitez apprendre comme langue d’apprentissage. Parlez tranquillement dans votre langue maternelle : l’IA vous répondra aussi dans cette langue. La salle d’étude transforme ensuite cette conversation en phrases dans la langue que vous apprenez. Passez en Step 2 pendant la conversation et seule l’IA parlera cette langue : vous pourrez ainsi vous entraîner à la compréhension orale.',
+      ],
+      [
+        'Vous pouvez aussi converser dans une langue étrangère.',
+        'À chaque entrée dans Circle Talk ou Scenario Talk, vous choisissez d’utiliser ou non Free Talk. Si vous choisissez Free Talk, vous commencez à parler dans la langue que vous apprenez dans le lobby ; sinon, vous gardez les réglages du lobby.',
       ],
       [
         'Je n’ai personne avec qui parler.',
-        'Aucun souci. Dans Dialogue de groupe, vous discutez avec plusieurs amis IA de sujets qui vous plaisent ; dans Dialogue de scénario, vous jouez avec l’IA des situations réelles, comme un aéroport ou un restaurant.',
+        'Aucun souci. Dans Circle Talk, vous discutez avec plusieurs amis IA de sujets qui vous plaisent. Dans Scenario Talk, vous vous entraînez avec l’IA à des situations réelles, comme à l’aéroport ou au restaurant.',
       ],
       [
         'Puis-je parler avec un ami qui parle une autre langue ?',
-        'Invitez-le avec Duo. Chacun parle sa langue et l’IA interprète. Si vous parlez la même langue, Duo passe à un appel direct où vous pouvez vous entendre. Si vous êtes tous les deux membres, chacun paie sa part. Si votre ami n’est pas membre, le membre qui l’a invité paie pour vous deux.',
+        'Invitez-le avec Duo. Chacun parle sa propre langue et l’IA interprète. Si vous utilisez la même langue pour discuter, l’appel passe en appel direct et vous pouvez entendre vos voix respectives. Si vous êtes tous les deux membres, chacun paie sa part. Si votre ami n’est pas membre, le membre qui l’a invité paie pour vous deux.',
       ],
       [
         'Posez les bases de votre langue du quotidien avec les appels directs Duo.',
-        'Demandez l’accord de votre famille ou d’un ami proche et utilisez Duo à la place d’un appel classique. Vous pouvez les inviter depuis les réseaux sociaux que vous utilisez déjà ; plus les appels s’accumulent, plus vous construisez vos propres modèles de conversation avec les mots que vous employez vraiment.',
+        'Demandez à un membre de votre famille ou à un ami proche s’il est d’accord, puis essayez de l’appeler avec Duo plutôt que par téléphone. Vous pouvez l’inviter depuis les réseaux sociaux que vous utilisez déjà et commencer à parler tout de suite. Plus vous aurez d’appels, plus vos propres habitudes de conversation se formeront à partir des mots que vous utilisez vraiment.',
       ],
       [
-        'Que faire après une conversation ?',
-        'Elle est enregistrée dans la salle d’étude (SR). Corrigez les phrases mal entendues puis touchez [Terminer les modifications] pour ouvrir le tutorat, Practice et le shadowing tirés de cette conversation. La validation ne se fait qu’une fois : vérifiez tout avant.',
+        'Que faire à la fin d’une conversation ?',
+        'Elle est enregistrée dans la salle d’étude (SR). Corrigez les phrases mal entendues, puis touchez [Terminer les modifications finales] pour accéder au tutorat pratique, à Practice et au shadowing à partir de cette conversation. La validation est définitive et ne peut se faire qu’une fois : vérifiez tout attentivement avant de confirmer.',
       ],
       [
         'Comment est-ce facturé ?',
-        'Seul le temps utilisé est déduit de votre temps restant. Lors de votre première inscription, 1 heure est ajoutée automatiquement (une fois par téléphone). Vous pouvez ensuite recharger du temps dans le Store. Le temps est calculé sur la base de la voix HD ; choisissez la voix de base dans le lobby pour en profiter 2 fois plus longtemps avec le même crédit.',
+        'Seul le temps utilisé est déduit de votre temps restant. Vous recevez 1 heure gratuite une fois par téléphone, via l’essai ou votre première inscription. Vous pouvez ensuite recharger du temps dans le Store. Le temps est calculé sur la base de la voix HD ; choisissez la voix de base dans le lobby pour que le même crédit dure 2 fois plus longtemps.',
       ],
       [
         'Puis-je m’entraîner moi-même avec des Shorts de conversation en anglais ?',
@@ -260,32 +284,36 @@ class IntroFaqCopy {
         'Ein Übungsraum, in dem du eine Sprache aus deinen eigenen Worten lernst. Kannst du noch kein Wort sagen, sprichst du in deiner Muttersprache und lernst daraus; sprichst du schon frei, lässt dich Free Talk von Anfang an in der Lernsprache reden. Du kannst sogar mit einem Freund telefonieren, der eine andere Sprache spricht – jeder spricht seine eigene, und du lernst die des anderen.',
       ],
       [
-        'Ich spreche die Sprache gar nicht. Geht das?',
-        'Ja. Wähle nach dem Anmelden deine Muttersprache als Gesprächssprache und die Sprache, die du lernen möchtest, als Lernsprache aus. Sprich ganz entspannt in deiner Muttersprache, und die KI unterhält sich ebenfalls mit dir darin. Im Lernraum wird das Gespräch dann in Sätze in der Sprache umgewandelt, die du lernst. Wechselst du während des Gesprächs zu Step 2, spricht nur die KI in der Lernsprache – so kannst du das Hörverstehen üben.',
+        'Kann ich es ohne Registrierung ausprobieren?',
+        'Ja. Tippe auf dem ersten Bildschirm auf [Kostenlos testen], um Chaträume, Duo und den Lernraum 1 Stunde lang zu nutzen (einmal pro Telefon). Testgespräche werden beim Verlassen gelöscht. Wenn du dich anschließend registrierst, werden dein Gesprächsverlauf und die verbleibende Zeit übernommen.',
       ],
       [
-        'Ich kann mich auch in einer Fremdsprache unterhalten.',
-        'Jedes Mal, wenn du Circle Talk oder Scenario Talk betrittst, wählst du, ob du Free Talk nutzt. Mit Free Talk sprichst du von Anfang an in der Sprache, die du in der Lobby lernst; andernfalls gelten die Lobby-Einstellungen.',
+        'Ich spreche die Sprache gar nicht. Geht das?',
+        'Ja. Wähle nach dem Anmelden oder dem Start der Vorschau deine Muttersprache als Gesprächssprache und die Sprache, die du lernen möchtest, als Lernsprache aus. Sprich ganz entspannt in deiner Muttersprache, und die KI unterhält sich ebenfalls mit dir darin. Im Lernraum wird das Gespräch dann in Sätze in der Sprache umgewandelt, die du lernst. Wechselst du während des Gesprächs zu Step 2, spricht nur die KI in der Lernsprache – so kannst du das Hörverstehen üben.',
+      ],
+      [
+        'Du kannst dich auch in einer Fremdsprache unterhalten.',
+        'Jedes Mal, wenn du Circle Talk oder Scenario Talk betrittst, wählst du, ob du Free Talk nutzt. Wenn du Free Talk auswählst, sprichst du von Anfang an in der Sprache, die du in der Lobby lernst; andernfalls gelten die Lobby-Einstellungen.',
       ],
       [
         'Ich habe niemanden zum Reden.',
-        'Kein Problem. Im Gruppengespräch plauderst du mit mehreren KI-Freunden über Themen, die dich interessieren, und im Szenario-Gespräch spielst du mit der KI echte Situationen wie Flughafen oder Restaurant durch.',
+        'Kein Problem. In Circle Talk plauderst du mit mehreren KI-Freunden über Themen, die dich interessieren. In Scenario Talk übst du mit der KI echte Situationen wie am Flughafen oder im Restaurant.',
       ],
       [
         'Kann ich mit einem Freund sprechen, der eine andere Sprache spricht?',
-        'Lade ihn mit Duo ein. Jeder spricht seine eigene Sprache, die KI dolmetscht. Sprecht ihr dieselbe Sprache, wechselt Duo zu einem Direktanruf, bei dem ihr euch gegenseitig hört. Seid ihr beide Mitglieder, zahlt jeder selbst. Ist dein Freund kein Mitglied, zahlt das einladende Mitglied für euch beide.',
+        'Lade ihn mit Duo ein. Jeder spricht seine eigene Sprache, die KI dolmetscht. Sprecht ihr dieselbe Sprache, wechselt der Anruf zu einem Direktanruf, bei dem ihr euch gegenseitig hört. Seid ihr beide Mitglieder, zahlt jeder selbst. Ist dein Freund kein Mitglied, zahlt das einladende Mitglied für euch beide.',
       ],
       [
-        'Leg mit Duo-Direktanrufen die Grundlage für deine eigene Alltagssprache.',
-        'Frag deine Familie oder einen guten Freund und telefoniere statt normal einfach über Duo. Einladen kannst du über die sozialen Netzwerke, die du schon nutzt, und je mehr Gespräche sich ansammeln, desto mehr entstehen aus deinen echten Worten deine eigenen Gesprächsmuster.',
+        'Leg mit Duo-Direktanrufen den Grundstein für deine eigene Alltagssprache.',
+        'Frag ein Familienmitglied oder einen engen Freund, ob es für ihn passt, und telefoniere zum Ausprobieren über Duo statt über das normale Telefon. Du kannst die Person über die sozialen Apps einladen, die du ohnehin nutzt, und sofort lossprechen. Je mehr Gespräche dazukommen, desto mehr bilden sich deine eigenen Gesprächsmuster aus den Worten, die du wirklich verwendest.',
       ],
       [
-        'Was passiert nach einem Gespräch?',
-        'Es wird im Lernraum (SR) gespeichert. Korrigiere falsch verstandene Sätze und tippe auf [Endbearbeitung abschließen], dann öffnen sich Tutoring, Practice und Shadowing aus diesem Gespräch. Abschließen geht nur einmal – prüfe vorher alles.',
+        'Was mache ich nach einem Gespräch?',
+        'Es wird im Lernraum (SR) gespeichert. Korrigiere falsch verstandene Sätze und tippe auf [Endbearbeitung abschließen]. Danach kannst du mit diesem Gespräch Tutoring, Practice und Shadowing üben. Du kannst es nur einmal bestätigen – prüfe also vorher alles sorgfältig.',
       ],
       [
         'Wie wird abgerechnet?',
-        'Es wird nur die tatsächlich genutzte Zeit von deiner Restzeit abgezogen. Bei deiner ersten Registrierung wird automatisch 1 Stunde gutgeschrieben (einmal pro Telefon). Weitere Zeit kannst du im Store aufladen. Die Zeitangaben basieren auf der HD-Stimme. Wählst du in der Lobby die Basis-Stimme, kannst du dein Guthaben doppelt so lange nutzen.',
+        'Es wird nur die tatsächlich genutzte Zeit von deiner Restzeit abgezogen. Du erhältst einmal pro Telefon 1 Stunde gratis – beim Test oder bei der ersten Registrierung. Weitere Zeit kannst du im Store aufladen. Die Zeitangaben basieren auf der HD-Stimme. Wählst du in der Lobby die Basis-Stimme, reicht dein Guthaben doppelt so lange.',
       ],
       [
         'Kann ich mit englischen Gesprächs-Shorts selbst üben?',
@@ -298,32 +326,36 @@ class IntroFaqCopy {
         'अपनी ही बातों से विदेशी भाषा का अभ्यास करने की जगह। अगर अभी एक शब्द भी नहीं बोल पाते, तो मातृभाषा में बात करके सीखते हैं; अगर पहले से खुलकर बात करते हैं, तो Free Talk से शुरू से ही सीखी जा रही भाषा में बोल सकते हैं। दूसरी भाषा बोलने वाले दोस्त से भी हर कोई अपनी भाषा में बात कर सकता है और आप उसकी भाषा सीखते हैं।',
       ],
       [
-        'मुझे वह भाषा बिल्कुल नहीं आती। क्या चलेगा?',
-        'हाँ। लॉग इन करने के बाद, बातचीत की भाषा के रूप में अपनी मातृभाषा और सीखने की भाषा के रूप में वह भाषा चुनें जिसे आप सीखना चाहते हैं। अपनी मातृभाषा में आराम से बोलें; AI भी आपसे उसी भाषा में बात करेगा। फिर अध्ययन कक्ष उस बातचीत को सीखी जा रही भाषा के वाक्यों में बदल देगा। बातचीत के बीच Step 2 चुनें, तो सिर्फ़ AI सीखी जा रही भाषा में बोलेगा और आप सुनने का अभ्यास कर सकेंगे।',
+        'क्या बिना साइन अप किए आज़मा सकते हैं?',
+        'हाँ। पहली स्क्रीन पर [मुफ़्त आज़माएँ] दबाकर आप चैट रूम, Duo और अध्ययन कक्ष 1 घंटे तक इस्तेमाल कर सकते हैं (हर फ़ोन पर एक बार)। बाहर निकलने पर ट्रायल की बातचीत हटा दी जाती है। साइन अप करने पर बातचीत का इतिहास और बचा हुआ समय आपके खाते में आ जाएगा।',
       ],
       [
-        'मैं किसी विदेशी भाषा में बातचीत भी कर सकता/सकती हूँ।',
+        'मुझे वह भाषा बिल्कुल नहीं आती। क्या चलेगा?',
+        'हाँ। लॉग इन करने या प्रीव्यू शुरू करने के बाद, बातचीत की भाषा के रूप में अपनी मातृभाषा और सीखने की भाषा के रूप में वह भाषा चुनें जिसे आप सीखना चाहते हैं। अपनी मातृभाषा में आराम से बोलें; AI भी आपसे उसी भाषा में बात करेगा। फिर अध्ययन कक्ष उस बातचीत को सीखी जा रही भाषा के वाक्यों में बदल देगा। बातचीत के बीच Step 2 चुनें, तो सिर्फ़ AI सीखी जा रही भाषा में बोलेगा और आप सुनने का अभ्यास कर सकेंगे।',
+      ],
+      [
+        'आप किसी विदेशी भाषा में बातचीत भी कर सकते हैं।',
         'हर बार Circle Talk या Scenario Talk में जाने पर आप चुनते हैं कि Free Talk इस्तेमाल करना है या नहीं। Free Talk चुनने पर आप शुरू से ही लॉबी में सीखी जा रही भाषा में बात करते हैं; नहीं चुनने पर लॉबी की सेटिंग के अनुसार बात करते हैं।',
       ],
       [
         'मेरे पास बात करने के लिए कोई नहीं है।',
-        'कोई बात नहीं। समूह वार्ता में आप कई AI दोस्तों से पसंदीदा विषयों पर बात करते हैं, और परिदृश्य वार्ता में हवाई अड्डे या रेस्टोरेंट जैसी असली स्थितियों का AI के साथ अभ्यास करते हैं।',
+        'कोई बात नहीं। Circle Talk में आप कई AI दोस्तों से अपनी पसंद के विषयों पर बात कर सकते हैं। Scenario Talk में आप AI के साथ हवाई अड्डे या रेस्टोरेंट जैसी असली स्थितियों का अभ्यास कर सकते हैं।',
       ],
       [
         'क्या दूसरी भाषा बोलने वाले दोस्त से बात कर सकते हैं?',
-        'Duo से दोस्त को आमंत्रित करें। हर कोई अपनी भाषा में बोलता है और AI अनुवाद करता है। अगर आप दोनों बातचीत में एक ही भाषा बोलते हैं, तो Duo सीधे कॉल में बदल जाता है, जिसमें आप एक-दूसरे की आवाज़ सुन सकते हैं। अगर आप दोनों सदस्य हैं, तो हर कोई अपना शुल्क देता है। अगर आपका दोस्त सदस्य नहीं है, तो आमंत्रित करने वाला सदस्य दोनों का शुल्क देता है।',
+        'Duo से दोस्त को आमंत्रित करें। आप दोनों अपनी-अपनी भाषा में बोल सकते हैं और AI अनुवाद करता है। अगर आप दोनों एक ही भाषा में बात करते हैं, तो कॉल सीधे कॉल में बदल जाती है, जिसमें आप एक-दूसरे की आवाज़ सुन सकते हैं। अगर आप दोनों सदस्य हैं, तो हर कोई अपना शुल्क देता है। अगर आपका दोस्त सदस्य नहीं है, तो आमंत्रित करने वाला सदस्य दोनों का शुल्क देता है।',
       ],
       [
-        'Duo सीधी कॉल से अपनी रोज़मर्रा की भाषा की नींव बनाइए।',
-        'परिवार या किसी करीबी दोस्त की सहमति लें और सामान्य फ़ोन की जगह Duo से कॉल करें। जिस सोशल ऐप का आप पहले से इस्तेमाल करते हैं, उसी से आमंत्रित करके बात कर सकते हैं, और जितनी बातचीत जमा होती है, आपके असली शब्दों से उतना ही आपका अपना बातचीत का पैटर्न बनता है।',
+        'Duo डायरेक्ट कॉल के साथ रोज़मर्रा की भाषा में अपनी मज़बूत नींव बनाइए।',
+        'परिवार के किसी सदस्य या करीबी दोस्त से पूछ लें कि उन्हें ठीक लगेगा, फिर सामान्य फ़ोन कॉल की जगह Duo पर बात करके देखें। जिन सोशल ऐप्स का आप पहले से इस्तेमाल करते हैं, उनसे उन्हें आमंत्रित करके तुरंत कॉल कर सकते हैं। जितनी ज़्यादा कॉल होंगी, आपके असल में इस्तेमाल किए जाने वाले शब्दों से आपके अपने बातचीत के तरीके उतने ही विकसित होंगे।',
       ],
       [
-        'बातचीत के बाद क्या करें?',
-        'बातचीत अध्ययन कक्ष (SR) में सेव होती है। गलत सुने गए वाक्य ठीक करें और [अंतिम संपादन पूरा करें] दबाएँ, फिर उसी बातचीत से ट्यूटरिंग, Practice और शैडोइंग अभ्यास खुलते हैं। पुष्टि सिर्फ़ एक बार होती है, इसलिए पहले सब जाँच लें।',
+        'बातचीत खत्म होने के बाद क्या करना है?',
+        'बातचीत स्टडी रूम (SR) में सेव हो जाती है। गलत सुने गए वाक्यों को ठीक करें और [अंतिम संपादन पूरा करें] पर टैप करें। इसके बाद उसी बातचीत पर आधारित ट्यूटरिंग, Practice और शैडोइंग अभ्यास खुलेंगे। इसे सिर्फ़ एक बार अंतिम रूप दिया जा सकता है, इसलिए टैप करने से पहले सब कुछ ध्यान से जाँच लें।',
       ],
       [
         'शुल्क कैसे लगता है?',
-        'आपके बचे हुए समय में से सिर्फ़ इस्तेमाल किया गया समय घटता है। पहली बार साइन अप करने पर 1 घंटा अपने आप जुड़ जाता है (हर फ़ोन पर एक बार)। इसके बाद Store में समय रिचार्ज करें। समय की गणना HD वॉइस के आधार पर होती है। लॉबी में बेसिक आवाज़ चुनने पर उतने ही समय में 2 गुना ज़्यादा देर तक इस्तेमाल कर सकते हैं।',
+        'आपके बचे हुए समय में से सिर्फ़ इस्तेमाल किया गया समय घटता है। ट्रायल या पहली बार साइन अप करने पर हर फ़ोन को एक बार 1 घंटा मुफ़्त मिलता है। इसके बाद Store में समय रिचार्ज करें। समय की गणना HD वॉइस के आधार पर होती है। लॉबी में बेसिक आवाज़ चुनने पर उतना ही समय दोगुना ज़्यादा चलेगा।',
       ],
       [
         'क्या मैं अंग्रेज़ी बातचीत वाले Shorts से खुद अभ्यास कर सकता/सकती हूँ?',
@@ -336,32 +368,36 @@ class IntroFaqCopy {
         'Площадка, где вы учите язык на своих собственных словах. Если пока не можете сказать ни слова, вы говорите на родном языке и учитесь на этом; если уже говорите свободно, Free Talk позволяет с самого начала говорить на изучаемом языке. Можно даже созвониться с другом, говорящим на другом языке: каждый говорит на своём, а вы учите его язык.',
       ],
       [
-        'Я совсем не говорю на этом языке. Можно?',
-        'Да. После входа выберите родной язык в качестве языка общения, а язык, который хотите изучать, — в качестве изучаемого языка. Говорите спокойно на родном языке, и ИИ будет общаться с вами на нём. Затем учебная комната превратит этот разговор в фразы на изучаемом языке. Переключитесь на Step 2 во время разговора — и только ИИ будет говорить на изучаемом языке, чтобы вы могли потренировать аудирование.',
+        'Можно попробовать без регистрации?',
+        'Да. Нажмите [Попробовать бесплатно] на первом экране, чтобы 1 час пользоваться комнатами общения, Duo и учебной комнатой (один раз на телефон). Пробные разговоры удаляются при выходе. После регистрации история разговоров и оставшееся время сохранятся.',
       ],
       [
-        'Я могу общаться и на иностранном языке.',
-        'Каждый раз, заходя в Circle Talk или Scenario Talk, вы выбираете, использовать ли Free Talk. С Free Talk вы с самого начала общаетесь на языке, который изучаете в лобби; без него — согласно настройкам лобби.',
+        'Я совсем не говорю на этом языке. Можно?',
+        'Да. После входа или запуска предварительного просмотра выберите родной язык в качестве языка общения, а язык, который хотите изучать, — в качестве изучаемого языка. Говорите спокойно на родном языке, и ИИ будет общаться с вами на нём. Затем учебная комната превратит этот разговор в фразы на изучаемом языке. Переключитесь на Step 2 во время разговора — и только ИИ будет говорить на изучаемом языке, чтобы вы могли потренировать аудирование.',
+      ],
+      [
+        'Вы также можете общаться на иностранном языке.',
+        'Каждый раз, заходя в Circle Talk или Scenario Talk, вы выбираете, использовать ли Free Talk. Если выбрать Free Talk, вы с самого начала общаетесь на языке, который изучаете в лобби; если не выбирать — согласно настройкам лобби.',
       ],
       [
         'Мне не с кем поговорить.',
-        'Не страшно. В Групповом разговоре вы болтаете с несколькими ИИ-друзьями на любимые темы, а в Сценарном разговоре разыгрываете с ИИ реальные ситуации — аэропорт, ресторан.',
+        'Ничего страшного. В Circle Talk вы общаетесь с несколькими ИИ-друзьями на любимые темы. В Scenario Talk вы разыгрываете с ИИ реальные ситуации, например в аэропорту или ресторане.',
       ],
       [
         'Можно ли говорить с другом, который говорит на другом языке?',
-        'Пригласите его через Duo. Каждый говорит на своём языке, а ИИ переводит. Если вы оба говорите на одном языке, Duo переключается на прямой звонок, где вы слышите голоса друг друга. Если вы оба участники, каждый платит за себя. Если друг не участник, пригласивший его участник платит за двоих.',
+        'Пригласите его через Duo. Каждый говорит на своём языке, а ИИ переводит. Если вы оба общаетесь на одном языке, звонок переключается на прямой, и вы слышите голоса друг друга. Если вы оба участники, каждый платит за себя. Если друг не участник, пригласивший его участник платит за двоих.',
       ],
       [
-        'Заложите основу своего повседневного языка с прямыми звонками Duo.',
-        'Договоритесь с родными или близким другом и звоните через Duo вместо обычного телефона. Пригласить можно через соцсети, которыми вы уже пользуетесь, а чем больше разговоров накопится, тем яснее из ваших настоящих слов сложатся ваши собственные речевые шаблоны.',
+        'Заложите основу для повседневного общения на иностранном языке с помощью прямых звонков Duo.',
+        'Спросите родных или близкого друга, не будут ли они против, и попробуйте звонить через Duo вместо обычного телефона. Пригласить собеседника можно через привычные вам соцсети и сразу начать разговор. Чем больше звонков, тем лучше складываются ваши собственные речевые шаблоны из слов, которые вы действительно используете.',
       ],
       [
         'Что делать после разговора?',
-        'Разговор сохраняется в учебной комнате (SR). Исправьте неверно распознанные фразы и нажмите [Завершить правки] — откроются репетиторство, Practice и шэдоуинг по этому разговору. Подтвердить можно только один раз, поэтому сначала всё проверьте.',
+        'Разговор сохранится в учебной комнате (SR). Исправьте фразы, которые расслышали неправильно, и нажмите [Завершить финальную правку] — после этого откроются занятия по разговору: репетиторство, Practice и шэдоуинг. Завершить правки можно только один раз, поэтому внимательно всё проверьте перед нажатием.',
       ],
       [
         'Как устроена оплата?',
-        'Из остатка списывается только фактически использованное время. При первой регистрации автоматически начисляется 1 час (один раз на телефон). Затем время можно пополнить в Store. Расчёт времени ведётся для HD-голоса. Выберите базовый голос в лобби, и того же запаса времени хватит в 2 раза дольше.',
+        'Из остатка списывается только фактически использованное время. 1 бесплатный час начисляется один раз на телефон — в пробном режиме или при первой регистрации. Затем время можно пополнить в Store. Расчёт времени ведётся для HD-голоса. Выберите базовый голос в лобби, и того же запаса времени хватит в 2 раза дольше.',
       ],
       [
         'Можно ли самостоятельно заниматься по Shorts с диалогами на английском?',
@@ -374,32 +410,36 @@ class IntroFaqCopy {
         'Uma sala de prática onde você aprende um idioma a partir das suas próprias palavras. Se ainda não sabe dizer nada, você conversa no seu idioma nativo e aprende com isso; se já conversa com facilidade, o Free Talk deixa você falar desde o início no idioma que aprende. Você pode até ligar para um amigo que fala outro idioma: cada um fala o seu e você aprende o dele.',
       ],
       [
-        'Não falo nada do idioma. Tudo bem?',
-        'Sim. Depois de entrar, escolha seu idioma nativo como idioma da conversa e o idioma que quer aprender como idioma de estudo. Fale à vontade no seu idioma, e a IA também vai conversar com você nele. Depois, a sala de estudo transforma essa conversa em frases no idioma que você está aprendendo. Mude para Step 2 durante a conversa e só a IA falará no idioma que você está aprendendo, para você praticar a compreensão oral.',
+        'Posso experimentar sem me cadastrar?',
+        'Sim. Toque em [Experimente grátis] na primeira tela para usar as salas de conversa, o Duo e a sala de estudo por 1 hora (uma vez por telefone). As conversas de teste são apagadas quando você sai. Ao se cadastrar, seu histórico de conversas e o tempo restante serão mantidos.',
       ],
       [
-        'Também consigo conversar em um idioma estrangeiro.',
-        'Toda vez que entra no Circle Talk ou no Scenario Talk, você escolhe se vai usar o Free Talk. Com o Free Talk, você começa a conversar no idioma que está aprendendo no lobby; sem ele, conversa de acordo com as configurações do lobby.',
+        'Não falo nada do idioma. Tudo bem?',
+        'Sim. Depois de entrar ou iniciar a prévia, escolha seu idioma nativo como idioma da conversa e o idioma que quer aprender como idioma de estudo. Fale à vontade no seu idioma, e a IA também vai conversar com você nele. Depois, a sala de estudo transforma essa conversa em frases no idioma que você está aprendendo. Mude para Step 2 durante a conversa e só a IA falará no idioma que você está aprendendo, para você praticar a compreensão oral.',
+      ],
+      [
+        'Você também pode conversar em um idioma estrangeiro.',
+        'Toda vez que entra no Circle Talk ou no Scenario Talk, você escolhe se vai usar o Free Talk. Se escolher o Free Talk, começa a conversar no idioma que está aprendendo no lobby; se não, conversa de acordo com as configurações do lobby.',
       ],
       [
         'Não tenho com quem conversar.',
-        'Sem problema. Na Conversa em grupo você bate papo com vários amigos de IA sobre temas de que gosta, e na Conversa de cenário pratica situações reais, como aeroporto ou restaurante, dividindo papéis com a IA.',
+        'Sem problema. No Circle Talk, você conversa com vários amigos de IA sobre temas de que gosta. No Scenario Talk, pratica com a IA situações reais, como estar em um aeroporto ou restaurante.',
       ],
       [
         'Posso conversar com um amigo que fala outro idioma?',
-        'Convide-o pelo Duo. Cada um fala o próprio idioma e a IA interpreta. Se vocês falam o mesmo idioma, o Duo muda para uma chamada direta em que ouvem a voz um do outro. Se ambos forem membros, cada um paga o próprio uso. Se a outra pessoa não for membro, o membro que a convidou paga pelos dois.',
+        'Convide-o pelo Duo. Cada um fala o próprio idioma e a IA interpreta. Se vocês conversarem no mesmo idioma, a chamada muda para uma chamada direta, em que podem ouvir a voz um do outro. Se ambos forem membros, cada um paga o próprio uso. Se a outra pessoa não for membro, o membro que a convidou paga pelos dois.',
       ],
       [
-        'Crie a base do seu idioma do dia a dia com as chamadas diretas do Duo.',
-        'Peça à sua família ou a um amigo próximo e use o Duo no lugar de uma ligação comum. Você pode convidá-los pelas redes sociais que já usa e, conforme as chamadas se acumulam, constrói seus próprios padrões de conversa com as palavras que você realmente usa.',
+        'Crie uma base para se comunicar no dia a dia com as chamadas diretas do Duo.',
+        'Peça a um familiar ou amigo próximo se ele topa e experimente ligar pelo Duo em vez de fazer uma chamada comum. Você pode convidá-lo pelas redes sociais que já usa e começar a conversar na hora. Quanto mais chamadas vocês fizerem, mais seus próprios padrões de conversa vão se formar a partir das palavras que você realmente usa.',
       ],
       [
-        'O que fazer depois de uma conversa?',
-        'Ela fica salva na sala de estudo (SR). Corrija as frases que foram mal entendidas e toque em [Concluir edição final] para abrir a tutoria, o Practice e o shadowing feitos com essa conversa. Só dá para confirmar uma vez, então revise tudo antes.',
+        'O que fazer quando a conversa terminar?',
+        'Ela fica salva na sala de estudos (SR). Corrija as frases que foram entendidas errado e toque em [Concluir edição final] para acessar a tutoria prática, o Practice e o shadowing baseados nessa conversa. Só é possível confirmar uma vez, então confira tudo com atenção antes de tocar.',
       ],
       [
         'Como funciona a cobrança?',
-        'Só o tempo que você usa é descontado do seu tempo restante. Ao se cadastrar pela primeira vez, 1 hora é adicionada automaticamente (uma vez por telefone). Depois, você pode recarregar na Store. O tempo é calculado com base na voz HD. Escolha a voz básica no lobby para usar o mesmo tempo pelo dobro da duração.',
+        'Só o tempo que você usa é descontado do seu tempo restante. Você ganha 1 hora grátis uma vez por telefone, no teste ou no primeiro cadastro. Depois, você pode recarregar na Store. O tempo é calculado com base na voz HD. Escolha a voz básica no lobby para o mesmo tempo durar o dobro.',
       ],
       [
         'Posso praticar por conta própria com Shorts de conversação em inglês?',
@@ -412,32 +452,36 @@ class IntroFaqCopy {
         'Una palestra in cui impari una lingua partendo dalle tue parole. Se non sai ancora dire nulla, parli nella tua lingua madre e impari da lì; se parli già liberamente, Free Talk ti fa parlare fin dall’inizio nella lingua che stai imparando. Puoi perfino chiamare un amico che parla un’altra lingua: ognuno parla la propria e tu impari la sua.',
       ],
       [
-        'Non parlo affatto la lingua. Va bene lo stesso?',
-        'Sì. Dopo l’accesso, scegli la tua lingua madre come lingua della conversazione e la lingua che vuoi imparare come lingua di studio. Parla tranquillamente nella tua lingua e anche l’IA converserà con te in quella lingua. Poi la sala studio trasformerà la conversazione in frasi nella lingua che stai imparando. Passa a Step 2 durante la conversazione e solo l’IA parlerà nella lingua che stai imparando, così potrai allenare l’ascolto.',
+        'Posso provarla senza registrarmi?',
+        'Sì. Tocca [Prova gratis] nella prima schermata per usare le stanze di conversazione, Duo e la sala studio per 1 ora (una volta per telefono). Le conversazioni di prova vengono eliminate quando esci. Se ti registri, la cronologia delle conversazioni e il tempo rimanente verranno mantenuti.',
       ],
       [
-        'Posso anche conversare in una lingua straniera.',
-        'Ogni volta che entri in Circle Talk o Scenario Talk, scegli se usare Free Talk. Con Free Talk inizi a conversare nella lingua che stai imparando nella lobby; altrimenti, conversi secondo le impostazioni della lobby.',
+        'Non parlo affatto la lingua. Va bene lo stesso?',
+        'Sì. Dopo l’accesso o l’avvio dell’anteprima, scegli la tua lingua madre come lingua della conversazione e la lingua che vuoi imparare come lingua di studio. Parla tranquillamente nella tua lingua e anche l’IA converserà con te in quella lingua. Poi la sala studio trasformerà la conversazione in frasi nella lingua che stai imparando. Passa a Step 2 durante la conversazione e solo l’IA parlerà nella lingua che stai imparando, così potrai allenare l’ascolto.',
+      ],
+      [
+        'Puoi anche conversare in una lingua straniera.',
+        'Ogni volta che entri in Circle Talk o Scenario Talk, scegli se usare Free Talk. Se scegli Free Talk, inizi a conversare nella lingua che stai imparando nella lobby; altrimenti, conversi secondo le impostazioni della lobby.',
       ],
       [
         'Non ho nessuno con cui parlare.',
-        'Nessun problema. Nel Dialogo di gruppo chiacchieri con diversi amici IA sui temi che ti piacciono, e nel Dialogo di scenario reciti con l’IA situazioni reali, come un aeroporto o un ristorante.',
+        'Nessun problema. In Circle Talk chiacchieri con diversi amici IA dei temi che ti piacciono. In Scenario Talk ti eserciti con l’IA in situazioni reali, come in aeroporto o al ristorante.',
       ],
       [
         'Posso parlare con un amico che parla un’altra lingua?',
-        'Invitalo con Duo. Ognuno parla la propria lingua e l’IA fa da interprete. Se parlate la stessa lingua, Duo passa a una chiamata diretta in cui potete sentirvi. Se siete entrambi membri, ognuno paga per sé. Se l’altra persona non è membro, il membro che l’ha invitata paga per entrambi.',
+        'Invitalo con Duo. Ognuno parla la propria lingua e l’IA fa da interprete. Se parlate la stessa lingua, la chiamata passa a una chiamata diretta in cui potete sentirvi. Se siete entrambi membri, ognuno paga per sé. Se l’altra persona non è membro, il membro che l’ha invitata paga per entrambi.',
       ],
       [
-        'Costruisci le basi della tua lingua di tutti i giorni con le chiamate dirette Duo.',
-        'Chiedi il permesso alla tua famiglia o a un amico stretto e usa Duo al posto di una normale telefonata. Puoi invitarli dai social che usi già e, man mano che le chiamate si accumulano, costruisci i tuoi schemi di conversazione con le parole che usi davvero.',
+        'Crea le basi per parlare ogni giorno con le chiamate dirette di Duo.',
+        'Chiedi a un familiare o a un amico stretto se gli va, poi prova a chiamarlo con Duo invece che con una telefonata normale. Puoi invitarlo dai social che usi già e iniziare subito a parlare. Più chiamate fate, più si formeranno i tuoi schemi di conversazione personali, basati sulle parole che usi davvero.',
       ],
       [
-        'Cosa succede dopo una conversazione?',
-        'Viene salvata nella sala studio (SR). Correggi le frasi capite male e tocca [Completa le modifiche finali] per aprire tutoring, Practice e shadowing creati da quella conversazione. Puoi confermare una sola volta, quindi controlla tutto prima.',
+        'Cosa fare al termine di una conversazione?',
+        'La conversazione viene salvata nella sala studio (SR). Correggi le frasi capite male e tocca [Completa le modifiche finali] per accedere al tutoring pratico, a Practice e allo shadowing basati su quella conversazione. Puoi confermare una sola volta, quindi controlla tutto con attenzione prima di toccare.',
       ],
       [
         'Come funziona il pagamento?',
-        'Dal tempo rimanente viene scalato solo quello che usi. Al primo accesso, ti viene aggiunta automaticamente 1 ora (una volta per telefono). In seguito, puoi ricaricare nello Store. Il tempo è calcolato in base alla voce HD. Scegli la voce base nella lobby per usare lo stesso credito per 2 volte più a lungo.',
+        'Dal tempo rimanente viene scalato solo quello che usi. Ricevi 1 ora gratis una volta per telefono, con la prova o con la prima registrazione. In seguito, puoi ricaricare nello Store. Il tempo è calcolato in base alla voce HD. Scegli la voce base nella lobby per far durare il credito il doppio.',
       ],
       [
         'Posso esercitarmi direttamente con gli Shorts di conversazione in inglese?',
@@ -450,32 +494,36 @@ class IntroFaqCopy {
         'Een oefenruimte waar je een taal leert vanuit je eigen woorden. Kun je nog geen woord zeggen, dan praat je in je moedertaal en leer je daarvan; praat je al vrij, dan laat Free Talk je vanaf het begin in de leertaal praten. Je kunt zelfs bellen met een vriend die een andere taal spreekt: ieder spreekt de eigen taal en jij leert die van de ander.',
       ],
       [
-        'Ik spreek de taal helemaal niet. Kan dat?',
-        'Ja. Kies na het inloggen je moedertaal als gesprekstaal en de taal die je wilt leren als leertaal. Praat ontspannen in je eigen taal; de AI praat dan ook met je in die taal. Daarna zet de leerruimte het gesprek om in zinnen in de taal die je leert. Schakel tijdens het gesprek over naar Step 2 en alleen de AI spreekt de leertaal, zodat je kunt oefenen met luisteren.',
+        'Kan ik het proberen zonder me aan te melden?',
+        'Ja. Tik op het eerste scherm op [Gratis proberen] om 1 uur lang de gespreksruimtes, Duo en de leerruimte te gebruiken (één keer per telefoon). Proefgesprekken worden verwijderd als je weggaat. Als je je registreert, worden je gespreksgeschiedenis en resterende tijd overgezet.',
       ],
       [
-        'Ik kan ook in een vreemde taal praten.',
-        'Elke keer dat je Circle Talk of Scenario Talk binnengaat, kies je of je Free Talk gebruikt. Met Free Talk begin je meteen te praten in de taal die je in de lobby leert; zonder Free Talk houd je de lobby-instellingen aan.',
+        'Ik spreek de taal helemaal niet. Kan dat?',
+        'Ja. Kies na het inloggen of het starten van de preview je moedertaal als gesprekstaal en de taal die je wilt leren als leertaal. Praat ontspannen in je eigen taal; de AI praat dan ook met je in die taal. Daarna zet de leerruimte het gesprek om in zinnen in de taal die je leert. Schakel tijdens het gesprek over naar Step 2 en alleen de AI spreekt de leertaal, zodat je kunt oefenen met luisteren.',
+      ],
+      [
+        'Je kunt ook in een vreemde taal praten.',
+        'Elke keer dat je Circle Talk of Scenario Talk binnengaat, kies je of je Free Talk gebruikt. Als je Free Talk kiest, begin je meteen te praten in de taal die je in de lobby leert; anders houd je de lobby-instellingen aan.',
       ],
       [
         'Ik heb niemand om mee te praten.',
-        'Geen probleem. In Groepsgesprek klets je met meerdere AI-vrienden over onderwerpen die je leuk vindt, en in Scenariogesprek speel je met de AI echte situaties na, zoals een vliegveld of een restaurant.',
+        'Geen probleem. In Circle Talk klets je met meerdere AI-vrienden over onderwerpen die je leuk vindt. In Scenario Talk oefen je met de AI echte situaties, zoals op het vliegveld of in een restaurant.',
       ],
       [
         'Kan ik praten met een vriend die een andere taal spreekt?',
-        'Nodig die uit met Duo. Ieder spreekt de eigen taal en de AI tolkt. Spreken jullie tijdens het gesprek dezelfde taal, dan schakelt Duo over op een direct gesprek waarin je elkaars stem hoort. Zijn jullie allebei lid, dan betaalt ieder voor zichzelf. Is de ander geen lid, dan betaalt het uitnodigende lid voor jullie allebei.',
+        'Nodig die uit met Duo. Ieder spreekt de eigen taal en de AI tolkt. Spreken jullie tijdens het gesprek dezelfde taal, dan schakelt het gesprek over op een direct gesprek waarin je elkaars stem hoort. Zijn jullie allebei lid, dan betaalt ieder voor zichzelf. Is de ander geen lid, dan betaalt het uitnodigende lid voor jullie allebei.',
       ],
       [
-        'Leg met directe Duo-gesprekken de basis voor je eigen dagelijkse taal.',
-        'Vraag je familie of een goede vriend om toestemming en bel via Duo in plaats van gewoon te bellen. Je kunt ze uitnodigen via de sociale apps die je al gebruikt, en hoe meer gesprekken zich opstapelen, hoe meer je eigen gesprekspatronen ontstaan uit de woorden die je echt gebruikt.',
+        'Leg met directe Duo-gesprekken de basis voor je eigen dagelijkse taalgebruik.',
+        'Vraag een familielid of goede vriend of die het goed vindt, en probeer dan eens via Duo te bellen in plaats van gewoon te telefoneren. Je kunt diegene uitnodigen via de sociale apps die je al gebruikt en meteen met elkaar praten. Hoe meer gesprekken je voert, hoe meer je eigen gesprekspatronen ontstaan uit de woorden die je echt gebruikt.',
       ],
       [
-        'Wat gebeurt er na een gesprek?',
-        'Het wordt bewaard in de leerruimte (SR). Verbeter zinnen die verkeerd zijn verstaan en tik op [Laatste bewerkingen afronden]; dan openen tutoring, Practice en shadowing uit dat gesprek. Afronden kan maar één keer, dus controleer alles eerst.',
+        'Wat doe je nadat een gesprek is afgelopen?',
+        'Het wordt opgeslagen in de studieruimte (SR). Verbeter zinnen die verkeerd zijn verstaan en tik op [Laatste bewerkingen afronden]. Daarna kun je met dat gesprek tutoring, Practice en shadowing oefenen. Je kunt dit maar één keer afronden, dus controleer alles zorgvuldig voordat je tikt.',
       ],
       [
         'Hoe werkt betalen?',
-        'Alleen de tijd die je gebruikt, wordt van je resterende tijd afgetrokken. Wanneer je je voor het eerst aanmeldt, krijg je automatisch 1 uur tegoed (één keer per telefoon). Daarna kun je tijd opwaarderen in de Store. De tijd is gebaseerd op HD-stem. Kies de basisstem in de lobby en je doet 2 keer zo lang met dezelfde hoeveelheid tijd.',
+        'Alleen de tijd die je gebruikt, wordt van je resterende tijd afgetrokken. Je krijgt één keer per telefoon 1 uur gratis, via de proef of je eerste aanmelding. Daarna kun je tijd opwaarderen in de Store. De tijd is gebaseerd op HD-stem. Kies de basisstem in de lobby, dan doe je twee keer zo lang met dezelfde hoeveelheid tijd.',
       ],
       [
         'Kan ik zelf oefenen met Shorts met Engelse gesprekken?',

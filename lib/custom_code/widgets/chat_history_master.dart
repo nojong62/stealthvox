@@ -4584,7 +4584,11 @@ RULES — follow exactly:
             children: [
               GestureDetector(
                   // 돌아갈 화면이 없으면 `pop`은 예외만 내고 버튼이 죽는다.
-                  onTap: () => context.safePop(),
+                  // 🍬 maybePop이어야 맛보기의 "공부방 자료 삭제" 안내(PopScope)가
+                  //   뜬다 — pop을 바로 부르면 PopScope를 건너뛴다.
+                  onTap: () => Navigator.canPop(context)
+                      ? Navigator.maybePop(context)
+                      : context.safePop(),
                   behavior: HitTestBehavior.opaque,
                   child: Container(
                     width: 84,

@@ -26,6 +26,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '/flutter_flow/flutter_flow_util.dart';
+import 'taste_trial.dart';
 
 /// 초대 링크로 들어온 익명 비회원에게 허용하는 공부방 열람 시간.
 const int kDuoAnonymousGuestStudySeconds = 5 * 60;
@@ -157,9 +158,13 @@ StudyAccess resolveStudyAccess({
   required bool isSignedInMember,
   bool hasDuoGuestStudyPreview = false,
   bool hasStudyTrial = false,
+  bool isTasteTrial = false,
 }) {
   // ⓪ 공부방 체험 — 인트로 버튼으로 받은 사본 하나. 그 화면이 넘겨줄 때만.
   if (hasStudyTrial) return _kAllowed;
+  // 🍬 맛보기 — 익명이지만 자기 1시간에서 차감되므로 회원처럼 연다.
+  //   (Duo 게스트 중이면 아래 ②가 그대로 막는다 — 그 구간은 차감이 없다.)
+  if (isTasteTrial && !isDuoGuest) return _kAllowed;
   // 통화 뒤 5분 체험 화면이 넘겨준 미리보기. 초대받은 게스트뿐 아니라 홍보
   // 기간 비회원 초대자(게스트 표시가 없다)도 같은 5분을 쓴다.
   if ((isDuoGuest || !isSignedInMember) && hasDuoGuestStudyPreview) {
@@ -181,5 +186,6 @@ StudyAccess currentStudyAccess({
     isSignedInMember: user != null && !user.isAnonymous,
     hasDuoGuestStudyPreview: hasDuoGuestStudyPreview,
     hasStudyTrial: hasStudyTrial,
+    isTasteTrial: TasteTrial.active,
   );
 }

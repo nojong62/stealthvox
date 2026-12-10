@@ -76,6 +76,9 @@ class FFAppState extends ChangeNotifier {
       _duoRoomId = prefs.getString('ff_duoRoomId') ?? _duoRoomId;
     });
     _safeInit(() {
+      _tasteTrialUid = prefs.getString('ff_tasteTrialUid') ?? _tasteTrialUid;
+    });
+    _safeInit(() {
       _pendingInviteType =
           prefs.getString('ff_pendingInviteType') ?? _pendingInviteType;
     });
@@ -276,6 +279,15 @@ class FFAppState extends ChangeNotifier {
   set isGuestSession(bool value) {
     _isGuestSession = value;
     prefs.setBool('ff_isGuestSession', value);
+  }
+
+  /// 🍬 [TASTE] 맛보기를 시작한 익명 계정 uid(`taste_trial.dart`). 판정은
+  ///   "지금 익명이고 이 uid와 같은가"로 한다 — 가입하면 저절로 맛보기가 끝난다.
+  String _tasteTrialUid = '';
+  String get tasteTrialUid => _tasteTrialUid;
+  set tasteTrialUid(String value) {
+    _tasteTrialUid = value;
+    prefs.setString('ff_tasteTrialUid', value);
   }
 
   bool _hasLinkedAccount = false;

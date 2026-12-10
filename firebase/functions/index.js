@@ -98,6 +98,11 @@ exports.syncRealMemberProfile =
 
 // 관리자 웹 전용 (Claim admin == true). firebase/functions/admin_ops.js
 const adminOps = require("./admin_ops").createAdminOps(admin);
+const apiCosts = require("./api_costs");
+exports.adminGetApiCosts = apiCosts.adminGetApiCosts;
+exports.adminSaveApiCostSettings = apiCosts.adminSaveApiCostSettings;
+exports.adminRefreshApiCosts = apiCosts.adminRefreshApiCosts;
+exports.dailyApiCosts = apiCosts.dailyApiCosts;
 exports.adminAddNote = adminOps.adminAddNote;
 exports.adminDeleteNote = adminOps.adminDeleteNote;
 exports.adminSetTestAccount = adminOps.adminSetTestAccount;
@@ -108,6 +113,10 @@ exports.adminSetHold = adminOps.adminSetHold;
 // 공부방 체험 (인트로 버튼). firebase/functions/study_trial.js
 const studyTrial = require("./study_trial").createStudyTrial({admin});
 exports.startStudyTrial = studyTrial.startStudyTrial;
+// 맛보기 (인트로 버튼, 가입 보너스와 같은 1시간). firebase/functions/taste_trial.js
+const tasteTrial = require("./taste_trial").createTasteTrial({admin});
+exports.startTasteTrial = tasteTrial.startTasteTrial;
+exports.recordMemberDevice = tasteTrial.recordMemberDevice;
 const signupBonus = require("./signup_bonus");
 
 // 서버 세션·예약·정산 (설계서 docs/billing_server_session_design.md). 새 앱 전용.

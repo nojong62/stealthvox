@@ -14,9 +14,16 @@ const session = require("./billing_session");
 const duo = require("./billing_duo");
 const {effectiveSignInProvider, isRealMemberProvider} = require("./member_registry");
 
-// 호출자의 회원 여부는 로그인 토큰으로만 안다(앱이 보낸 값은 받지 않는다).
-const callerIsMemberOf = (request) =>
-  isRealMemberProvider(effectiveSignInProvider(request.auth && request.auth.token));
+const {hasTasteMarker, isAnonymousToken} = require("./taste_trial");
+
+// 호출자의 회원 여부는 로그인 토큰으로 안다(앱이 보낸 값은 받지 않는다).
+// 맛보기 체험자(익명 + 서버의 맛보기 표시)도 Duo에서는 회원처럼 자기 몫을 낸다.
+const callerIsMemberOf = async (request, db) => {
+  const token = request.auth && request.auth.token;
+  if (isRealMemberProvider(effectiveSignInProvider(token))) return true;
+  if (!isAnonymousToken(token)) return false;
+  return hasTasteMarker(db, db, request.auth.uid);
+};
 
 const REGION = "asia-northeast3";
 const SESSION_ID = /^[a-f0-9]{24}$/;
@@ -113,7 +120,7 @@ function createBillingSessionFunctions({admin}) {
     const {sessionId, seq} = requireSignal(request, {seqOptional});
     return fn({
       db: db(), uid, sessionId, seq, nowMs: Date.now(), serverTimestamp,
-      callerIsMember: callerIsMemberOf(request),
+      callerIsMember: await callerIsMemberOf(request, db()),
       ...optionalContext(request.data),
       config: await loadConfig(),
       blocked: checkBlocked ? await isBlocked(db(), uid) : false,
@@ -139,7 +146,7 @@ function createBillingSessionFunctions({admin}) {
         tier: text(data.tier, 12),
         roomId: text(data.roomId, 128),
         historyId: text(data.historyId, 128),
-        callerIsMember: callerIsMemberOf(request),
+        callerIsMember: await callerIsMemberOf(request, db()),
         deviceId: text(data.deviceId, 128),
         appVersion: text(data.appVersion, 32),
         resumeSessionId: text(data.resumeSessionId, 40),
@@ -161,7 +168,7 @@ function createBillingSessionFunctions({admin}) {
       const uid = requireUid(request);
       const roomId = text((request.data || {}).roomId, 128);
       return duo.approveCover({
-        db: db(), uid, roomId, callerIsMember: callerIsMemberOf(request), nowMs: Date.now(),
+        db: db(), uid, roomId, callerIsMember: await callerIsMemberOf(request, db()), nowMs: Date.now(),
       });
     }),
 

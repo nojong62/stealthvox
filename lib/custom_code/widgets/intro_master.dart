@@ -31,6 +31,8 @@ import 'package:android_id/android_id.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'alt_style_popup.dart' show kAltStyleAccent;
 import 'study_trial_page.dart';
+import '/custom_code/services/taste_trial.dart';
+import '/custom_code/actions/billing_ticker.dart';
 
 enum IntroScreen { welcome, auth, accountDiscovery }
 
@@ -994,7 +996,7 @@ class _IntroMasterState extends State<IntroMaster>
           // Duo 초대 비활성 → 같은 자리에서 로그인/가입(2026-12-03).
           onTap: _openAuthScreen,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48, minWidth: 200),
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 240),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
               child: Row(
@@ -1019,6 +1021,258 @@ class _IntroMasterState extends State<IntroMaster>
                       size: 17, color: teal),
                 ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 🍬 [TASTE] 맛보기 버튼. 아래 로그인 버튼과 같은 모양·색·폭의 한 쌍이다.
+  ///   청록을 꽉 채우면 색이 너무 강했다(2026-12-10 실장님).
+  Widget _buildWelcomeTasteAction() {
+    final copy = TasteTrialCopy.forSystemLocale();
+    const teal = Color(0xFF52D4C3);
+    const label = Color(0xFFE6E7EA);
+    return Center(
+      child: Material(
+        color: teal.withValues(alpha: 0.08),
+        shape: StadiumBorder(
+          side: BorderSide(color: teal.withValues(alpha: 0.32)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: _startingTaste ? null : _onTasteTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 240),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_startingTaste)
+                    const SizedBox(
+                      width: 17,
+                      height: 17,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: teal),
+                    )
+                  else
+                    const Icon(Icons.play_arrow_rounded, size: 19, color: teal),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      copy['button']!,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: label,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.15,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── 🍬 [TASTE] 맛보기 시작 ────────────────────────────────────────────
+  //   언어를 팝업으로 고르고(로비 대신) → 익명 계정에 1시간 → 모드 메뉴로.
+  bool _startingTaste = false;
+
+  static const List<String> _kTasteLanguages = [
+    'English', 'Japanese', 'Chinese', 'Spanish', 'French', 'German',
+    'Korean', 'Hindi', 'Russian', 'Portuguese', 'Italian', 'Dutch',
+    'Vietnamese', 'Indonesian',
+  ];
+
+  Future<void> _onTasteTap() async {
+    if (_startingTaste) return;
+    final picked = await _showTasteLanguagePicker();
+    if (picked == null || !mounted) return;
+    final copy = TasteTrialCopy.forSystemLocale();
+    setState(() => _startingTaste = true);
+    String? failure;
+    try {
+      final result = await TasteTrial.start();
+      if (result.deviceUsed) {
+        failure = copy['deviceUsed'];
+      } else if (result.remainingSeconds <= 0) {
+        failure = copy['noTime'];
+      } else {
+        FFAppState().chatLang = picked.$1;
+        FFAppState().targetLang = picked.$2;
+        if (FFAppState().pendingInviteType != 'duo') {
+          FFAppState().isGuestSession = false;
+        }
+        FFAppState().remainingTime = result.remainingSeconds;
+        FFAppState().remainingTimeLoaded = true;
+        LobbyBrain.lastSyncedUid = FirebaseAuth.instance.currentUser?.uid;
+        BillingTicker.instance.remainingSecondsNotifier.value =
+            result.remainingSeconds;
+        BillingTicker.instance.start();
+        BillingTicker.instance.pause(); // 모드 메뉴는 과금 없음(로비와 같다)
+        final uid = FirebaseAuth.instance.currentUser!.uid;
+        // 로그인 전 맛보기 자료는 남기지 않는다 — 지난번에 묻지 못하고 남은
+        // 방(앱 강제 종료 등)을 새 방을 만들기 전에 치운다.
+        if (result.resumed) await TasteTrial.clearLeftoverRooms(uid);
+        final userRef =
+            FirebaseFirestore.instance.collection('users').doc(uid);
+        final historyRef = await LobbyBrain.createHistoryDoc(userRef);
+        if (!mounted) return;
+        context.pushNamed(
+          'StealthRoom',
+          queryParameters: {
+            'historyRef':
+                serializeParam(historyRef, ParamType.DocumentReference),
+          }.withoutNulls,
+        );
+      }
+    } catch (e) {
+      debugPrint('[TASTE] start failed $e');
+      failure = copy['failed'];
+    } finally {
+      if (mounted) setState(() => _startingTaste = false);
+    }
+    if (failure != null && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(failure)));
+    }
+  }
+
+  /// 대화 언어·배울 언어를 고른다. (대화 언어, 배울 언어) 또는 null(취소).
+  Future<(String, String)?> _showTasteLanguagePicker() {
+    final copy = TasteTrialCopy.forSystemLocale();
+    const teal = Color(0xFF52D4C3);
+    String chat = _kTasteLanguages.contains(FFAppState().chatLangRaw)
+        ? FFAppState().chatLangRaw
+        : systemUiLanguageName();
+    if (!_kTasteLanguages.contains(chat)) chat = 'English';
+    String learn = _kTasteLanguages.contains(FFAppState().targetLang)
+        ? FFAppState().targetLang
+        : (chat == 'English' ? 'Korean' : 'English');
+    if (learn == chat) learn = chat == 'English' ? 'Korean' : 'English';
+
+    Widget picker(String label, String value, ValueChanged<String> onChanged) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label,
+              style: const TextStyle(
+                  color: Color(0xFF9EA2AD),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: const Color(0xFF22252E),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: teal.withValues(alpha: 0.28)),
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                value: value,
+                isExpanded: true,
+                itemHeight: null,
+                dropdownColor: const Color(0xFF22252E),
+                borderRadius: BorderRadius.circular(14),
+                iconEnabledColor: const Color(0xFF9EA2AD),
+                style: const TextStyle(
+                    color: Color(0xFFF1F2F5),
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600),
+                items: _kTasteLanguages
+                    .map((lang) => DropdownMenuItem<String>(
+                          value: lang,
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            alignment: Alignment.centerLeft,
+                            child: Text(lang),
+                          ),
+                        ))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) onChanged(v);
+                },
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return showDialog<(String, String)>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => Dialog(
+          backgroundColor: const Color(0xFF1A1C23),
+          insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(22, 22, 22, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  copy['pickTitle']!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      color: Color(0xFFF1F2F5),
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 18),
+                picker(copy['chatLang']!, chat,
+                    (v) => setDialogState(() => chat = v)),
+                const SizedBox(height: 14),
+                picker(copy['learnLang']!, learn,
+                    (v) => setDialogState(() => learn = v)),
+                const SizedBox(height: 20),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: ElevatedButton(
+                    onPressed: () {
+                      if (chat == learn) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(copy['sameLang']!)));
+                        return;
+                      }
+                      Navigator.pop(ctx, (chat, learn));
+                    },
+                    style: ElevatedButton.styleFrom(
+                      elevation: 0,
+                      // 인트로 버튼과 같은 옅은 청록 + 가는 테두리(2026-12-10 실장님).
+                      backgroundColor: teal.withValues(alpha: 0.08),
+                      foregroundColor: const Color(0xFFE6E7EA),
+                      shadowColor: Colors.transparent,
+                      shape: StadiumBorder(
+                        side: BorderSide(color: teal.withValues(alpha: 0.32)),
+                      ),
+                    ),
+                    child: Text(copy['start']!,
+                        style: const TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.w600)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                // 작은 글씨 한 줄 — 별도 확인 단계 없이(2026-12-10 실장님).
+                Text(
+                  copy['consent']!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      color: Color(0xFF7D818C), fontSize: 11.5, height: 1.4),
+                ),
+              ],
             ),
           ),
         ),
@@ -1930,26 +2184,13 @@ class _IntroMasterState extends State<IntroMaster>
                         _buildWelcomeStudyTrialAction(),
                         const SizedBox(height: 10),
                       ],
+                      // 🍬 [TASTE] 맛보기는 로그인 버튼 위(2026-12-10 실장님).
+                      //   '가입 즉시 1시간' 작은 글씨는 이날 지웠다.
+                      _buildWelcomeTasteAction(),
+                      const SizedBox(height: 10),
+                      // 로그인/가입은 아래 버튼(구 Duo 초대 자리)이 맡는다.
                       _buildWelcomeDuoAction(),
                       SizedBox(height: compact ? 4 : 8),
-                      // 로그인/가입은 위 버튼(구 Duo 초대 자리)이 맡는다.
-                      // 가입 보너스 안내 — 서버 grantSignupBonus(폰 한 대당 1시간)와 같은 값.
-                      if ((copy['signupBonus'] ?? '').isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: Text(
-                            copy['signupBonus']!,
-                            textAlign: TextAlign.center,
-                            textScaler: _cappedScaler(context, 1.15),
-                            // 튀지 않게 여린 청록(실장님 지시, 2026-11-08).
-                            style: const TextStyle(
-                              color: Color(0xFF9CCFC8),
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w500,
-                              height: 1.4,
-                            ),
-                          ),
-                        ),
                       const Spacer(flex: 2),
                       Center(child: _buildPageIndicator(0, tealActive: true)),
                       const Spacer(flex: 2),

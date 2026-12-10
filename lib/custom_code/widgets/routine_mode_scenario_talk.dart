@@ -1,3 +1,4 @@
+import '/custom_code/services/taste_trial.dart';
 import '/custom_code/services/conversation_history.dart';
 import '/custom_code/services/lang_icon_painter.dart';
 import '/custom_code/services/secure_ai_gateway.dart';
@@ -1212,7 +1213,7 @@ $finalLanguageRule''';
     //   로비값 그대로다. 여기서 비워야 다음 입장이 새로 판정한다.
     OriginLanguageSession.instance.begin();
     // 잔여시간 소진 시 StealthRoom이 이 경로로 방을 닫는다(저장·정리 포함).
-    StealthRoomMaster.saveAndExitCurrentMode = _handleAutoSaveAndExit;
+    StealthRoomMaster.saveAndExitCurrentMode = _forcedSaveAndExit;
     BillingTicker.instance.appInForeground.addListener(_onForegroundChanged);
     _ttsQueueManager = TtsQueueManager(onPlayStart: () {
       if (_swTTS.isRunning) {
@@ -1304,7 +1305,7 @@ $finalLanguageRule''';
     //   이 줄이 쌓여야 실제 값으로 바꿀 수 있다.
     OriginPcmStore.instance.logSnapshot(_myHistoryRef?.id ?? '');
     _continuationPulse.dispose();
-    if (StealthRoomMaster.saveAndExitCurrentMode == _handleAutoSaveAndExit) {
+    if (StealthRoomMaster.saveAndExitCurrentMode == _forcedSaveAndExit) {
       StealthRoomMaster.saveAndExitCurrentMode = null;
     }
     BillingTicker.instance.appInForeground.removeListener(_onForegroundChanged);
@@ -4974,12 +4975,39 @@ $finalLanguageRule''';
     await _handleAutoSaveAndExit(openStudyRoomRef: canOpen ? ref : null);
   }
 
+  /// 바깥(잔여시간 소진 등)에서 방을 닫을 때. 🍬 맛보기 선택을 묻지 않는다 —
+  ///   묻다가 바깥을 누르면 잔여 0인 채 방에 남는다. 로그인 전 맛보기 대화는
+  ///   남기지 않으므로(2026-12-10 실장님) 지우고 한 줄로 알린다.
+  Future<void> _forcedSaveAndExit() => _handleAutoSaveAndExit(askTaste: false);
+
   Future<void> _handleAutoSaveAndExit({
     DocumentReference? openStudyRoomRef,
+    bool askTaste = true,
   }) async {
+    // 🍬 [TASTE] 맛보기는 나갈 때 [공부방에서 연습] / [그만하기]를 고른다.
+    //   그만하기는 안내 없이 지운다. 바깥을 누르면 방에 그대로 남는다.
+    bool tasteDiscard = false;
+    if (askTaste &&
+        TasteTrial.active &&
+        openStudyRoomRef == null &&
+        _myHistoryRef != null &&
+        _currentRoomHasUserTurn) {
+      final choice = await TasteTrial.askExitChoice(context);
+      if (choice == null || !mounted) return;
+      if (choice == TasteExitChoice.studyRoom) {
+        openStudyRoomRef = _myHistoryRef;
+      } else {
+        tasteDiscard = true;
+      }
+    } else if (!askTaste && TasteTrial.active && _myHistoryRef != null) {
+      tasteDiscard = true;
+      if (_currentRoomHasUserTurn) TasteTrial.showDiscardedNotice(context);
+    }
     unawaited(BillingTicker.instance.endSession()); // 퇴장: 서버 세션을 끝낸다
     try {
-      if (_myHistoryRef != null) {
+      if (tasteDiscard) {
+        await TasteTrial.deleteRoom(_myHistoryRef!);
+      } else if (_myHistoryRef != null) {
         // 롤오버 뒤에는 화면 말풍선에 직전 세션 발화가 남아 있어 항상 "발화
         // 있음"이 된다. 지금 열린 방에 실제로 저장된 것만 보는 플래그를 쓴다.
         final hasUserTurn = _currentRoomHasUserTurn;

@@ -9,6 +9,8 @@
 //   · 대신 내기는 **서버 함수가 쓴 hostCoversPartnerServer**로,
 // 판정한다. 그래서 상대 회원 여부를 모르는 경우(null)는 없다.
 
+const { hasTasteMarker } = require("./taste_trial");
+
 const SHARE = Object.freeze({ none: "none", own: "own", both: "both" });
 
 /** 직접 통화인가: 서버가 잠근 resolvedMode가 우선, 없으면 방의 mode. */
@@ -57,6 +59,13 @@ function duoRateFor(share, { direct, tier }) {
 
 const isMemberDoc = snap => Boolean(snap && snap.exists && snap.data().isRealMember === true);
 
+// 맛보기 체험자(taste_trial.js)는 Duo에서 회원처럼 자기 몫을 자기 시간에서 낸다
+// (2026-12-10 실장님). 장부의 회원이거나 맛보기 표시가 있으면 "내는 사람"이다.
+async function paysAsMember(tx, db, uid) {
+  if (isMemberDoc(await tx.get(db.doc(`real_members/${uid}`)))) return true;
+  return hasTasteMarker(tx, db, uid);
+}
+
 /**
  * 방 문서와 장부를 읽어 판정한다. 트랜잭션 안에서 부르면 읽기가 쓰기보다
  * 앞서야 한다(Firestore 규칙) — 호출 위치를 맨 앞에 둘 것.
@@ -75,7 +84,7 @@ async function resolveDuo({ tx, db, uid, roomId, callerIsMember, requestedTier }
 
   // 상대 쪽 회원 여부만 장부에서 읽는다(내 쪽은 토큰으로 안다).
   const otherUid = callerIsHost ? partnerUid : hostUid;
-  const otherIsMember = isMemberDoc(await tx.get(db.doc(`real_members/${otherUid}`)));
+  const otherIsMember = await paysAsMember(tx, db, otherUid);
   const facts = {
     callerIsHost,
     callerIsMember: Boolean(callerIsMember),
@@ -106,8 +115,7 @@ async function approveCover({ db, uid, roomId, callerIsMember, nowMs }) {
     const partnerUid = String(room.partnerUid || "");
     if (room.isPartnerJoined !== true || !partnerUid) return { ok: false, reason: "not_joined" };
     if (room.hostCoversPartnerServer === true) return { ok: true, already: true };
-    const partnerSnap = await tx.get(db.doc(`real_members/${partnerUid}`));
-    if (!isMemberDoc(partnerSnap)) return { ok: false, reason: "partner_not_member" };
+    if (!await paysAsMember(tx, db, partnerUid)) return { ok: false, reason: "partner_not_member" };
     const userSnap = await tx.get(db.doc(`users/${partnerUid}`));
     const user = userSnap.exists ? userSnap.data() : {};
     const balance = Number(user.remainingTime) || 0;

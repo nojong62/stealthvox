@@ -1,3 +1,4 @@
+import '/custom_code/services/taste_trial.dart';
 import '/custom_code/services/secure_ai_gateway.dart';
 // Automatic FlutterFlow imports
 import '/backend/backend.dart';
@@ -43,6 +44,7 @@ import '/custom_code/services/duo_final_transcription_runner.dart';
 import '/custom_code/services/duo_socket_pcm_capture.dart';
 import '/custom_code/services/duo_stt_pipeline.dart';
 import '/custom_code/services/debug_stt_inject.dart';
+import '/custom_code/widgets/lobby_master.dart' show LobbyBrain;
 import '/custom_code/services/duo_utterance_capture.dart';
 import '/custom_code/services/openai_transcribe_service.dart';
 import '/custom_code/services/pcm_audio_utils.dart'
@@ -1271,12 +1273,25 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
   /// 🎙️ [VOICE-TIER] 내가 초대자일 때 쓸 등급. 비회원(홍보 통화)은 기본 음성.
   VoiceTier get _hostVoiceTier =>
-      FirebaseAuth.instance.currentUser?.isAnonymous == true
-          ? VoiceTier.basic
-          : lobbyVoiceTier;
+      _iAmMember ? lobbyVoiceTier : VoiceTier.basic;
 
+  /// 로비가 하던 잔액 읽기. 실패하면 "아직 모름"으로 두고 통화는 계속한다.
+  Future<void> _loadRemainingTimeForInvite() async {
+    final user = FirebaseAuth.instance.currentUser;
+    final value = await LobbyBrain.getRemainingTime(user);
+    _lgDuo('[DUO-PAY]', 'invite_balance_load value=${value ?? 'failed'}');
+    if (value == null) return;
+    FFAppState().remainingTime = value;
+    FFAppState().remainingTimeLoaded = true;
+    LobbyBrain.lastSyncedUid = user?.uid;
+    BillingTicker.instance.remainingSecondsNotifier.value = value;
+  }
+
+  /// 요금을 내는 쪽인가. 🍬 맛보기 체험자는 익명이지만 회원처럼 자기 몫을
+  ///   자기 1시간에서 낸다(2026-12-10 실장님, 서버 `billing_duo.js`와 같은 뜻).
   bool get _iAmMember =>
-      FirebaseAuth.instance.currentUser?.isAnonymous == false;
+      FirebaseAuth.instance.currentUser?.isAnonymous == false ||
+      TasteTrial.active;
 
   // ── 💰 [DUO-PAY] 누가 내는가 (2026-11-10, duo_billing_policy.dart) ──────
   /// 상대가 회원인가. null = 상대 앱이 이 칸을 모른다(옛 앱) → 초대자가 낸다.
@@ -7483,6 +7498,12 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       if (_iAmMember && _partnerIsMember == false) {
         _notifyNonMemberHostPay();
       }
+      // 초대 링크로 콜드 시작하면 로비를 건너뛰어 잔액을 읽은 적이 없다.
+      // 그대로 두면 화면은 00:00이고 차감도 되지 않는다.
+      if (_iAmMember && !FFAppState().remainingTimeLoaded) {
+        await _loadRemainingTimeForInvite();
+        if (_isExiting || !mounted) return;
+      }
       // 회원끼리인데 내 잔액이 이미 0이면 차감을 열지 않고 초대자에게 묻는다.
       // 열면 곧바로 소진으로 방이 닫힌다.
       if (_myPayShare == DuoPayShare.own &&
@@ -8162,10 +8183,47 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     await DuoBoardHostPresence.instance.resumePausedPostAfterIncomingInvite();
     if (!mounted) return;
     final bool isInviteGuest = _exitWasInviteGuest;
-    final bool anonymousNow =
-        FirebaseAuth.instance.currentUser?.isAnonymous == true;
     final historyRef = _myHistoryRef;
     final bool hasLines = historyRef != null && _historyMessageCount > 0;
+
+    // 🍬 [TASTE] 맛보기 체험자는 비회원 안내 카드·5분 공부방 대신 대화방과
+    //   같은 길을 간다: [공부방에서 연습] / [그만하기] → 모드 메뉴로.
+    //   통화는 이미 끝났으므로 바깥을 눌러 닫아도 공부방으로 간다(대화를 지키는 쪽).
+    if (TasteTrial.active) {
+      FFAppState().inviterUid = '';
+      FFAppState().duoRoomId = '';
+      FFAppState().pendingInviteType = '';
+      FFAppState().isGuestSession = false;
+      FFAppState().update(() {});
+      if (hasLines) {
+        final choice = await TasteTrial.askExitChoice(context);
+        if (!mounted) return;
+        if (choice == TasteExitChoice.quit) {
+          await TasteTrial.deleteRoom(historyRef);
+        } else {
+          context.pushNamed(
+            'ChatDetail',
+            queryParameters: {
+              'historyRef':
+                  serializeParam(historyRef, ParamType.DocumentReference),
+            }.withoutNulls,
+          );
+        }
+      }
+      if (!mounted) return;
+      _lgDuo('[TASTE]', 'exit reason=$reason lines=$_historyMessageCount');
+      if (StealthRoomMaster.exitCurrentMode != null) {
+        StealthRoomMaster.exitCurrentMode!();
+      } else if (Navigator.canPop(context)) {
+        Navigator.pop(context);
+      } else {
+        context.goNamed('Intro');
+      }
+      return;
+    }
+
+    final bool anonymousNow =
+        FirebaseAuth.instance.currentUser?.isAnonymous == true;
 
     // 🎫 익명 통역 통화는 나중에 **기존 회원 계정**으로 로그인해도 되찾을 수
     //   있게 표를 받아 둔다(직접 대화는 공유 결과로 따로 되찾는다).

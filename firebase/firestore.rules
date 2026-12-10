@@ -137,6 +137,9 @@ service cloud.firestore {
           'parentConsentEmail',
           'signup_bonus_given',
           'signup_bonus_granted_at',
+          // 맛보기 표시(taste_trial.js). 서버만 쓴다.
+          'taste_trial',
+          'taste_trial_granted_at',
           // 서버 세션 장부 필드(billing_session.js). 앱이 쓰면 동시 세션·유예 제한을 우회한다.
           'activeBillingSessionId',
           'lastGraceAtMs'
@@ -159,6 +162,9 @@ service cloud.firestore {
             'parentConsentEmail',
             'signup_bonus_given',
             'signup_bonus_granted_at',
+            // 맛보기 표시(taste_trial.js). 서버만 쓴다.
+            'taste_trial',
+            'taste_trial_granted_at',
             // 서버 세션 장부 필드(billing_session.js). 앱이 쓰면 동시 세션·유예 제한을 우회한다.
             'activeBillingSessionId',
             'lastGraceAtMs'
