@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show DateTimeRange;
 
 class DuoBoardClaim {
   const DuoBoardClaim({required this.roomId, required this.ownerUid})
@@ -116,11 +117,11 @@ class DuoBoardService {
       );
 
   static Stream<DuoBoardPromo> watchPromo() => FirebaseFirestore.instance
-      .collection('app_config')
-      .doc('duo_board_promo')
-      .snapshots()
-      .map((snap) => DuoBoardPromo.fromData(snap.data()))
-      .handleError((Object error) {
+          .collection('app_config')
+          .doc('duo_board_promo')
+          .snapshots()
+          .map((snap) => DuoBoardPromo.fromData(snap.data()))
+          .handleError((Object error) {
         debugPrint('[DuoBoard] promo config unavailable: $error');
       });
 
@@ -198,7 +199,8 @@ class DuoBoardService {
       required String mode,
       required String directLanguage,
       required String availability,
-      int pushHours = 0}) async {
+      int pushHours = 0,
+      DateTimeRange? pushSchedule}) async {
     final result = await _functions.httpsCallable('publishDuoBoardPost').call({
       'roomId': roomId,
       'historyPath': historyPath,
@@ -208,16 +210,25 @@ class DuoBoardService {
       'directLanguage': directLanguage,
       'availability': availability,
       'pushHours': pushHours,
+      if (pushSchedule != null) ...{
+        'pushStartsAtMillis': pushSchedule.start.millisecondsSinceEpoch,
+        'pushEndsAtMillis': pushSchedule.end.millisecondsSinceEpoch,
+      },
     }).timeout(const Duration(seconds: 15));
     return Map<String, dynamic>.from(result.data as Map)['postId'].toString();
   }
 
   /// 올린 글의 푸시 받기 시간을 바꾼다. 0보다 크면 글도 활성으로 켜진다.
-  static Future<void> setPushWindow(String postId, int hours) async {
-    await _functions
-        .httpsCallable('setDuoBoardPushWindow')
-        .call({'postId': postId, 'hours': hours}).timeout(
-            const Duration(seconds: 12));
+  static Future<void> setPushWindow(String postId, int hours,
+      {DateTimeRange? schedule}) async {
+    await _functions.httpsCallable('setDuoBoardPushWindow').call({
+      'postId': postId,
+      'hours': hours,
+      if (schedule != null) ...{
+        'pushStartsAtMillis': schedule.start.millisecondsSinceEpoch,
+        'pushEndsAtMillis': schedule.end.millisecondsSinceEpoch,
+      },
+    }).timeout(const Duration(seconds: 12));
   }
 
   static Future<void> withdrawPost(String postId) async {
@@ -240,11 +251,16 @@ class DuoBoardService {
   static Future<bool> setPostVisibility(
     String postId, {
     required bool enabled,
+    bool preserveSchedule = false,
+    bool cancelSchedule = false,
   }) async {
-    final result = await _functions
-        .httpsCallable('setDuoBoardPostVisibility')
-        .call({'postId': postId, 'enabled': enabled}).timeout(
-            const Duration(seconds: 12));
+    final result =
+        await _functions.httpsCallable('setDuoBoardPostVisibility').call({
+      'postId': postId,
+      'enabled': enabled,
+      'preserveSchedule': preserveSchedule,
+      'cancelSchedule': cancelSchedule
+    }).timeout(const Duration(seconds: 12));
     return Map<String, dynamic>.from(result.data as Map)['discoverable'] ==
         true;
   }
@@ -262,7 +278,8 @@ class DuoBoardService {
         data?['active'] == true &&
         data?['state'] != 'reserved' &&
         data?['ownerPaused'] != true &&
-        data?['discoverable'] == true;
+        // Restoration can arm a future calendar slot without opening it now.
+        (data?['discoverable'] == true || data?['pushStartsAt'] is Timestamp);
   }
 
   static Future<DuoBoardClaim> claimNow(String postId) async {
@@ -311,7 +328,7 @@ class DuoBoardService {
       'online': true,
       'updatedAt': ServerValue.timestamp,
     }).timeout(const Duration(seconds: 8));
-    // The Firestore request expires independently after 30 seconds, so a slow
+    // The Firestore request has its own deadline, so a slow
     // onDisconnect registration must not prevent the request from being sent.
     unawaited(
       ref
@@ -341,6 +358,15 @@ class DuoBoardService {
     await _functions
         .httpsCallable('cancelDuoBoardRequest')
         .call({'requestId': requestId, 'attemptId': attemptId});
+  }
+
+  static Future<Map<String, dynamic>> expireRequest(String requestId) async {
+    final result =
+        await _functions.httpsCallable('declineDuoBoardRequest').call({
+      'requestId': requestId,
+      'reason': 'timeout',
+    }).timeout(const Duration(seconds: 5));
+    return Map<String, dynamic>.from(result.data as Map);
   }
 
   static Future<void> declineRequest(String requestId,

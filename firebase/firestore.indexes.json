@@ -1,6 +1,22 @@
 {
   "indexes": [
     {
+      "collectionGroup": "duo_board_requests",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "status", "order": "ASCENDING"},
+        {"fieldPath": "expiresAt", "order": "ASCENDING"}
+      ]
+    },
+    {
+      "collectionGroup": "duo_board_posts",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "state", "order": "ASCENDING"},
+        {"fieldPath": "reservedAt", "order": "ASCENDING"}
+      ]
+    },
+    {
       "collectionGroup": "duo_board_posts",
       "queryScope": "COLLECTION",
       "fields": [
