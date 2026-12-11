@@ -1736,6 +1736,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       ),
     );
     if (confirmed != true || !mounted || _isExiting) return;
+    // 서버 응답보다 먼저 세운다. 기다리는 사이에 상대가 나가 종료가 시작돼도
+    // 이 통화가 저장되지 않아야 한다.
+    _discardReportedCall = true;
     var reported = false;
     try {
       await DuoBoardService.reportPartner(roomId);
@@ -2181,6 +2184,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   }
 
   bool _isExiting = false;
+  // 🚩 신고하고 나가는 중. 이 통화는 내 공부방에 남기지 않는다.
+  bool _discardReportedCall = false;
   int _turnCounter = 0;
   int _duoConversationTurnCounter = 0;
 
@@ -6688,6 +6693,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     final bool defer = deferTarget ?? (mode == kDuoModeDirect);
     // 타겟을 미루는 줄은 원문이 본문이다. 아니면 타겟이 본문이다.
     if (defer ? original.trim().isEmpty : target.trim().isEmpty) return;
+    if (_discardReportedCall) return;
     // 방을 나간 뒤 늦게 도착한 전사가 지워진 히스토리를 되살리지 않게 막는다.
     if (_isExiting && !(mode == kDuoModeDirect && _directFlushing)) {
       _lgDuo('[HISTORY]', 'save_skipped reason=exiting role=$role');
@@ -8002,7 +8008,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     }
     if (isInviteGuest) {
       await AppsFlyerManager.markDuoInviteCompleted(guestRoomId);
-      _rememberGuestHandoffClaim(guestRoomId);
+      // 🚩 신고한 통화는 나중에 로그인해도 되찾지 않는다.
+      if (!_discardReportedCall) _rememberGuestHandoffClaim(guestRoomId);
     }
     _stopDuoBilling();
 
@@ -8028,7 +8035,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     //   올라올 때까지 기다려야 하는데(최대 20초), 그동안 나가기 화면을 붙잡고
     //   있으면 안 된다. 내 마지막 발화는 위 `_stopDirectCall`이 이미 흘려보냈다.
     final String? canonRoomId = _isDirectMode ? _currentRoomId : null;
-    if (canonRoomId != null && _myUid.isNotEmpty) {
+    if (_discardReportedCall) {
+      // 🚩 지울 기록이라 정돈하지 않는다.
+    } else if (canonRoomId != null && _myUid.isNotEmpty) {
       // 게스트는 방을 만들 때 roomId를 몰랐을 수 있다. 여기서 채운다.
       unawaited(_myHistoryRef
               ?.update(<String, dynamic>{kDuoRoomIdField: canonRoomId}) ??
@@ -8082,7 +8091,10 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     //   ⚠️ **통역 전용이다.** 직접 대화는 canonical이 개인 기록을 갈아 끼우므로
     //   (`buildDuoCanonical`) 여기서 걸면 곧 덮일 글을 고치게 된다 — 그쪽은
     //   canonical이 적용된 뒤에 자리를 잡아야 하고, 이번 판 범위가 아니다.
-    if (!_isDirectMode && _myHistoryRef != null && _openAiKey.isNotEmpty) {
+    if (!_discardReportedCall &&
+        !_isDirectMode &&
+        _myHistoryRef != null &&
+        _openAiKey.isNotEmpty) {
       DuoFinalTranscriptionRunner.instance.start(
         historyRef: _myHistoryRef!,
         apiKey: _openAiKey,
@@ -8132,7 +8144,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       }
     }
 
-    if (_myHistoryRef != null && !preservePublishedRoom) {
+    if (_discardReportedCall) {
+      await _discardReportedHistory(keepRoom: preservePublishedRoom);
+    } else if (_myHistoryRef != null && !preservePublishedRoom) {
       // 두 방식 다 말풍선을 만들지 않는다. 실제로 저장한 메시지 수로만
       // 판단해야 히스토리가 통째로 지워지지 않는다.
       if (_historyMessageCount == 0) {
@@ -8163,6 +8177,31 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           'elapsedMs=${DateTime.now().difference(finalizeStartedAt).inMilliseconds} '
           'historyLines=$_historyMessageCount',
     );
+  }
+
+  /// 🚩 신고한 통화의 내 기록을 지운다. 게시판에 올린 글이 아직 살아 있으면
+  /// 그 글이 이 방 문서를 가리키므로 문서는 두고 대화 줄만 지운다.
+  Future<void> _discardReportedHistory({required bool keepRoom}) async {
+    // 나가는 화면이 이 값으로 "남은 대화 없음"을 판단한다.
+    _historyMessageCount = 0;
+    _summaryLines.clear();
+    final ref = _myHistoryRef;
+    if (ref == null) return;
+    try {
+      final lines = await ref
+          .collection('messages')
+          .get()
+          .timeout(const Duration(seconds: 6));
+      await Future.wait(lines.docs.map((doc) => doc.reference.delete()))
+          .timeout(const Duration(seconds: 6));
+      if (keepRoom) {
+        await ref.update({'msg_count': 0, 'last_message': ''});
+      } else {
+        await ref.delete();
+      }
+    } catch (error) {
+      _lgDuo('[REPORT]', 'discard_failed=${error.runtimeType}');
+    }
   }
 
   void _releasePartnerPays() {
