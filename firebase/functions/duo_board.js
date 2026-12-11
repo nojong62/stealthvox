@@ -26,6 +26,7 @@ const PUSH_HOURS = [0, 1, 2, 4, 8];
 // 앱을 여는 시간까지 기다린다.
 const IN_APP_REQUEST_WAIT_MS = 2 * 60 * 1000;
 const PUSH_REQUEST_WAIT_MS = 3 * 60 * 1000;
+const LEGACY_HOST_PROMPT_MS = 25 * 1000;
 
 function text(value, max) {
   const out = String(value || '').trim().replace(/\s+/g, ' ');
@@ -674,7 +675,9 @@ exports.openDuoBoardRequest = functions.https.onCall(async (data, context) => {
   }
 });
 
-async function finishDuoBoardRequest(requestRef, {uid, internal = false, reason}) {
+async function finishDuoBoardRequest(requestRef, {
+  uid, internal = false, reason, legacyHostPrompt = false,
+}) {
   return db().runTransaction(async tx => {
     const request = await tx.get(requestRef);
     if (!request.exists || (!internal && request.get('ownerUid') !== uid &&
@@ -686,15 +689,25 @@ async function finishDuoBoardRequest(requestRef, {uid, internal = false, reason}
       ...(status === 'matched' && request.get('requesterUid') === uid
         ? {roomId: request.get('roomId'), ownerUid: request.get('ownerUid')} : {})};
     const deadline = millis(request.get('expiresAt'));
-    if (reason === 'timeout' && (deadline == null || Date.now() < deadline)) {
+    const createdAt = millis(request.get('createdAt'));
+    const now = Date.now();
+    const deadlineReached = deadline != null && now >= deadline;
+    // An older host dialog closes on its own after 25s and cannot accept
+    // thereafter. Release the pending request, but don't hide the post before
+    // the server deadline. Never let the requester shorten that deadline.
+    const legacyDialogClosed = reason === 'timeout' && legacyHostPrompt &&
+      uid === request.get('ownerUid') && createdAt != null &&
+      now >= createdAt + LEGACY_HOST_PROMPT_MS;
+    if (reason === 'timeout' && !deadlineReached && !legacyDialogClosed) {
       return {declined: false, status};
     }
+    const hideOnTimeout = reason === 'timeout' && deadlineReached;
     const requesterRef = db().collection('duo_board_requesters').doc(request.get('requesterUid'));
     const runtimeRef = db().collection('duo_board_runtime').doc(request.get('postId'));
     const postRef = db().collection('duo_board_posts').doc(request.get('postId'));
     const [requester, runtime, post] = await Promise.all([
       tx.get(requesterRef), tx.get(runtimeRef),
-      reason === 'timeout' ? tx.get(postRef) : Promise.resolve(null),
+      hideOnTimeout ? tx.get(postRef) : Promise.resolve(null),
     ]);
     const respondedAt = admin.firestore.FieldValue.serverTimestamp();
     tx.update(requestRef, {status: reason, respondedAt});
@@ -726,6 +739,7 @@ exports.declineDuoBoardRequest = functions.https.onCall(async (data, context) =>
   if (!requestId) throw new functions.https.HttpsError('invalid-argument', 'requestId가 필요합니다.');
   return finishDuoBoardRequest(db().collection('duo_board_requests').doc(requestId), {
     uid, reason: data.reason === 'timeout' ? 'timeout' : 'busy',
+    legacyHostPrompt: data.deadlineAware == null,
   });
 });
 

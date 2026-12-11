@@ -327,7 +327,7 @@ class DuoBoardPushService {
         await _open(requestId, context);
       } else if (choice != 'closed') {
         await DuoBoardService.declineRequest(requestId,
-            reason: choice == 'busy' ? 'busy' : 'timeout');
+            reason: choice == 'busy' ? 'busy' : 'timeout', deadlineAware: true);
       }
     } catch (error) {
       debugPrint('[DuoBoard] request prompt failed: ${error.runtimeType}');

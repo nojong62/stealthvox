@@ -370,10 +370,11 @@ class DuoBoardService {
   }
 
   static Future<void> declineRequest(String requestId,
-      {required String reason}) async {
+      {required String reason, bool deadlineAware = false}) async {
     await _functions.httpsCallable('declineDuoBoardRequest').call({
       'requestId': requestId,
       'reason': reason,
+      if (deadlineAware) 'deadlineAware': true,
     });
   }
 }
