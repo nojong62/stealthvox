@@ -221,3 +221,49 @@ test('background host gets a three-minute deadline and a push with the same expi
   assert.equal(sent.length, 2);
   assert.ok(sent[1].message.android.ttl <= 90000);
 });
+
+test('legacy host dialog closes early without hiding the post; modern deadlines stay intact', async () => {
+  const now = Date.now();
+  const uid = 'legacy_prompt_host';
+  const viewer = 'legacy_prompt_viewer';
+  const postId = 'legacy_prompt_room';
+  const other = 'legacy_other_room';
+  for (const id of [postId, other]) {
+    await db.doc('duo_board_posts/' + id).set({
+      ownerUid: uid, active: true, state: 'active', discoverable: true,
+      ownerIsMember: true, mode: 'interpreter',
+    });
+    await db.doc('duo_board_runtime/' + id).set({ownerUid: uid, roomId: id});
+    await db.doc('duo_sessions/' + id).set({hostUid: uid, isDuoEnabled: true});
+  }
+  await admin.database().ref('duo_board_hosts/' + uid + '/device').set({
+    foreground: true, lastSeen: now,
+  });
+  const first = await requestDuoBoardPost.run({postId}, context(viewer));
+  // Old requester and FCM clients use the post id as their request id.
+  assert.equal(first.requestId, postId);
+  const finish = (requestId, as, extra = {}) => declineDuoBoardRequest.run({
+    requestId, reason: 'timeout', ...extra,
+  }, context(as));
+  assert.equal((await finish(first.requestId, uid)).status, 'waiting');
+  const request = db.doc('duo_board_requests/' + first.requestId);
+  await request.update({createdAt: ts(now - 26000)});
+  assert.equal((await finish(first.requestId, viewer)).status, 'waiting');
+  assert.equal((await finish(first.requestId, uid, {deadlineAware: true})).status, 'waiting');
+  assert.equal((await finish(first.requestId, uid)).status, 'timeout');
+  assert.equal((await request.get()).get('status'), 'timeout');
+  const posted = await db.doc('duo_board_posts/' + postId).get();
+  assert.equal(posted.get('discoverable'), true);
+  assert.equal(posted.get('noResponseHiddenAt'), undefined);
+  assert.equal((await db.doc('duo_board_runtime/' + postId).get()).get('pendingRequestId'), undefined);
+
+  const next = await requestDuoBoardPost.run({postId: other, attemptId: 'legacy_then_modern'},
+      context(viewer));
+  assert.equal(next.viaPush, false);
+  const nextRequest = db.doc('duo_board_requests/' + next.requestId);
+  await nextRequest.update({createdAt: ts(now - 26000)});
+  assert.equal((await finish(next.requestId, uid, {deadlineAware: true})).status, 'waiting');
+  await nextRequest.update({expiresAt: ts(Date.now() - 1)});
+  assert.equal((await finish(next.requestId, uid, {deadlineAware: true})).status, 'timeout');
+  assert.ok((await db.doc('duo_board_posts/' + other).get()).get('noResponseHiddenAt'));
+});
