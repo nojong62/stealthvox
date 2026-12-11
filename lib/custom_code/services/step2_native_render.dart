@@ -31,6 +31,10 @@ const String kStep2NativeRenderMarker = 'step2_native_render';
 /// 🌐 [TWO-LANG] Duo 직접 대화에서 배울 언어로 말한 줄을 대화 언어로 옮긴 표시.
 const String kDuoNativeRenderMarker = 'duo_native_render';
 
+/// ✨ [SAME-LANG] Duo 직접 대화에서 대화 언어 == 배울 언어일 때, 말한 문장을
+///   자연스럽게 다듬어 배울글로 만든 표시.
+const String kDuoSameLangPolishMarker = 'duo_same_lang_polish';
+
 /// 🌐 [TWO-LANG] 서클톡·시나리오톡(기본 모드)에서 배울 언어가 섞인 유저 줄 표시.
 ///   공부방은 원문 칸이 대화 언어라서 이 줄은 대화 언어로 옮긴다.
 const String kTwoLangField = 'two_lang';
