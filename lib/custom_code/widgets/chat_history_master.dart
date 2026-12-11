@@ -2132,18 +2132,21 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
       final targetLanguage = (_sessionTargetLang ?? 'English').trim();
       final sourceName =
           sourceLanguage.trim().isEmpty ? 'English' : sourceLanguage.trim();
-      // 원문과 타겟이 같은 언어면 번역할 게 없다. 방 단위 판정(_recordSameLang)에
-      // 더해 줄 단위 출발 언어도 본다 — Duo 직접 대화는 줄마다 언어가 다르다.
-      final sameLanguage = _recordSameLang == true ||
-          _normLangCode(sourceName) == _normLangCode(targetLanguage);
-      String targetText = source;
-      // ✨ [SAME-LANG] 영어로 말하며 영어를 배우는 통화다. 그대로 베끼면 서툰
-      //   문장이 모범 문장 자리에 앉으므로 배울글만 다듬는다(원문은 그대로).
-      final bool polishSameLang = _recordSameLang == true &&
+      // 원문과 타겟이 같은 언어면 번역할 게 없다. Duo 직접 대화는 줄마다 언어가
+      // 달라 **그 줄의 언어만** 본다 — 내 설정이 영어·영어여도 상대의 한국어
+      // 줄은 번역해야 한다. 다른 모드는 방 단위 판정(_recordSameLang)도 본다.
+      final bool directLine =
           ((cachedDoc?.data() as Map<String, dynamic>?)?['duo_mode'] ?? '')
                   .toString()
                   .trim() ==
               'direct';
+      final sameLanguage = (!directLine && _recordSameLang == true) ||
+          _normLangCode(sourceName) == _normLangCode(targetLanguage);
+      String targetText = source;
+      // ✨ [SAME-LANG] 영어로 말하며 영어를 배우는 통화다. 그대로 베끼면 서툰
+      //   문장이 모범 문장 자리에 앉으므로 배울글만 다듬는다(원문은 그대로).
+      final bool polishSameLang =
+          directLine && sameLanguage && _recordSameLang == true;
       // 문맥으로 되살린 원문. 교정할 게 없으면 source와 같게 돌아온다.
       String repairedOriginal = '';
       // 🎨 [AI-STYLE] 로비에서 고른 스타일. 영어 타겟이 아니면 빈 문자열이라
@@ -4966,12 +4969,12 @@ RULES — follow exactly:
         //  2) 언어값이 없는 레거시 기록은 전역 설정이 아니라
         //     original/translated 텍스트가 정규화 후 완전히 동일할 때만 중복 처리한다.
         final bool? recSame = _recordSameLang;
-        // ✨ [SAME-LANG] 다듬은 줄은 두 문장이 다르므로 둘 다 보여 준다.
-        final bool polishedDiffers =
-            data['target_generated_by'] == kDuoSameLangPolishMarker &&
-                translated.isNotEmpty &&
-                _normLangText(original) != _normLangText(translated);
-        final bool collapseSame = !polishedDiffers &&
+        // ✨ [SAME-LANG] Duo 직접 대화에서 다듬었거나 번역한 줄은 두 문장이
+        // 다르므로 같은 언어 방이어도 둘 다 보여 준다.
+        final bool directLineDiffers = data['duo_mode'] == 'direct' &&
+            translated.isNotEmpty &&
+            _normLangText(original) != _normLangText(translated);
+        final bool collapseSame = !directLineDiffers &&
             (recSame ??
                 (translated.isNotEmpty &&
                     original.isNotEmpty &&
