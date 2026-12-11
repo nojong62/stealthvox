@@ -246,12 +246,16 @@ class DuoBoardPushService {
       if (data['status'] == 'waiting' &&
           expires is Timestamp &&
           expires.toDate().isAfter(now)) {
-        unawaited(_prompt(doc.id, context()));
+        unawaited(_prompt(doc.id, context(), expiresAt: expires));
       }
     }
   }
 
-  static Future<void> _prompt(String requestId, BuildContext context) async {
+  static Future<void> _prompt(
+    String requestId,
+    BuildContext context, {
+    Timestamp? expiresAt,
+  }) async {
     if (_handledRequests.contains(requestId) || !context.mounted) return;
     _handledRequests.add(requestId);
     if (DuoBoardService.awaitingOwnRequest) {
@@ -267,14 +271,28 @@ class DuoBoardPushService {
     }
     final copy = DuoInviteCopy.forSystemLocale();
     Timer? timeout;
+    StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? requestWatch;
     try {
-      final choice = await showDialog<String>(
+      if (expiresAt == null) {
+        final request = await FirebaseFirestore.instance
+            .collection('duo_board_requests')
+            .doc(requestId)
+            .get()
+            .timeout(const Duration(seconds: 5));
+        final data = request.data();
+        final deadline = data?['expiresAt'];
+        if (data?['status'] != 'waiting' || deadline is! Timestamp) return;
+        expiresAt = deadline;
+      }
+      final remaining = expiresAt.toDate().difference(DateTime.now());
+      if (!context.mounted || remaining <= Duration.zero) return;
+
+      final navigator = Navigator.of(context, rootNavigator: true);
+      final route = DialogRoute<String>(
         context: context,
         barrierDismissible: false,
+        themes: InheritedTheme.capture(from: context, to: navigator.context),
         builder: (dialogContext) {
-          timeout = Timer(const Duration(seconds: 25), () {
-            if (dialogContext.mounted) Navigator.pop(dialogContext, 'timeout');
-          });
           return AlertDialog(
             title: Text(copy['requestArrived']),
             actions: [
@@ -290,15 +308,32 @@ class DuoBoardPushService {
           );
         },
       );
+      final result = navigator.push(route);
+      timeout = Timer(remaining, () {
+        if (route.isActive) navigator.removeRoute(route, 'timeout');
+      });
+      requestWatch = DuoBoardService.watchRequest(requestId).listen((snapshot) {
+        if (!snapshot.metadata.isFromCache &&
+            snapshot.data()?['status'] != 'waiting' &&
+            route.isActive) {
+          navigator.removeRoute(route, 'closed');
+        }
+      }, onError: (Object error) {
+        debugPrint('[DuoBoard] request prompt watch failed: ${error.runtimeType}');
+      });
+      final choice = await result;
       if (choice == 'accept') {
         if (!context.mounted) return;
         await _open(requestId, context);
-      } else {
+      } else if (choice != 'closed') {
         await DuoBoardService.declineRequest(requestId,
             reason: choice == 'busy' ? 'busy' : 'timeout');
       }
+    } catch (error) {
+      debugPrint('[DuoBoard] request prompt failed: ${error.runtimeType}');
     } finally {
       timeout?.cancel();
+      unawaited(requestWatch?.cancel());
       // FCM and Firestore can deliver the same live request. Once it has been
       // handled, allow a later request for the same board post to be shown.
       _handledRequests.remove(requestId);

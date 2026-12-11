@@ -84,6 +84,7 @@ exports.setDuoBoardPostVisibility = duoBoard.setDuoBoardPostVisibility;
 exports.syncDuoBoardHostPresence = duoBoard.syncDuoBoardHostPresence;
 exports.completeDuoBoardPostOnJoin = duoBoard.completeDuoBoardPostOnJoin;
 exports.expireInactiveDuoBoardPosts = duoBoard.expireInactiveDuoBoardPosts;
+exports.recoverDuoBoardReservations = duoBoard.recoverDuoBoardReservations;
 exports.reportDuoPartner = duoBoard.reportDuoPartner;
 exports.setDuoBoardPushWindow = duoBoard.setDuoBoardPushWindow;
 const duoHistoryHandoff = require("./duo_history_handoff");

@@ -116,6 +116,84 @@ Future<int> duoBoardEnsurePushHours(BuildContext context, int hours) async {
   return 0;
 }
 
+bool _pushCopyIsKorean(BuildContext context) =>
+    View.of(context).platformDispatcher.locale.languageCode == 'ko';
+
+Future<DateTimeRange?> _pickPushSchedule(BuildContext context) async {
+  var now = DateTime.now();
+  final date = await showDatePicker(
+    context: context,
+    initialDate: now,
+    firstDate: now,
+    lastDate: now.add(const Duration(days: 30)),
+  );
+  if (date == null || !context.mounted) return null;
+  final start = await showTimePicker(
+    context: context,
+    helpText: _pushCopyIsKorean(context)
+        ? '참여를 받기 시작하는 시각'
+        : 'Start accepting requests',
+    initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 1))),
+  );
+  if (start == null || !context.mounted) return null;
+  final end = await showTimePicker(
+    context: context,
+    helpText:
+        _pushCopyIsKorean(context) ? '참여를 마감하는 시각' : 'Stop accepting requests',
+    initialTime: TimeOfDay(hour: (start.hour + 2) % 24, minute: start.minute),
+  );
+  if (end == null || !context.mounted) return null;
+  final startsAt =
+      DateTime(date.year, date.month, date.day, start.hour, start.minute);
+  var endsAt = DateTime(date.year, date.month, date.day, end.hour, end.minute);
+  if (endsAt.isBefore(startsAt)) {
+    final nextDay = DateTime(date.year, date.month, date.day + 1);
+    endsAt = DateTime(
+        nextDay.year, nextDay.month, nextDay.day, end.hour, end.minute);
+  }
+  now = DateTime.now();
+  if (!startsAt.isAfter(now) ||
+      !endsAt.isAfter(startsAt) ||
+      endsAt.difference(startsAt) > const Duration(hours: 24) ||
+      startsAt.difference(now) > const Duration(days: 30)) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+      content: Text(_pushCopyIsKorean(context)
+          ? '30일 이내의 미래 시작 시각과 종료 시각을 골라 주세요.'
+          : 'Choose a future start within 30 days and a later end time.'),
+    ));
+    return null;
+  }
+  return DateTimeRange(start: startsAt, end: endsAt);
+}
+
+String _pushSlotText(BuildContext context, DateTimeRange range) {
+  final l10n = MaterialLocalizations.of(context);
+  String fmt(DateTime time) =>
+      l10n.formatShortDate(time) +
+      ' ' +
+      l10n.formatTimeOfDay(TimeOfDay.fromDateTime(time));
+  return fmt(range.start) + ' ~ ' + fmt(range.end);
+}
+
+DateTimeRange? _postPushSchedule(Map<String, dynamic> data) {
+  final start = data['pushStartsAt'];
+  final end = data['pushUntil'];
+  if (start is! Timestamp || end is! Timestamp || end.compareTo(start) <= 0)
+    return null;
+  return DateTimeRange(start: start.toDate(), end: end.toDate());
+}
+
+bool _boardPostAvailable(Map<String, dynamic> data, DateTime now) {
+  if (data['noResponseHiddenAt'] != null ||
+      data['active'] != true ||
+      data['state'] == 'reserved' ||
+      data['ownerPaused'] == true) return false;
+  final slot = _postPushSchedule(data);
+  return slot == null
+      ? data['discoverable'] == true
+      : !now.isBefore(slot.start) && now.isBefore(slot.end);
+}
+
 /// 푸시 받기 시간 풀다운(끄기·1·2·4·8시간).
 class DuoBoardPushHoursPicker extends StatelessWidget {
   const DuoBoardPushHoursPicker({
@@ -228,6 +306,7 @@ class _DuoBoardComposerState extends State<_DuoBoardComposer> {
   final DuoInviteCopy copy = DuoInviteCopy.forSystemLocale();
   final TextEditingController topic = TextEditingController();
   int pushHours = DuoBoardService.defaultPushHours;
+  DateTimeRange? pushSchedule;
   bool saving = false;
   String? error;
 
@@ -248,7 +327,10 @@ class _DuoBoardComposerState extends State<_DuoBoardComposer> {
       error = null;
     });
     try {
-      final hours = await duoBoardEnsurePushHours(context, pushHours);
+      final schedule = pushSchedule;
+      final hours = await duoBoardEnsurePushHours(
+          context, schedule == null ? pushHours : 1);
+      if (schedule != null && hours == 0) return;
       if (!mounted) return;
       // Presence is best-effort. A slow/unavailable Realtime
       // Database must not prevent the Firestore post itself
@@ -276,9 +358,10 @@ class _DuoBoardComposerState extends State<_DuoBoardComposer> {
           mode: 'interpreter',
           directLanguage: '',
           availability: 'request',
-          pushHours: hours);
+          pushHours: schedule == null ? hours : 0,
+          pushSchedule: schedule);
       debugPrint('[DuoBoard] post published: $postId pushHours=$hours');
-      duoBoardLastPostedPushHours = hours;
+      duoBoardLastPostedPushHours = schedule == null ? hours : 0;
       if (mounted) Navigator.pop(context, true);
     } on FirebaseFunctionsException catch (publishError) {
       debugPrint('[DuoBoard] post publish failed: '
@@ -331,10 +414,34 @@ class _DuoBoardComposerState extends State<_DuoBoardComposer> {
                   OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
             ),
           ),
-          DuoBoardPushHoursPicker(
-            value: pushHours,
-            onChanged: (hours) => setState(() => pushHours = hours),
+          if (pushSchedule == null)
+            DuoBoardPushHoursPicker(
+              value: pushHours,
+              onChanged: (hours) => setState(() => pushHours = hours),
+            ),
+          TextButton.icon(
+            icon: const Icon(Icons.event_available_outlined),
+            label: Text(pushSchedule == null
+                ? (_pushCopyIsKorean(context)
+                    ? '날짜·시간 예약'
+                    : 'Schedule date and time')
+                : _pushSlotText(context, pushSchedule!)),
+            onPressed: saving
+                ? null
+                : () async {
+                    final selected = await _pickPushSchedule(context);
+                    if (mounted && selected != null)
+                      setState(() => pushSchedule = selected);
+                  },
           ),
+          if (pushSchedule != null)
+            TextButton(
+              onPressed:
+                  saving ? null : () => setState(() => pushSchedule = null),
+              child: Text(_pushCopyIsKorean(context)
+                  ? '지금부터 받기로 변경'
+                  : 'Use immediate hours'),
+            ),
           const SizedBox(height: 12),
           SizedBox(
               width: double.infinity,
@@ -369,12 +476,21 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
   DuoBoardPromo _promo = DuoBoardPromo.closed;
   bool _promoLoaded = false;
   StreamSubscription<DuoBoardPromo>? _promoSubscription;
+  Timer? _pushBoundaryTimer;
+  DateTime? _nextPushBoundary;
   DuoInviteCopy get _copy => DuoInviteCopy.forSystemLocale();
 
   @override
   void initState() {
     super.initState();
     _postsStream = DuoBoardService.watchPosts();
+    // Purely local: no polling of Firestore. Rebuild only at a window boundary.
+    _pushBoundaryTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final boundary = _nextPushBoundary;
+      if (mounted && boundary != null && !DateTime.now().isBefore(boundary)) {
+        setState(() => _nextPushBoundary = null);
+      }
+    });
     _promoSubscription = DuoBoardService.watchPromo().listen((promo) {
       if (mounted) {
         setState(() {
@@ -387,6 +503,7 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
 
   @override
   void dispose() {
+    _pushBoundaryTimer?.cancel();
     _promoSubscription?.cancel();
     super.dispose();
   }
@@ -526,6 +643,26 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
     }
   }
 
+  Future<void> _editPushSchedule(String postId) async {
+    final schedule = await _pickPushSchedule(context);
+    if (schedule == null || !mounted) return;
+    if (await duoBoardEnsurePushHours(context, 1) == 0 || !mounted) return;
+    setState(() {
+      _claiming = postId;
+      _error = null;
+    });
+    try {
+      await DuoBoardService.setPushWindow(postId, 0, schedule: schedule);
+    } on FirebaseFunctionsException catch (error) {
+      if (mounted)
+        setState(() => _error = error.message ?? _copy['visibilityFailed']);
+    } catch (_) {
+      if (mounted) setState(() => _error = _copy['visibilityFailed']);
+    } finally {
+      if (mounted) setState(() => _claiming = null);
+    }
+  }
+
   /// 내 글의 푸시 받기 남은 시간("1:45"). 꺼져 있거나 끝났으면 null.
   String? _pushLeftLabel(Map<String, dynamic> data) {
     final until = data['pushUntil'];
@@ -597,6 +734,7 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
         await DuoBoardService.setPostVisibility(
           postId,
           enabled: nextVisible,
+          cancelSchedule: true,
         );
       }
       Future<void>.delayed(const Duration(milliseconds: 800), () {
@@ -685,15 +823,35 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
                   return const Center(child: CircularProgressIndicator());
                 }
                 final allDocs = snapshot.data!.docs;
+                final now = DateTime.now();
+                DateTime? nextBoundary;
+                for (final doc in allDocs) {
+                  final slot = _postPushSchedule(doc.data());
+                  if (slot == null) continue;
+                  for (final boundary in [slot.start, slot.end]) {
+                    if (now.isBefore(boundary) &&
+                        (nextBoundary == null ||
+                            boundary.isBefore(nextBoundary))) {
+                      nextBoundary = boundary;
+                    }
+                  }
+                }
+                _nextPushBoundary = nextBoundary;
                 final uid = FirebaseAuth.instance.currentUser?.uid;
                 final docs = allDocs.where((doc) {
                   final data = doc.data();
                   final mine = data['ownerUid'] == uid;
-                  final available = data['discoverable'] == true;
+                  if (!mine && data['noResponseHiddenAt'] != null) return false;
+                  final available = _boardPostAvailable(data, now);
+                  final slot = _postPushSchedule(data);
+                  final upcoming = slot != null &&
+                      now.isBefore(slot.start) &&
+                      data['ownerPaused'] != true;
                   final isOpenInvitation = data['state'] != 'reserved';
                   if (!mine &&
                       !duoBoardPostOwnerIsMember(data) &&
-                      (FirebaseAuth.instance.currentUser?.isAnonymous ?? true)) {
+                      (FirebaseAuth.instance.currentUser?.isAnonymous ??
+                          true)) {
                     // 비회원 글은 회원만 본다. 비회원끼리는 통화하지 않는다.
                     return false;
                   }
@@ -701,11 +859,12 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
                     // 비회원 글은 지금 받을 수 있을 때만 보인다. 꺼진 비회원
                     // 글은 대부분 주인이 떠났거나(기존 계정 로그인 등) 홍보가
                     // 끝난 글이라 기다려도 열리지 않는다.
-                    return available &&
+                    return (available || upcoming) &&
                         (!_promoLoaded || _promo.guestPostsEnabled);
                   }
                   return mine ||
                       available ||
+                      upcoming ||
                       (widget.showInactivePosts && isOpenInvitation);
                 }).toList();
                 docs.sort((a, b) {
@@ -717,11 +876,7 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
                     Map<String, dynamic> data,
                   ) {
                     final pending = _pendingVisibility[doc.id];
-                    return pending ??
-                        (data['active'] == true &&
-                            data['state'] != 'reserved' &&
-                            data['discoverable'] == true &&
-                            data['ownerPaused'] != true);
+                    return pending ?? _boardPostAvailable(data, now);
                   }
 
                   final activeOrder = (isVisible(b, bData) ? 1 : 0)
@@ -774,12 +929,14 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
                                 // Show availability confirmed by the server;
                                 // login recovery may still be in progress.
                                 final available = pendingVisibility ??
-                                    (mine
-                                        ? data['active'] == true &&
-                                            data['state'] != 'reserved' &&
-                                            data['discoverable'] == true &&
-                                            data['ownerPaused'] != true
-                                        : data['discoverable'] == true);
+                                    _boardPostAvailable(data, now);
+                                final slot = _postPushSchedule(data);
+                                final noResponseHidden =
+                                    data['noResponseHiddenAt'] != null;
+                                final scheduleIsPending = slot != null &&
+                                    now.isBefore(slot.end) &&
+                                    !noResponseHidden &&
+                                    data['ownerPaused'] != true;
                                 final enabled =
                                     !mine && available && _claiming == null;
                                 final readable = mine || _claiming == null;
@@ -876,6 +1033,28 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
                                                         ),
                                                       ),
                                                     if (mine &&
+                                                        noResponseHidden)
+                                                      Text(
+                                                        _pushCopyIsKorean(
+                                                                context)
+                                                            ? '정해진 시간 안에 응답이 없어 초대글을 게시판에서 내렸어요. 통화할 수 있을 때 다시 올려 주세요.'
+                                                            : 'Your invitation was hidden after no response. Turn it back on when you can talk.',
+                                                        style: const TextStyle(
+                                                            color: Color(
+                                                                0xFFFBBF24),
+                                                            fontSize: 11),
+                                                      ),
+                                                    if (slot != null &&
+                                                        !noResponseHidden)
+                                                      Text(
+                                                          _pushSlotText(
+                                                              context, slot),
+                                                          style: const TextStyle(
+                                                              color: Colors
+                                                                  .white70,
+                                                              fontSize: 11)),
+                                                    if (mine &&
+                                                        slot == null &&
                                                         _pushLeftLabel(data) !=
                                                             null)
                                                       Padding(
@@ -900,13 +1079,15 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
                                               const SizedBox(width: 12),
                                               if (mine)
                                                 IconButton(
-                                                  tooltip: available
+                                                  tooltip: available ||
+                                                          scheduleIsPending
                                                       ? _copy['deactivatePost']
                                                       : _copy['activatePost'],
                                                   onPressed: _claiming == null
-                                                      ? () =>
-                                                          _togglePostVisibility(
-                                                              doc.id, available)
+                                                      ? () => _togglePostVisibility(
+                                                          doc.id,
+                                                          available ||
+                                                              scheduleIsPending)
                                                       : null,
                                                   icon: Icon(
                                                     Icons.circle,
@@ -964,6 +1145,23 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
                                                   ),
                                                 ),
                                               if (mine) ...[
+                                                IconButton(
+                                                  tooltip: _pushCopyIsKorean(
+                                                          context)
+                                                      ? '날짜·시간 예약'
+                                                      : 'Schedule date and time',
+                                                  onPressed: _claiming ==
+                                                              null &&
+                                                          data['state'] !=
+                                                              'reserved'
+                                                      ? () => _editPushSchedule(
+                                                          doc.id)
+                                                      : null,
+                                                  icon: const Icon(
+                                                      Icons.event_outlined,
+                                                      size: 19),
+                                                  color: Colors.white70,
+                                                ),
                                                 IconButton(
                                                   tooltip: _copy['deletePost'],
                                                   onPressed: _claiming == null
@@ -1122,7 +1320,54 @@ class _DuoWaitingDialog extends StatefulWidget {
 class _DuoWaitingDialogState extends State<_DuoWaitingDialog> {
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _subscription;
   Timer? _timer;
-  bool _matched = false;
+  bool _resolved = false;
+  bool _deadlineReached = false;
+
+  void _closeWithNotice(String message) {
+    if (!mounted || _resolved) return;
+    _resolved = true;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    Navigator.pop(context);
+    messenger?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  String _unansweredCopy() => _pushCopyIsKorean(context)
+      ? '초대자가 응답하지 않아 요청이 종료됐어요. 다른 초대에 참여해 보세요.'
+      : 'The host did not respond. You can try another invitation.';
+
+  Future<void> _finalizeDeadline() async {
+    if (!mounted || _resolved) return;
+    _deadlineReached = true;
+    Map<String, dynamic>? result;
+    try {
+      result = await DuoBoardService.expireRequest(widget.requestId);
+    } catch (_) {
+      // If the phone is offline, the server sweep can still finalize the request.
+    }
+    if (!mounted || _resolved) return;
+    final status = result?['status'];
+    if (status == 'matched' &&
+        result?['roomId'] is String &&
+        result?['ownerUid'] is String) {
+      _resolved = true;
+      Navigator.pop(
+          context,
+          DuoBoardClaim(
+            roomId: result!['roomId'] as String,
+            ownerUid: result['ownerUid'] as String,
+          ));
+      return;
+    }
+    if (status == 'busy') {
+      _closeWithNotice(DuoInviteCopy.forSystemLocale()['hostBusy']);
+    } else if (status == 'timeout') {
+      _closeWithNotice(_unansweredCopy());
+    } else {
+      _closeWithNotice(_pushCopyIsKorean(context)
+          ? '응답 확인 시간이 끝났어요. 다른 초대에 참여해 보세요.'
+          : 'The wait is over. You can try another invitation.');
+    }
+  }
 
   @override
   void initState() {
@@ -1130,11 +1375,11 @@ class _DuoWaitingDialogState extends State<_DuoWaitingDialog> {
     _subscription =
         DuoBoardService.watchRequest(widget.requestId).listen((snap) {
       final data = snap.data();
-      if (!mounted) return;
+      if (!mounted || _resolved) return;
       if (data?['attemptId']?.toString() != widget.attemptId) return;
       final status = data?['status']?.toString();
       if (status == 'matched') {
-        _matched = true;
+        _resolved = true;
         Navigator.pop(
           context,
           DuoBoardClaim(
@@ -1146,25 +1391,23 @@ class _DuoWaitingDialogState extends State<_DuoWaitingDialog> {
           status == 'timeout' ||
           status == 'expired' ||
           status == 'cancelled') {
-        Navigator.pop(context);
         final copy = DuoInviteCopy.forSystemLocale();
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-              content: Text(status == 'busy'
-                  ? copy['hostBusy']
-                  : copy['hostNoResponse'])),
-        );
+        _closeWithNotice(status == 'busy'
+            ? copy['hostBusy']
+            : status == 'timeout'
+                ? _unansweredCopy()
+                : copy['hostNoResponse']);
       }
     });
     // 서버 만료 시각에 5초를 더 준다(시계 차이). 값이 없는 옛 서버면 35초.
     final untilExpiry =
         widget.expiresAtMillis - DateTime.now().millisecondsSinceEpoch;
-    final wait = untilExpiry > 0
-        ? Duration(milliseconds: untilExpiry + 5000)
+    final wait = widget.expiresAtMillis > 0
+        ? (untilExpiry < -5000
+            ? Duration.zero
+            : Duration(milliseconds: untilExpiry + 5000))
         : const Duration(seconds: 35);
-    _timer = Timer(wait, () {
-      if (mounted) Navigator.pop(context);
-    });
+    _timer = Timer(wait, () => unawaited(_finalizeDeadline()));
   }
 
   @override
@@ -1173,7 +1416,7 @@ class _DuoWaitingDialogState extends State<_DuoWaitingDialog> {
     _subscription?.cancel();
     unawaited(widget.presence.onDisconnect().cancel());
     unawaited(widget.presence.remove());
-    if (!_matched) {
+    if (!_resolved && !_deadlineReached) {
       unawaited(
           DuoBoardService.cancelRequest(widget.requestId, widget.attemptId));
     }
