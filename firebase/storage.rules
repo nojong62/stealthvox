@@ -13,6 +13,26 @@ service firebase.storage {
         && request.resource.size < 10 * 1024 * 1024
         && request.resource.contentType == 'audio/wav';
     }
+    match /duo_original_voice/{roomId}/{speaker}/{clip} {
+      function authorized() {
+        let grant = firestore.get(/databases/(default)/documents/duo_original_voice/$(roomId)).data;
+        let toUid = speaker == 'host' ? grant.partnerUid : grant.hostUid;
+        let historyId = speaker == 'host' ? grant.partnerHistoryId : grant.hostHistoryId;
+        let deleted = speaker == 'host'
+          ? grant.keys().hasAny(['partnerHistoryDeletedAt'])
+          : grant.keys().hasAny(['hostHistoryDeletedAt']);
+        return speaker in ['host', 'partner']
+          && grant.hostHistoryId != '' && grant.partnerHistoryId != ''
+          && grant.hostConsent.noticeVersion == 'local-language-practice-v2'
+          && grant.partnerConsent.noticeVersion == 'local-language-practice-v2'
+          && request.time < grant.localPlaybackUntil
+          && request.time < grant.expiresAt
+          && !deleted && !grant.keys().hasAny(['revokedAt'])
+          && request.auth.uid == toUid
+          && firestore.exists(/databases/(default)/documents/users/$(toUid)/chat_history/$(historyId));
+      }
+      allow get: if request.auth != null && authorized();
+    }
     match /users/{userId}/{allPaths=**} {
       allow read, write: if request.auth != null
         && request.auth.uid == userId;

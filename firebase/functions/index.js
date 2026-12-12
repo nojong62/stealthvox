@@ -62,6 +62,7 @@ function googleOAuthClient() {
 
 admin.initializeApp();
 const { interpretUtterance } = require("./duo_interpreter");
+const duoOriginalVoice = require("./duo_original_voice");
 const duoBoard = require("./duo_board");
 const secureAiGateway = require("./secure_ai_gateway");
 const memberRegistry = require("./member_registry");
@@ -72,6 +73,10 @@ const accountDiscovery = require("./account_discovery");
 // false. Existing direct/realtime functions keep their original regions and
 // implementations.
 exports.interpretUtterance = interpretUtterance;
+exports.allowDuoOriginalVoice = duoOriginalVoice.allowDuoOriginalVoice;
+exports.uploadDuoOriginalVoice = duoOriginalVoice.uploadDuoOriginalVoice;
+exports.deleteDuoOriginalVoiceForHistory = duoOriginalVoice.deleteDuoOriginalVoiceForHistory;
+exports.expireDuoOriginalVoice = duoOriginalVoice.expireDuoOriginalVoice;
 exports.publishDuoBoardPost = duoBoard.publishDuoBoardPost;
 exports.withdrawDuoBoardPost = duoBoard.withdrawDuoBoardPost;
 exports.claimDuoBoardPost = duoBoard.claimDuoBoardPost;
@@ -350,6 +355,12 @@ exports.createTurnCredential = functions
 exports.onUserDeleted = functions.auth.user().onDelete(async (user) => {
   const firestore = admin.firestore();
   const userRef = firestore.doc("users/" + user.uid);
+
+  try {
+    await duoOriginalVoice.revokeDuoOriginalVoiceForAccount(user.uid);
+  } catch (err) {
+    console.error(`[onUserDeleted] Error revoking Duo original voice for uid=${user.uid}:`, err);
+  }
 
   try {
     // Delete the user document and all nested collections.
