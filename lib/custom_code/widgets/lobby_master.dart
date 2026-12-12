@@ -28,7 +28,8 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'account_sheet.dart';
 import '/custom_code/actions/billing_ticker.dart';
-import 'dart:async'; // unawaited
+import 'dart:async';
+import '/custom_code/services/duo_invite_deferral.dart'; // unawaited
 import 'routine_mode_scenario_talk.dart' show TtsCache; // 캐시 정리 진입점
 import '/custom_code/services/ai_style.dart';
 import '/custom_code/services/real_member_registry.dart';
@@ -162,11 +163,17 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
 
   /// Install Referrer와 AppsFlyer 콜백 양쪽에서 호출해도 한 번만 이동한다.
   Future<bool> _routeToPendingDuoInvite() async {
-    if (!mounted || _routingDuoInvite || !_isDuoInvitePending) return false;
+    if (!mounted ||
+        ModalRoute.of(context)?.isCurrent == false ||
+        _routingDuoInvite ||
+        !_isDuoInvitePending) {
+      return false;
+    }
     _routingDuoInvite = true;
     final roomId = FFAppState().duoRoomId;
     final valid = await AppsFlyerManager.validatePendingDuoInvite();
     if (!mounted ||
+        ModalRoute.of(context)?.isCurrent == false ||
         !valid ||
         FFAppState().pendingInviteType != 'duo' ||
         FFAppState().duoRoomId != roomId) {
@@ -1670,6 +1677,20 @@ class AppsFlyerManager {
 
   /// Duo 초대 딥링크 처리 완료 후 증가하는 신호.
   static final ValueNotifier<int> duoInviteSignal = ValueNotifier<int>(0);
+  static final _duoInviteDeferral = DuoInviteDeferral();
+
+  static Object retainDuoInviteOwner({String? roomId}) =>
+      _duoInviteDeferral.retain(roomId: roomId);
+
+  static bool get hasDeferredDuoInvite => _duoInviteDeferral.hasWaiting;
+
+  static Future<void> releaseDuoInviteOwner(Object token) async {
+    final next = _duoInviteDeferral.release(token);
+    if (next == null) return;
+    // Let the old widget and any route replacement finish this frame.
+    await Future<void>.delayed(Duration.zero);
+    await handleDuoDeepLink(next.params);
+  }
 
   /// Google Play가 이번 설치에 기록한 초대를 AppsFlyer/Android 백업 상태보다
   /// 먼저 적용한다. 동일 referrer는 한 번만 소비해 일반 실행 때 재입장하지 않는다.
@@ -1883,10 +1904,15 @@ class AppsFlyerManager {
         return true;
       }
 
+      final invite = DeferredDuoInvite(inviterId: inviterId, roomId: roomId);
+      if (_duoInviteDeferral.deferIfBusy(invite)) return true;
       if (FirebaseAuth.instance.currentUser == null) {
         await FirebaseAuth.instance.signInAnonymously();
       }
+      if (_duoInviteDeferral.deferIfBusy(invite)) return true;
       await DuoBoardHostPresence.instance.prepareForIncomingInvite(roomId);
+      // A Duo screen may have opened while auth or board work was awaiting.
+      if (_duoInviteDeferral.deferIfBusy(invite)) return true;
       FFAppState().isGuestSession = true;
       FFAppState().inviterUid = inviterId;
       FFAppState().duoRoomId = roomId;

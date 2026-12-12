@@ -86,6 +86,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
   // ============================================================================
   // 0: 메뉴 화면, 1: Duo, 2: Circle Talk, 3: Roleplay, 4: Expand
   int? _currentMode;
+  late final VoidCallback _exitCurrentModeHandler;
   bool _circleSetupOpen = false;
   bool _isRecommendingCircle = false;
   int _circleRecommendationRetries = 0;
@@ -135,8 +136,12 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
         return t.isEmpty ? 'English' : t;
       },
     );
-    StealthRoomMaster.exitCurrentMode = () {
+    _exitCurrentModeHandler = () {
+      if (!mounted) return;
       setState(() {
+        _pendingDuoRoomId = null;
+        _boardHostRoomId = null;
+        _boardHostHistoryPath = null;
         _currentMode = null;
         _circleSetupOpen = false;
         _scenarioSetupOpen = false;
@@ -144,6 +149,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
       });
       unawaited(_refreshCirclePrewarmAfterExit());
     };
+    StealthRoomMaster.exitCurrentMode = _exitCurrentModeHandler;
     StealthRoomMaster.openBoardHostMatch = _openBoardHostMatch;
     AppsFlyerManager.duoInviteSignal.addListener(_onDuoInviteSignal);
     BillingTicker.instance.balanceExhausted.addListener(_onBalanceExhausted);
@@ -201,6 +207,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
       if (!mounted) return;
       dismissRoutesAbove(context);
       setState(() {
+        _pendingDuoRoomId = null;
         _boardHostRoomId = match.roomId;
         _boardHostHistoryPath = match.historyPath;
         _circleSetupOpen = false;
@@ -351,7 +358,11 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
 
   /// 딥링크 신호 수신 후 StealthRoom 메뉴에서 Duo로 진입한다.
   void _onDuoInviteSignal() {
-    if (!mounted) return;
+    if (!mounted ||
+        ModalRoute.of(context)?.isCurrent == false ||
+        _currentMode == 1) {
+      return;
+    }
     if (FFAppState().isGuestSession &&
         FFAppState().pendingInviteType == 'duo' &&
         FFAppState().duoRoomId.isNotEmpty) {
@@ -371,8 +382,13 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
     BillingTicker.instance.serverSessionTerminated
         .removeListener(_onServerSessionTerminated);
     WidgetsBinding.instance.removeObserver(this);
-    StealthRoomMaster.exitCurrentMode = null;
-    StealthRoomMaster.openBoardHostMatch = null;
+    if (identical(
+        StealthRoomMaster.exitCurrentMode, _exitCurrentModeHandler)) {
+      StealthRoomMaster.exitCurrentMode = null;
+    }
+    if (StealthRoomMaster.openBoardHostMatch == _openBoardHostMatch) {
+      StealthRoomMaster.openBoardHostMatch = null;
+    }
     _circleController.dispose();
     _situationController.dispose();
     _shortsUrlController.dispose();
@@ -1424,8 +1440,11 @@ Return ONLY valid JSON: {"name":"..."}.
         width: widget.width,
         height: widget.height,
         roomId: _pendingDuoRoomId,
-        hostRoomId: _boardHostRoomId ?? widget.hostRoomId,
-        hostHistoryPath: _boardHostHistoryPath ?? widget.hostHistoryPath,
+        hostRoomId:
+            _pendingDuoRoomId == null ? _boardHostRoomId ?? widget.hostRoomId : null,
+        hostHistoryPath: _pendingDuoRoomId == null
+            ? _boardHostHistoryPath ?? widget.hostHistoryPath
+            : null,
       );
     } else if (_currentMode == 3) {
       return RoutineModeScenarioTalk(

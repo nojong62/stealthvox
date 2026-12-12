@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 // DO NOT REMOVE OR MODIFY THE CODE ABOVE!
 
 import 'dart:async';
+import '/custom_code/services/duo_exit_history.dart';
 import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
@@ -2234,7 +2235,10 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   // ══════════════════════════════════════════════════════════════════
 
   /// 저장·정돈을 이미 끝냈는가. 두 번 돌면 빈 방 삭제와 정돈이 겹친다.
-  bool _sessionFinalized = false;
+  Future<void>? _sessionFinalization;
+  Future<void>? _exitFlow;
+  late final Object _duoInviteOwner;
+  String? _exitRoomId;
 
   /// 마무리하면서 읽은 값. 화면 이동 쪽이 이어서 쓴다 — 마무리가 끝난 뒤에는
   /// `FFAppState`가 달라져 있을 수 있어, 그때 다시 읽으면 다른 길로 간다.
@@ -2316,6 +2320,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   @override
   void initState() {
     super.initState();
+    _duoInviteOwner =
+        AppsFlyerManager.retainDuoInviteOwner(roomId: _resolveGuestRoomId());
     // 잔여시간 소진 시 StealthRoom이 이 경로로 방을 닫는다(호스트만 해당 —
     // 게스트는 과금 대상이 아니라 소진 신호 자체가 뜨지 않는다).
     StealthRoomMaster.saveAndExitCurrentMode = _handleAutoSaveAndExit;
@@ -2467,9 +2473,14 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     //   정돈은 끝나야 한다 — 안 그러면 두 사람의 기록이 갈리고 원문 복원이
     //   시작조차 못 한다(실기기 2026-09-08).
     //
-    //   이미 마무리했으면 [_finalizeDuoSession]이 첫 줄에서 돌아간다.
-    //   화면은 이미 없으므로 기다리지 않는다.
-    unawaited(_finalizeDuoSession('dispose'));
+    // Wait for the old room's single finalization before consuming a new link.
+    unawaited(_finalizeDuoSession('dispose')
+        .catchError((Object error) {
+          _lgDuo('[DUO-EXIT]', 'dispose_finalize_failed type=${error.runtimeType}');
+        })
+        .whenComplete(
+          () => AppsFlyerManager.releaseDuoInviteOwner(_duoInviteOwner),
+        ));
     _releasePartnerPays();
     BillingTicker.instance.balanceGraceActive
         .removeListener(_onGuestBalanceGrace);
@@ -7429,10 +7440,13 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       // 입장 성공 후 방 초대 정보만 정리한다. isGuestSession은 대화 종료 뒤에도
       // Intro 복귀를 강제하는 세션 경계이므로 사용자가 Intro에서 새 흐름을
       // 시작할 때까지 유지한다.
-      FFAppState().duoRoomId = '';
-      FFAppState().pendingInviteType = '';
-      debugPrint(
-          '[AppState] duo invite room state cleared; guest session kept');
+      if (FFAppState().duoRoomId == roomId) {
+        FFAppState().duoRoomId = '';
+        FFAppState().pendingInviteType = '';
+        debugPrint(
+          '[AppState] duo invite room state cleared; guest session kept',
+        );
+      }
 
       debugPrint(
           '[Duo] _joinAsGuest success — guestUid: $guestUid, roomId: $roomId');
@@ -7963,14 +7977,11 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   /// 지나간다 — 버튼, 시스템 뒤로가기, [dispose] 셋 다.
   ///
   /// **한 번만 돈다.** 두 번 돌면 빈 방 삭제와 정돈이 겹친다.
-  Future<void> _finalizeDuoSession(String reason) async {
-    if (_sessionFinalized) {
-      _lgDuo('[DUO-EXIT]',
-          'finalize_skipped reason=$reason already_finalized=true');
-      return;
-    }
+  Future<void> _finalizeDuoSession(String reason) =>
+      _sessionFinalization ??= _performFinalizeDuoSession(reason);
+
+  Future<void> _performFinalizeDuoSession(String reason) async {
     final finalizeStartedAt = DateTime.now();
-    _sessionFinalized = true;
     _lgDuo('[DUO-EXIT]', 'finalize reason=$reason');
     if (_isExiting) return;
     _isExiting = true;
@@ -7978,12 +7989,11 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     //   이 한 줄이 없으면 화면이 멈춘 것처럼 보여 유저가 계속 누르고,
     //   그 탭은 위의 `if (_isExiting) return`이 전부 삼킨다.
     if (mounted) setState(() {});
-    final bool isInviteGuest = FFAppState().isGuestSession;
+    final bool isInviteGuest = !_amIHost;
     _exitWasInviteGuest = isInviteGuest;
-    final String? guestRoomId = _duoSessionRef?.id ??
-        widget.roomId ??
-        _pendingJoinRoomId ??
-        (FFAppState().duoRoomId.isNotEmpty ? FFAppState().duoRoomId : null);
+    final String? guestRoomId =
+        _duoSessionRef?.id ?? widget.roomId ?? _pendingJoinRoomId;
+    _exitRoomId = guestRoomId;
     bool preservePublishedRoom = false;
     if (!isInviteGuest && guestRoomId != null) {
       try {
@@ -8025,6 +8035,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     //    릴레이 프레임·전사 완료는 세대값이 달라 전부 무시된다.
     await _stopDirectCall('room_exit');
 
+    final exitingSession = _duoSessionRef;
+    var peerNotified = false;
+
     // 🧩 [CANONICAL] 같은 통화는 **하나의 대화 기록**을 가진다.
     //
     //   예전에는 두 폰이 각자 자기 방에서 GPT를 불러 정돈했고, 같은 통화인데
@@ -8039,9 +8052,14 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       // 🚩 지울 기록이라 정돈하지 않는다.
     } else if (canonRoomId != null && _myUid.isNotEmpty) {
       // 게스트는 방을 만들 때 roomId를 몰랐을 수 있다. 여기서 채운다.
-      unawaited(_myHistoryRef
-              ?.update(<String, dynamic>{kDuoRoomIdField: canonRoomId}) ??
-          Future<void>.value());
+      final history = _myHistoryRef;
+      if (history != null) {
+        unawaited(history
+            .update(<String, dynamic>{kDuoRoomIdField: canonRoomId})
+            .catchError((Object error) {
+          _lgDuo('[DUO-EXIT]', 'history_room_link_failed type=${error.runtimeType}');
+        }));
+      }
       // 🚩 내 몫은 다 올렸다는 표시. 상대가 이걸 보고 만들기 시작한다.
       await markDuoFlushDone(roomId: canonRoomId, uid: _myUid);
       // 🧩 [CANONICAL] 정돈은 **여기 한 곳에서 끝난다.** 결과는 개인 히스토리
@@ -8064,6 +8082,25 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     } else {
       // 옛 방(공유 고리가 없는 통화)은 예전 방식으로 각자 정돈한다.
       await _curateDirectHistoryForStudy();
+    }
+
+    // Let the host start closing once the guest's final speech has been
+    // flushed and marked complete. Study cleanup does not gate this signal.
+    if (_isDirectMode &&
+        isInviteGuest &&
+        !_amIHost &&
+        _isPartnerOnline &&
+        exitingSession != null) {
+      try {
+        await exitingSession.update({
+          'isPartnerJoined': false,
+          'partnerLeftAt': FieldValue.serverTimestamp(),
+        }).timeout(const Duration(seconds: 2));
+        peerNotified = true;
+      } catch (e) {
+        // The existing scoped cleanup below can still retry.
+        _lgDuo('[DUO-EXIT]', 'early_peer_notice_failed=${e.runtimeType}');
+      }
     }
 
     // 🆕 [만능 통역] 같은 이유로 마이크와 전사 소켓을 여기서 내린다. 세대를
@@ -8106,7 +8143,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     if (mounted) setState(() => _isConversationActive = false);
 
     // 호스트/게스트 분기: duo_sessions 처리
-    if (_duoSessionRef != null && !preservePublishedRoom) {
+    if (_duoSessionRef != null && !preservePublishedRoom && !peerNotified) {
       try {
         final snap = await _duoSessionRef!.get();
         if (snap.exists) {
@@ -8147,24 +8184,25 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     if (_discardReportedCall) {
       await _discardReportedHistory(keepRoom: preservePublishedRoom);
     } else if (_myHistoryRef != null && !preservePublishedRoom) {
-      // 두 방식 다 말풍선을 만들지 않는다. 실제로 저장한 메시지 수로만
-      // 판단해야 히스토리가 통째로 지워지지 않는다.
-      if (_historyMessageCount == 0) {
-        await _myHistoryRef!.delete();
-      } else {
-        await _myHistoryRef!.update({
-          // 줄이 하나라도 저장됐으면 `_saveHistoryMessage`가 이미 마지막 원문을
-          // 넣어 놨다. 여기서 덮어쓰면 목록에 실제 말 대신 안내 문구가 남는다.
-          if (_historyMessageCount == 0) 'last_message': "대화 기록 저장",
-          'last_message_time': FieldValue.serverTimestamp(),
-          'last_active': FieldValue.serverTimestamp(),
-        });
-        // 목록 미리보기를 요약으로 올려둔다. 기다리지 않는다 — 사용자는 이미
-        // 목록으로 나가 있고, 요약이 도착하면 스트림이 카드를 갱신한다.
-        // 직접 통화는 위의 정리(`_curateDirectHistoryForStudy`)가 끝난 뒤라
-        // 정리가 써 둔 마지막 줄 위에 요약이 덮인다.
+      final history = _myHistoryRef!;
+      final hasSavedLines = _historyMessageCount > 0;
+      final historyFinalized = await finalizeDuoHistoryBestEffort(
+        write: () {
+          if (!hasSavedLines) return history.delete();
+          return history.update({
+            'last_message_time': FieldValue.serverTimestamp(),
+            'last_active': FieldValue.serverTimestamp(),
+          });
+        },
+        onFailure: (error) => _lgDuo(
+          '[DUO-EXIT]',
+          'history_finalize_failed error=${error.runtimeType}',
+        ),
+      );
+      if (historyFinalized && hasSavedLines) {
+        // The summary updates the list preview; it never gates call exit.
         unawaited(_writeConversationSummary(
-          ref: _myHistoryRef!,
+          ref: history,
           key: _openAiKey,
           lines: List<String>.of(_summaryLines),
           lang: _myNative(),
@@ -8208,7 +8246,39 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     _releaseGuestBilling();
   }
 
-  Future<void> _handleAutoSaveAndExit([String reason = 'user_exit']) async {
+  /// The active call owns only its invite; never clear a different pending room.
+  void _clearFinishedDuoInvite({bool keepGuestSession = false}) {
+    final appState = FFAppState();
+    if (appState.pendingInviteType == 'duo' &&
+        appState.duoRoomId.isNotEmpty &&
+        appState.duoRoomId != _exitRoomId) {
+      return;
+    }
+    appState.inviterUid = '';
+    appState.duoRoomId = '';
+    appState.pendingInviteType = '';
+    appState.isGuestSession = keepGuestSession;
+    appState.update(() {});
+  }
+
+  bool _exitForDeferredDuoInvite() {
+    if (!AppsFlyerManager.hasDeferredDuoInvite) return false;
+    // The user already chose a new invitation. Leave the old room before
+    // any study/promo navigation; its saved history stays available.
+    _clearFinishedDuoInvite();
+    final exitMode = StealthRoomMaster.exitCurrentMode;
+    if (exitMode != null) {
+      exitMode();
+    } else {
+      context.goNamed('StealthRoom');
+    }
+    return true;
+  }
+
+  Future<void> _handleAutoSaveAndExit([String reason = 'user_exit']) =>
+      _exitFlow ??= _runAutoSaveAndExit(reason);
+
+  Future<void> _runAutoSaveAndExit(String reason) async {
     print('[DUO-DIAG] autoSaveAndExit reason=$reason');
     _lgDuo(
       '[DUO-EXIT]',
@@ -8219,9 +8289,14 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     _releasePartnerPays();
     await _finalizeDuoSession(reason);
     // Restore the member's own board post after an incoming call ends.
-    await DuoBoardHostPresence.instance.resumePausedPostAfterIncomingInvite();
+    try {
+      await DuoBoardHostPresence.instance.resumePausedPostAfterIncomingInvite();
+    } catch (error) {
+      _lgDuo('[DUO-EXIT]', 'board_resume_failed type=${error.runtimeType}');
+    }
     if (!mounted) return;
     final bool isInviteGuest = _exitWasInviteGuest;
+    if (_exitForDeferredDuoInvite()) return;
     final historyRef = _myHistoryRef;
     final bool hasLines = historyRef != null && _historyMessageCount > 0;
 
@@ -8229,16 +8304,17 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     //   같은 길을 간다: [공부방에서 연습] / [그만하기] → 모드 메뉴로.
     //   통화는 이미 끝났으므로 바깥을 눌러 닫아도 공부방으로 간다(대화를 지키는 쪽).
     if (TasteTrial.active) {
-      FFAppState().inviterUid = '';
-      FFAppState().duoRoomId = '';
-      FFAppState().pendingInviteType = '';
-      FFAppState().isGuestSession = false;
-      FFAppState().update(() {});
+      _clearFinishedDuoInvite();
       if (hasLines) {
         final choice = await TasteTrial.askExitChoice(context);
-        if (!mounted) return;
+        if (!mounted || _exitForDeferredDuoInvite()) return;
         if (choice == TasteExitChoice.quit) {
-          await TasteTrial.deleteRoom(historyRef);
+          await finalizeDuoHistoryBestEffort(
+            write: () => TasteTrial.deleteRoom(historyRef),
+            onFailure: (error) => _lgDuo(
+              '[DUO-EXIT]', 'taste_history_delete_failed type=${error.runtimeType}',
+            ),
+          );
         } else {
           context.pushNamed(
             'ChatDetail',
@@ -8285,16 +8361,11 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           '[PROMO]',
           'end_card choice=$choice anonymous=$anonymousNow '
               'lines=$_historyMessageCount');
-      if (!mounted) return;
+      if (!mounted || _exitForDeferredDuoInvite()) return;
       if (anonymousNow) {
-        FFAppState().inviterUid = '';
-        FFAppState().duoRoomId = '';
-        FFAppState().pendingInviteType = '';
-        // 가입을 고른 사람만 로그인 화면에 세운다. 그 밖에는 Intro 첫 화면
-        // (게시판·광고 배지)으로 돌려보내 다음 초대를 고를 수 있게 한다.
-        // 게스트 표시가 남으면 Intro가 로그인 화면만 보여 줬다(10-30 실기기).
-        if (choice != 'signup') FFAppState().isGuestSession = false;
-        FFAppState().update(() {});
+        _clearFinishedDuoInvite(
+          keepGuestSession: choice == 'signup' && FFAppState().isGuestSession,
+        );
         if (choice == 'trial' && historyRef != null) {
           // 공부방 5분 체험. 초대자(호스트)도 게스트와 똑같이 5분으로 막는다.
           Navigator.pushReplacement(
@@ -8317,25 +8388,22 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
     if (mounted) {
       if (isInviteGuest) {
-        // 게스트에게 StealthRoom 메뉴를 노출하지 않고 라우트 스택을 Intro로
-        // 교체한다. 로그인 상태는 유지하되 자동 Lobby 진입만 차단한다.
-        FFAppState().inviterUid = '';
-        FFAppState().duoRoomId = '';
-        FFAppState().pendingInviteType = '';
-        // 🆕 정식 회원이 초대를 받아 들어온 경우, 대화가 끝나면 게스트 딱지를
-        //   뗀다. 안 떼면 Intro가 회원 계정이 살아 있어도 로그인 화면에 붙잡아
-        //   둬서, 방금 나눈 대화를 자기 History에서 못 본다(기록은 이미 자기
-        //   uid 아래 저장돼 있다).
-        //   익명 계정으로 들어온 비회원 게스트는 그대로 둔다 — 볼 수 있는
-        //   Lobby도 없고, Intro의 가입 유도가 의도된 흐름이다.
         final guestUser = FirebaseAuth.instance.currentUser;
-        if (guestUser != null && !guestUser.isAnonymous) {
-          FFAppState().isGuestSession = false;
-          _lgDuo('[GUEST-EXIT]', 'member guest — isGuestSession 해제');
-        } else {
-          _lgDuo('[GUEST-EXIT]', 'anonymous guest — 게스트 상태 유지');
+        _clearFinishedDuoInvite(
+          keepGuestSession: guestUser == null || guestUser.isAnonymous,
+        );
+        if (_isDirectMode && guestUser != null && !guestUser.isAnonymous) {
+          // The saved call remains in Study Room. Don't block a fresh invite
+          // by opening Intro or the previous call's study view automatically.
+          _lgDuo('[GUEST-EXIT]', 'member direct — return to mode selection');
+          final exitMode = StealthRoomMaster.exitCurrentMode;
+          if (exitMode != null) {
+            exitMode();
+          } else {
+            context.goNamed('StealthRoom');
+          }
+          return;
         }
-        FFAppState().update(() {});
         // 🚪 [GUEST-EXIT] **방금 한 대화를 보여주고 끝낸다.**
         //   예전에는 곧장 Intro였다. 초대받아 처음 써 본 사람에게 남는
         //   마지막 화면이 로그인 창이었고, 방금 나눈 대화는 어디에도

@@ -199,7 +199,11 @@ class _IntroMasterState extends State<IntroMaster>
   }
 
   void _onDuoInviteSignal() async {
-    if (!mounted || _isValidatingDuoInvite) return;
+    if (!mounted ||
+        ModalRoute.of(context)?.isCurrent == false ||
+        _isValidatingDuoInvite) {
+      return;
+    }
     if (FFAppState().pendingInviteType != 'duo' ||
         FFAppState().duoRoomId.isEmpty) {
       return;
@@ -210,6 +214,7 @@ class _IntroMasterState extends State<IntroMaster>
     try {
       final isValid = await AppsFlyerManager.validatePendingDuoInvite();
       if (!mounted ||
+          ModalRoute.of(context)?.isCurrent == false ||
           !isValid ||
           FFAppState().pendingInviteType != 'duo' ||
           FFAppState().duoRoomId != roomId) {
