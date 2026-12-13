@@ -64,6 +64,7 @@ import '/custom_code/services/breath_segment.dart';
 import '/custom_code/services/p2_voice_styles.dart';
 import '/custom_code/services/speech_reconstruction.dart';
 import '/custom_code/services/duo_study_state.dart';
+import '/custom_code/services/duo_original_voice.dart';
 import '/custom_code/services/history_text_model.dart';
 import '/custom_code/services/talk_ui_localization.dart';
 import '/custom_code/services/origin_surface_localization.dart';
@@ -343,6 +344,18 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
   bool _tutorAwaitingStart = true;
   // 🆕 [BOX-32] 역할 스왑 플래그 (true이면 HOST↔USER 동적 반전)
   bool _swapRoles = false;
+  bool _preferOriginalVoice = false;
+  Map<String, dynamic>? _originalVoiceGrant;
+  StreamSubscription? _originalVoiceGrantSub;
+  String? _originalVoiceOwner;
+  bool _originalVoiceBlocked = false;
+  DateTime? _savedOriginalVoiceUntil;
+  Timer? _originalVoiceExpiryTimer;
+  AppLifecycleListener? _originalVoiceLifecycle;
+  final _savedOriginalClips = <String>{};
+  final _originalClipDownloads = <String, Future<Uint8List?>>{};
+  File? _practiceOriginalPlaybackFile;
+  int _practicePlaybackRequest = 0;
   // 🆕 [BOX-31] AI 청크 발화 중 (헤더 인디케이터용)
   bool _tutorAiSpeaking = false;
   // 🆕 [BOX-31] 유저 녹음 중 (헤더 인디케이터용)
@@ -647,6 +660,9 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
   @override
   void initState() {
     super.initState();
+    _originalVoiceLifecycle = AppLifecycleListener(
+      onResume: _scheduleOriginalVoiceExpiry,
+    );
     _historyId = widget.historyDoc.id;
     _gatewayKeeper.start();
     // 🎙️ [VOICE-TIER] 공부방은 **어디로 들어오든 로비 음성 등급**을 따른다
@@ -756,6 +772,10 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
     _echoingOverlayTimer?.cancel();
     _nativeEnglishRevealTimer?.cancel();
     _messageSnapshotFallbackTimer?.cancel();
+    _originalVoiceGrantSub?.cancel();
+    _originalVoiceExpiryTimer?.cancel();
+    _originalVoiceLifecycle?.dispose();
+    unawaited(releaseDuoOriginalVoiceFile(_practiceOriginalPlaybackFile));
     for (final timer in _targetRetryTimers.values) {
       timer.cancel();
     }
@@ -831,7 +851,10 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
         await doc.reference.delete();
       }
       await widget.historyDoc.delete();
+      _disableOriginalVoice(clearFiles: false);
       await _AudioDiskCache.clearRoom(widget.historyDoc.id);
+      final uid = widget.historyDoc.parent.parent?.id;
+      if (uid != null) await clearSavedDuoOriginalVoice(uid, widget.historyDoc.id);
     } catch (e) {
       debugPrint('[deleteHistoryRoom] $e');
     }
@@ -2466,10 +2489,20 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
       final tutorLines = messageDocs
           .map((doc) {
             final d = doc.data() as Map<String, dynamic>;
+            final caption = duoOriginalVoiceCaption(
+              d,
+              _sessionTargetLangName(),
+              edited: d[kMessageUserEditedAtField] != null ||
+                  d[kMessageSubjectHintEditedField] != null,
+            );
             return <String, dynamic>{
               'role': d['role'] ?? 'HOST',
               'text':
                   (d['translated_text'] ?? d['original_text'] ?? '').toString(),
+              if (caption != null) ...{
+                kDuoOriginalVoiceId: d[kDuoOriginalVoiceId],
+                'original_voice_caption': caption,
+              },
             };
           })
           .where((m) => (m['text'] as String).isNotEmpty)
@@ -2506,6 +2539,11 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
       }
 
       _tutorLines = practiceLines;
+      _preferOriginalVoice = false;
+      if (practiceLines.any((line) => line.containsKey(kDuoOriginalVoiceId))) {
+        await _loadOriginalVoiceGrant();
+        if (!mounted) return;
+      }
 
       // 🗂️ 저장돼 있으면 카드에 미리 보인다. 판이 다른 옛 값은 안 읽는다 —
       //   이름 있는 상대까지 보는 정밀 검사는 카드를 누를 때 한 번 더 한다.
@@ -2655,10 +2693,16 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
     _resumeHistoryFromUserAction();
     if (mounted) {
       setState(() {
+        if (swap) _preferOriginalVoice = false;
+        ++_practicePlaybackRequest;
+        for (final line in _tutorLines) {
+          line.remove('played_original_voice');
+        }
         _swapRoles = swap;
         _tutorAwaitingStart = false;
       });
     }
+    if (_preferOriginalVoice) unawaited(_savePracticeOriginalClips());
     _startTurnPractice();
   }
 
@@ -2731,61 +2775,310 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
   Future<void> _checkAndPlayAILine() async {
     if (!mounted || !isPracticeMode || currentIndex >= _tutorLines.length)
       return;
-    final text = (_tutorLines[currentIndex]['text'] as String).trim();
+    final index = currentIndex;
+    final line = _tutorLines[index];
+    final request = ++_practicePlaybackRequest;
+    bool current() =>
+        mounted &&
+        isPracticeMode &&
+        !isPaused &&
+        _phase == ShadowingPhase.turnPractice &&
+        currentIndex == index &&
+        _practicePlaybackRequest == request;
+    final text = (line['text'] as String).trim();
     if (text.isEmpty) {
       _nextTurn();
       return;
     }
-    final voice = _practiceVoiceForLine(_tutorLines[currentIndex]);
+    final voice = _practiceVoiceForLine(line);
     if (mounted) setState(() => _tutorAiSpeaking = true); // 🆕 [BOX-31]
-    await _playSmartAudio(text, voice: voice);
-  }
-
-  // 🔧 [v3.7] TtsCache 우선 조회 → MISS 시 API 호출 후 캐시 저장
-  Future<void> _playSmartAudio(
-    String text, {
-    String voice = _historyPracticeAiVoice,
-  }) async {
     _resumeHistoryFromUserAction();
-    text = text.trim();
-    if (text.isEmpty) {
-      if (mounted && isPracticeMode) {
-        setState(() => _tutorAiSpeaking = false);
-        _nextTurn();
-      }
-      return;
-    }
     try {
-      Uint8List? audio =
-          await _getOrFetchPracticeTTS(text, voice, gemini: isPracticeMode);
-      if (audio == null) {
-        if (_apiKey.isEmpty) {
-          if (mounted && isPracticeMode) {
-            setState(() => _tutorAiSpeaking = false);
-            _nextTurn();
-          }
-          return;
-        }
+      final original = await _practiceOriginalVoice(line);
+      if (!current()) {
+        unawaited(releaseDuoOriginalVoiceFile(original));
+        return;
       }
-      if (!mounted || !isPracticeMode) return;
-      if (audio != null) {
-        // 🆕 [BOX-34] AI 오디오 캐시 (turnPractice용)
-        if (_phase == ShadowingPhase.turnPractice &&
-            currentIndex < _tutorLines.length) {
-          _tutorLines[currentIndex]['ai_audio_bytes'] = audio;
+      if (original != null && _canPlayOriginalLine(line)) {
+        try {
+          _practiceOriginalPlaybackFile = original;
+          setState(() => line['played_original_voice'] = true);
+          await audioPlayer.play(DeviceFileSource(original.path));
+          return;
+        } catch (_) {
+          _releasePracticeOriginalVoice();
+          if (!current()) return;
         }
+      } else {
+        unawaited(releaseDuoOriginalVoiceFile(original));
+      }
+      setState(() => line['played_original_voice'] = false);
+      final audio = await _getOrFetchPracticeTTS(text, voice, gemini: true);
+      if (!current()) return;
+      if (audio != null) {
+        line['ai_audio_bytes'] = audio;
         await audioPlayer.play(BytesSource(audio));
       } else {
-        if (mounted) setState(() => _tutorAiSpeaking = false);
+        setState(() => _tutorAiSpeaking = false);
         _nextTurn();
       }
     } catch (e) {
       debugPrint("[playSmartAudio] $e");
-      if (mounted && isPracticeMode) {
+      if (current()) {
         setState(() => _tutorAiSpeaking = false);
         _nextTurn();
       }
     }
+  }
+
+  String get _originalVoiceRoomId =>
+      (_cachedRoomData?[kDuoRoomIdField] ?? '').toString();
+
+  bool get _canUseOriginalVoice =>
+      !_originalVoiceBlocked &&
+      _originalVoiceOwner != null &&
+      _originalVoiceOwner == FirebaseAuth.instance.currentUser?.uid;
+
+  String? get _originalVoiceDownloadSpeaker =>
+      _canUseOriginalVoice && duoOriginalVoiceDownloadAvailable(_originalVoiceGrant)
+          ? duoOriginalVoiceSpeaker(
+              _originalVoiceGrant,
+              uid: _originalVoiceOwner!,
+              historyId: widget.historyDoc.id,
+            )
+          : null;
+
+  bool _canPlayOriginalLine(Map<String, dynamic> line) {
+    final clipId = line[kDuoOriginalVoiceId];
+    return _canUseOriginalVoice &&
+        clipId is String &&
+        ((_savedOriginalVoiceUntil?.isAfter(DateTime.now()) == true &&
+                _savedOriginalClips.contains(clipId)) ||
+            _originalVoiceDownloadSpeaker != null);
+  }
+
+  Future<void> _loadOriginalVoiceGrant() async {
+    final roomId = _originalVoiceRoomId;
+    final user = FirebaseAuth.instance.currentUser;
+    if (!duoOriginalVoiceSupported ||
+        roomId.isEmpty ||
+        user == null ||
+        user.isAnonymous ||
+        widget.historyDoc.parent.parent?.id != user.uid) {
+      return;
+    }
+    await _originalVoiceGrantSub?.cancel();
+    _originalVoiceOwner = user.uid;
+    _originalVoiceGrant = null;
+    final saved = await savedDuoOriginalVoiceClips(user.uid, widget.historyDoc.id);
+    if (!mounted || !_canUseOriginalVoice) return;
+    _savedOriginalVoiceUntil = saved.playbackUntil;
+    _savedOriginalClips
+      ..clear()
+      ..addAll(saved.clipIds);
+    _scheduleOriginalVoiceExpiry();
+    try {
+      final grant = duoOriginalVoiceGrant(roomId);
+      _originalVoiceGrantSub = grant.snapshots(includeMetadataChanges: true).listen((snap) {
+        if (!mounted || !_canUseOriginalVoice) return;
+        final data = snap.data();
+        // An empty Firestore cache is not a revocation. An authoritative
+        // revocation or deleted study room also removes local copies.
+        if (snap.metadata.isFromCache && data == null) return;
+        final speaker = duoOriginalVoiceSpeaker(
+          data,
+          uid: user.uid,
+          historyId: widget.historyDoc.id,
+        );
+        final deadline = duoOriginalVoicePlaybackUntil(data);
+        if (speaker == null) {
+          final revoked = data?['revokedAt'] != null ||
+              (data?['hostUid'] == user.uid && data?['hostHistoryDeletedAt'] != null) ||
+              (data?['partnerUid'] == user.uid && data?['partnerHistoryDeletedAt'] != null);
+          if (revoked ||
+              (deadline != null && !deadline.isAfter(DateTime.now())) ||
+              (_savedOriginalClips.isNotEmpty && !snap.metadata.isFromCache)) {
+            _disableOriginalVoice();
+          }
+        } else if (!snap.metadata.isFromCache) {
+          setState(() => _originalVoiceGrant = data);
+          _scheduleOriginalVoiceExpiry();
+        }
+      }, onError: (Object error) {
+        if (error is FirebaseException && error.code == 'permission-denied') {
+          if (_savedOriginalClips.isNotEmpty) _disableOriginalVoice();
+        } else if (mounted) {
+          setState(() => _originalVoiceGrant = null);
+        }
+      });
+    } on FirebaseException catch (error) {
+      if (error.code == 'permission-denied' && _savedOriginalClips.isNotEmpty) {
+        _disableOriginalVoice();
+      }
+    } on ArgumentError {
+      // Ignore a malformed room reference from a legacy history document.
+    }
+  }
+
+  DateTime? get _originalVoicePlaybackDeadline =>
+      _savedOriginalVoiceUntil ?? duoOriginalVoicePlaybackUntil(_originalVoiceGrant);
+
+  void _scheduleOriginalVoiceExpiry() {
+    _originalVoiceExpiryTimer?.cancel();
+    final deadline = _originalVoicePlaybackDeadline;
+    if (!mounted || !_canUseOriginalVoice || deadline == null) return;
+    final remaining = deadline.difference(DateTime.now());
+    if (remaining <= Duration.zero) {
+      _disableOriginalVoice();
+      return;
+    }
+    const recheck = Duration(hours: 12);
+    _originalVoiceExpiryTimer = Timer(
+      remaining < recheck ? remaining : recheck,
+      _scheduleOriginalVoiceExpiry,
+    );
+  }
+
+  void _disableOriginalVoice({bool clearFiles = true}) {
+    if (!mounted) return;
+    _originalVoiceExpiryTimer?.cancel();
+    final playbackFile = _practiceOriginalPlaybackFile;
+    final index = currentIndex;
+    setState(() {
+      _originalVoiceBlocked = true;
+      _originalVoiceGrant = null;
+      _savedOriginalVoiceUntil = null;
+      _savedOriginalClips.clear();
+    });
+    if (playbackFile != null) {
+      _practiceOriginalPlaybackFile = null;
+      final request = ++_practicePlaybackRequest;
+      unawaited(() async {
+        try {
+          await audioPlayer.stop();
+        } catch (_) {
+          // Resume with AI even if the native player has already stopped.
+        } finally {
+          unawaited(releaseDuoOriginalVoiceFile(playbackFile));
+          if (mounted && currentIndex == index &&
+              _practicePlaybackRequest == request &&
+              _phase == ShadowingPhase.turnPractice) {
+            unawaited(_checkAndPlayAILine());
+          }
+        }
+      }());
+    }
+    if (_tutorPlayingFullback && _preferOriginalVoice) {
+      setState(() => _tutorPlayingFullback = false);
+      _stopTutorPlayback();
+    }
+    final uid = _originalVoiceOwner;
+    if (clearFiles && uid != null) {
+      unawaited(clearSavedDuoOriginalVoice(uid, widget.historyDoc.id));
+    }
+  }
+
+  Future<File?> _practiceOriginalVoice(Map<String, dynamic> line) async {
+    final clipId = line[kDuoOriginalVoiceId] as String?;
+    if (!_preferOriginalVoice ||
+        _swapRoles ||
+        clipId == null ||
+        !_canPlayOriginalLine(line)) {
+      return null;
+    }
+    final historyId = widget.historyDoc.id;
+    try {
+      final packed = await _getOriginalClip(clipId);
+      if (!mounted || packed == null || !_canPlayOriginalLine(line)) return null;
+      final wav = await prepareDuoOriginalVoiceFile(historyId, packed);
+      if (!mounted || !_canPlayOriginalLine(line)) {
+        unawaited(releaseDuoOriginalVoiceFile(wav));
+        return null;
+      }
+      return wav;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Uint8List?> _getOriginalClip(String clipId) async {
+    final download = _originalClipDownloads[clipId];
+    if (download != null) return download;
+    final uid = _originalVoiceOwner;
+    if (uid == null || !_canUseOriginalVoice) return null;
+    final request = _loadAndSaveOriginalClip(uid, clipId);
+    _originalClipDownloads[clipId] = request;
+    try {
+      return await request;
+    } finally {
+      _originalClipDownloads.remove(clipId);
+    }
+  }
+
+  Future<Uint8List?> _loadAndSaveOriginalClip(String uid, String clipId) async {
+    final historyId = widget.historyDoc.id;
+    try {
+      final savedUntil = _savedOriginalVoiceUntil;
+      if (savedUntil != null && _savedOriginalClips.contains(clipId)) {
+        final saved = await readSavedDuoOriginalVoice(
+          uid,
+          historyId,
+          clipId,
+          playbackUntil: savedUntil,
+        );
+        if (!mounted || !_canUseOriginalVoice) return null;
+        if (saved != null && savedUntil.isAfter(DateTime.now())) return saved;
+      }
+      final speaker = _originalVoiceDownloadSpeaker;
+      final deadline = duoOriginalVoicePlaybackUntil(_originalVoiceGrant);
+      if (speaker == null || deadline == null) return null;
+      final packed = await readDuoOriginalVoice(_originalVoiceRoomId, speaker, clipId);
+      if (!mounted ||
+          packed == null ||
+          !_canUseOriginalVoice ||
+          !deadline.isAfter(DateTime.now())) return null;
+      try {
+        await saveDuoOriginalVoice(
+          uid,
+          historyId,
+          clipId,
+          packed,
+          playbackUntil: deadline,
+        );
+        if (_originalVoiceBlocked) {
+          await clearSavedDuoOriginalVoice(uid, historyId);
+          return null;
+        }
+        if (mounted && _canUseOriginalVoice) {
+          setState(() {
+            _savedOriginalVoiceUntil = deadline;
+            _savedOriginalClips.add(clipId);
+          });
+          _scheduleOriginalVoiceExpiry();
+        }
+      } catch (error) {
+        debugPrint('[DUO-ORIGINAL-VOICE] save ${error.runtimeType}');
+      }
+      return packed;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _savePracticeOriginalClips() async {
+    for (final line in _tutorLines) {
+      if (!mounted || _originalVoiceDownloadSpeaker == null) return;
+      final clipId = line[kDuoOriginalVoiceId];
+      if (clipId is String && !_savedOriginalClips.contains(clipId)) {
+        await _getOriginalClip(clipId);
+      }
+    }
+  }
+
+  void _releasePracticeOriginalVoice() {
+    final file = _practiceOriginalPlaybackFile;
+    _practiceOriginalPlaybackFile = null;
+    unawaited(releaseDuoOriginalVoiceFile(file));
   }
 
   Future<void> _startAutoVADRecording() async {
@@ -3065,6 +3358,8 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
   }
 
   void _exitShadowing() {
+    ++_practicePlaybackRequest;
+    _releasePracticeOriginalVoice();
     _deleteUserRecordings(); // 🆕 Practice 임시 녹음 파일 정리
     BillingTicker.instance.setRate(billingRateFor(VoiceTierSession.active));
     _stopTutorPlayback();
@@ -3109,6 +3404,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
   // 📦 [Box 12: 상태 머신 본체]
 
   void _onAudioComplete() {
+    _releasePracticeOriginalVoice();
     if (!mounted) return;
     if (_phase == ShadowingPhase.turnPractice && isPracticeMode && !isPaused) {
       if (mounted) setState(() => _tutorAiSpeaking = false); // 🆕 [BOX-31]
@@ -6199,9 +6495,19 @@ RULES — follow exactly:
         if (isAutomatedTurn) {
           final voice = _practiceVoiceForLine(line);
           final cacheVoice = _practiceCacheVoice(voice);
+          final original = line['played_original_voice'] == true
+              ? await _practiceOriginalVoice(line)
+              : null;
+          if (!mounted || !_tutorPlayingFullback) {
+            unawaited(releaseDuoOriginalVoiceFile(original));
+            break;
+          }
+          final useOriginal = original != null && _canPlayOriginalLine(line);
+          if (!useOriginal && line['played_original_voice'] == true) {
+            setState(() => line['played_original_voice'] = false);
+          }
           Uint8List? audio = line['ai_audio_bytes'] as Uint8List?;
-          if (audio != null) {
-          } else {
+          if (!useOriginal && audio == null) {
             // 🔧 [v3.7] TtsCache 우선 조회 → MISS 시 API 호출 후 캐시+메모리 저장
             audio = await TtsCache.get(text, cacheVoice);
             if (audio != null) {
@@ -6214,8 +6520,11 @@ RULES — follow exactly:
               }
             }
           }
-          if (!mounted || !_tutorPlayingFullback) break;
-          if (audio != null) {
+          if (!mounted || !_tutorPlayingFullback) {
+            unawaited(releaseDuoOriginalVoiceFile(original));
+            break;
+          }
+          if (useOriginal || audio != null) {
             final completer = Completer<void>();
             final player = AudioPlayer();
             _tutorAudioPlayer = player;
@@ -6225,14 +6534,19 @@ RULES — follow exactly:
               sub?.cancel();
             });
             try {
-              await player.play(BytesSource(audio));
+              await player.play(
+                useOriginal ? DeviceFileSource(original.path) : BytesSource(audio!),
+              );
               await completer.future
                   .timeout(const Duration(seconds: 30), onTimeout: () {});
             } finally {
               sub?.cancel();
               await player.dispose();
+              unawaited(releaseDuoOriginalVoiceFile(original));
               _tutorAudioPlayer = null;
             }
+          } else {
+            unawaited(releaseDuoOriginalVoiceFile(original));
           }
         } else {
           // 🆕 [BOX-34-FIX] 공유 audioPlayer 대신 별도 플레이어 사용
@@ -6270,7 +6584,10 @@ RULES — follow exactly:
   // 📦 [Box 22-E: 양방향 턴제 연습 화면]
   Widget _buildPracticeLineText(
       Map<String, dynamic> line, bool isCurrent, bool lineIsAi) {
-    final text = line['text'] as String;
+    final original =
+        line['played_original_voice'] == true && _canPlayOriginalLine(line);
+    final text =
+        (original ? line['original_voice_caption'] : line['text']) as String;
     final base = TextStyle(
       color: isCurrent ? Colors.white : Colors.white60,
       fontSize: 14 * _fontScale,
@@ -6281,7 +6598,10 @@ RULES — follow exactly:
     //   아래는 그때 실제로 오간 말 — 둘이 붙어 있어야 "내 생각이 저 문장이
     //   됐다"가 보인다. 배울글이 없는 줄은 `native`가 비어 있어 예전과 같다.
     final native = (line['native'] ?? '').toString().trim();
-    if (native.isEmpty || native == text) {
+    final showVoice = _preferOriginalVoice &&
+        _isAiTurn(line) &&
+        line.containsKey('played_original_voice');
+    if ((native.isEmpty || native == text) && !showVoice) {
       return Text(text,
           textAlign: lineIsAi ? TextAlign.left : TextAlign.right, style: base);
     }
@@ -6293,17 +6613,82 @@ RULES — follow exactly:
         Text(text,
             textAlign: lineIsAi ? TextAlign.left : TextAlign.right,
             style: base),
-        const SizedBox(height: 4),
-        Text(
-          native,
-          textAlign: lineIsAi ? TextAlign.left : TextAlign.right,
-          style: TextStyle(
-            color: isCurrent ? Colors.white54 : Colors.white38,
-            fontSize: 12 * _fontScale,
-            height: 1.45,
+        if (native.isNotEmpty && native != text) ...[
+          const SizedBox(height: 4),
+          Text(
+            native,
+            textAlign: lineIsAi ? TextAlign.left : TextAlign.right,
+            style: TextStyle(
+              color: isCurrent ? Colors.white54 : Colors.white38,
+              fontSize: 12 * _fontScale,
+              height: 1.45,
+            ),
           ),
-        ),
+        ],
+        if (showVoice)
+          Text(
+            _practiceVoiceLabel(original),
+            style: TextStyle(color: Colors.white54, fontSize: 11 * _fontScale),
+          ),
       ],
+    );
+  }
+
+  String _practiceVoiceLabel(bool original) {
+    final ko = Localizations.localeOf(context).languageCode == 'ko';
+    if (original) return ko ? '실제 상대 목소리' : 'Original voice';
+    return ko ? 'AI 목소리' : 'AI voice';
+  }
+
+  Widget _buildPracticeVoicePicker() {
+    final ko = Localizations.localeOf(context).languageCode == 'ko';
+    final theme = Theme.of(context);
+    final deadline = _originalVoicePlaybackDeadline;
+    final expiresOn = deadline == null
+        ? null
+        : MaterialLocalizations.of(context).formatCompactDate(deadline.toLocal());
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: Column(
+        children: [
+          Text(ko ? '상대방 목소리' : 'Partner voice',
+              style: theme.textTheme.labelMedium?.copyWith(color: Colors.white70)),
+          const SizedBox(height: 4),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [false, true].map((original) {
+              final selected = _preferOriginalVoice == original;
+              final foreground = selected ? Colors.amber : Colors.white70;
+              return ChoiceChip(
+                avatar: Icon(
+                  original ? Icons.record_voice_over : Icons.smart_toy_outlined,
+                  size: 18,
+                  color: foreground,
+                ),
+                showCheckmark: false,
+                label: Text(_practiceVoiceLabel(original)),
+                labelStyle: TextStyle(color: foreground),
+                backgroundColor: const Color(0xFF1C1C1E),
+                selectedColor: Colors.amber.withValues(alpha: 0.16),
+                side: BorderSide(color: selected ? Colors.amber : Colors.white24),
+                selected: selected,
+                onSelected: (enabled) {
+                  if (enabled) {
+                    setState(() => _preferOriginalVoice = original);
+                  }
+                },
+              );
+            }).toList(),
+          ),
+          if (expiresOn != null)
+            Text(
+              ko ? '원음 이용 기한 $expiresOn' : 'Original voice expires $expiresOn',
+              style: theme.textTheme.labelSmall?.copyWith(color: Colors.white70),
+            ),
+        ],
+      ),
     );
   }
 
@@ -6466,6 +6851,9 @@ RULES — follow exactly:
                 ],
               ),
             ),
+
+            if (isAwaiting && _tutorLines.any(_canPlayOriginalLine))
+              _buildPracticeVoicePicker(),
 
             // 진행 바
             LinearProgressIndicator(
@@ -9242,6 +9630,8 @@ RULES — follow exactly:
   /// 훈련 중 X는 방을 닫지 않고 **학습 경로 고르는 자리로** 돌아간다.
   /// 어느 경로에서 나가든 같은 자리로 돌아와야 셋이 나란해 보인다.
   void _backToStudySelect() {
+    ++_practicePlaybackRequest;
+    _releasePracticeOriginalVoice();
     _stopTutorPlayback();
     _stopAutoVADRecording();
     _utteranceSafetyTimer?.cancel();

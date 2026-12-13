@@ -1,14 +1,25 @@
+import 'duo_original_voice_help.dart';
 import 'system_ui_language.dart';
 
 class GuideUiCopy {
-  const GuideUiCopy._(this._values);
+  const GuideUiCopy._(this._values, this._voiceHelp);
   final Map<String, String> _values;
+  final DuoOriginalVoiceHelp _voiceHelp;
 
   String operator [](String key) =>
       _values[key] ?? _copies['English']![key] ?? key;
 
-  static GuideUiCopy forLanguage(String language) =>
-      GuideUiCopy._(_copies[language.trim()] ?? _copies['English']!);
+  String get talkModeBody {
+    // All translated guides use the Circle Talk brand after the Duo section.
+    const nextSection = '\n\nCircle Talk ·';
+    return this['modeBody']
+        .replaceFirst(nextSection, '\n\n${_voiceHelp.answer}$nextSection');
+  }
+
+  static GuideUiCopy forLanguage(String language) => GuideUiCopy._(
+        _copies[language.trim()] ?? _copies['English']!,
+        DuoOriginalVoiceHelp.forLanguage(language.trim()),
+      );
 
   static GuideUiCopy forSystemLocale() => forLanguage(systemUiLanguageName());
 

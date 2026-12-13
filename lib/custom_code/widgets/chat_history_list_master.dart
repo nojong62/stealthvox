@@ -43,6 +43,7 @@ import '/custom_code/services/duo_canonical.dart';
 import '/custom_code/services/history_text_model.dart';
 import '/custom_code/services/origin_surface_localization.dart';
 import '/custom_code/services/system_ui_language.dart';
+import '/custom_code/services/duo_original_voice.dart';
 
 
 // Deletion dialogs follow the Original language selected in the lobby.
@@ -408,6 +409,8 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
   @override
   void initState() {
     super.initState();
+    final uid = currentUserReference?.id;
+    if (uid != null) unawaited(purgeExpiredDuoOriginalVoice(uid));
     // Keepers 소리·요금은 로비에서 고른 음성을 따른다. 이전 방에서 남은 등급이
     // 섞이지 않게 목록에 들어올 때 맞춘다.
     VoiceTierSession.activate(lobbyVoiceTier, reason: 'study_list_lobby');
@@ -2733,6 +2736,8 @@ RULES — follow exactly:
       if (snap.docs.length < chunk) break;
     }
     await roomRef.delete();
+    final uid = roomRef.parent.parent?.id;
+    if (uid != null) await clearSavedDuoOriginalVoice(uid, roomRef.id);
   }
 
   void _showBatchDeleteDialog() {

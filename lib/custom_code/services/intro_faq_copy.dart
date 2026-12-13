@@ -12,6 +12,9 @@
 
 import 'dart:ui' show PlatformDispatcher;
 
+import 'duo_original_voice_help.dart';
+import 'system_ui_language.dart';
+
 class IntroFaqCopy {
   const IntroFaqCopy._(this.title, this.items);
 
@@ -22,7 +25,13 @@ class IntroFaqCopy {
 
   static IntroFaqCopy forSystemLocale() {
     final code = PlatformDispatcher.instance.locale.languageCode.toLowerCase();
-    return _copies[code] ?? _copies['en']!;
+    final copy = _copies[code] ?? _copies['en']!;
+    final voiceHelp =
+        DuoOriginalVoiceHelp.forLanguage(systemUiLanguageNameForCode(code));
+    return IntroFaqCopy._(copy.title, [
+      ...copy.items,
+      [voiceHelp.question, voiceHelp.answer],
+    ]);
   }
 
   static const Map<String, IntroFaqCopy> _copies = {

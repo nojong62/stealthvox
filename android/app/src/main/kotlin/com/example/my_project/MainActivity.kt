@@ -68,6 +68,16 @@ class MainActivity: FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger, "stealthvox/duo_voice_storage"
+        ).setMethodCallHandler { call, result ->
+            if (call.method == "privateDirectory") {
+                result.success(noBackupFilesDir.absolutePath)
+            } else {
+                result.notImplemented()
+            }
+        }
+
 
         duoMicTap = DuoWebrtcMicTap(flutterEngine.dartExecutor.binaryMessenger)
             .also { it.register() }

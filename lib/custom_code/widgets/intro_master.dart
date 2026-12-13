@@ -25,6 +25,7 @@ import '/custom_code/services/duo_history_handoff_ticket.dart';
 import '/custom_code/services/duo_board_push_service.dart';
 import '/custom_code/services/duo_board_intro_notice.dart';
 import '/custom_code/services/intro_faq_copy.dart';
+import '/custom_code/services/duo_original_voice_help.dart';
 import '/custom_code/services/origin_surface_localization.dart';
 import '/custom_code/services/system_ui_language.dart';
 import 'package:android_id/android_id.dart';
@@ -2333,6 +2334,7 @@ class _IntroMasterState extends State<IntroMaster>
 
   /// 회원이 올린 Duo 초대글을 비회원도 찾아 참여하는 게시판 흐름.
   Widget _buildUsageGuideSection(Map<String, String> copy) {
+    final voiceHelp = DuoOriginalVoiceHelp.forSystemLocale();
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
@@ -2366,7 +2368,7 @@ class _IntroMasterState extends State<IntroMaster>
           _buildGuideStep(
             number: 4,
             title: copy['step4Title']!,
-            description: copy['step4Body']!,
+            description: '${copy['step4Body']}\n\n${voiceHelp.answer}',
           ),
           const SizedBox(height: 16),
           _buildGuideStep(

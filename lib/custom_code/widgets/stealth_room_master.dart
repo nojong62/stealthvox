@@ -1124,7 +1124,7 @@ Return ONLY valid JSON: {"name":"..."}.
   // ============================================================================
   void _showManualDialog() {
     final copy = GuideUiCopy.forSystemLocale();
-    final modeBody = copy['modeBody'];
+    final modeBody = copy.talkModeBody;
     // Last block is the billing legend (title plus two status lines).
     final legendStart = modeBody.lastIndexOf('\n\n');
     final legendLines = legendStart >= 0

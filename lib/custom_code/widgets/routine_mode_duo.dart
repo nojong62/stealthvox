@@ -38,6 +38,7 @@ import '/custom_code/services/duo_partner_echo.dart';
 import '/custom_code/services/duo_call_resolution.dart';
 import '/custom_code/services/duo_interpreter_protocol.dart';
 import '/custom_code/services/duo_interpreter_callable.dart';
+import '/custom_code/services/duo_original_voice.dart';
 import '/custom_code/services/history_finalize.dart';
 import '/custom_code/services/duo_transcript_gate.dart';
 import '/custom_code/services/duo_stt_ab_probe.dart';
@@ -1740,6 +1741,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     // 서버 응답보다 먼저 세운다. 기다리는 사이에 상대가 나가 종료가 시작돼도
     // 이 통화가 저장되지 않아야 한다.
     _discardReportedCall = true;
+    _originalVoiceUpload?.close(discard: true);
     var reported = false;
     try {
       await DuoBoardService.reportPartner(roomId);
@@ -2199,6 +2201,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   // 임시 폴더를 실제 방으로 옮겨야 rename/delete 경합으로 잃지 않는다.
   Future<void> _pendingDuoPcmWrite = Future<void>.value();
   DocumentReference? _duoSessionRef;
+  Future<void>? _originalVoiceConsent;
+  DuoOriginalVoiceUpload? _originalVoiceUpload;
   StreamSubscription? _partnerJoinedSubscription;
   String? _interpreterProtocol;
   Future<DuoLockedCallResolution?>? _callResolutionLock;
@@ -2495,6 +2499,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     _partnerJoinedSubscription?.cancel();
     _hostExitSubscription?.cancel();
     _utteranceSubscription?.cancel();
+    _originalVoiceUpload?.close(discard: _discardReportedCall);
     _messageSubscription?.cancel(); // 🆕 메시지 채널 구독 해제
     // 🆕 직접 대화 통화 경로(마이크·릴레이·전사·재생) 즉시 정리
     unawaited(_stopDirectCall('dispose'));
@@ -4531,6 +4536,56 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     unawaited(_startInterpreterCapture(reason));
   }
 
+  Future<void> _askOriginalVoiceConsent() async {
+    final roomId = _duoSessionRef?.id;
+    if (!mounted ||
+        _isExiting ||
+        roomId == null ||
+        FirebaseAuth.instance.currentUser?.isAnonymous != false ||
+        _partnerIsMember != true ||
+        !duoOriginalVoiceSupported ||
+        !(const bool.fromEnvironment('DUO_ORIGINAL_VOICE') ||
+            FirebaseRemoteConfig.instance.getBool('DuoOriginalVoice'))) {
+      return;
+    }
+    final ko = Localizations.localeOf(context).languageCode == 'ko';
+    final noticeLocale = ko ? 'ko' : 'en';
+    final allowed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(ko ? '공부방에 실제 목소리 저장' : 'Save real voices for practice'),
+        content: SingleChildScrollView(
+          child: Text(duoOriginalVoiceConsentNotice(noticeLocale)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(ko ? '저장 없이 통화' : 'Call without saving'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(ko ? '동의하고 통화' : 'Agree and call'),
+          ),
+        ],
+      ),
+    );
+    if (allowed != true || !mounted || _isExiting) return;
+    final upload = DuoOriginalVoiceUpload(roomId);
+    _originalVoiceUpload = upload;
+    const timeout = Duration(seconds: 5);
+    try {
+      await _ensureHistoryRef().timeout(timeout);
+      final history = _myHistoryRef;
+      if (history == null || _isExiting) return;
+      await history.update({kDuoRoomIdField: roomId}).timeout(timeout);
+      if (_isExiting) return;
+      await upload.allow(history.id, noticeLocale: noticeLocale);
+    } catch (error) {
+      upload.close(discard: true);
+      _lgDuo('[DUO-ORIGINAL-VOICE]', 'consent_failed=${error.runtimeType}');
+    }
+  }
+
   /// 🔵 [INTERP-LIVE] 마이크를 **한 번** 연다. 세션이 끝날 때까지 유지한다.
   ///
   /// 예전에는 탭 한 번이 한 턴이었고 턴마다 recorder를 stop/start 했다.
@@ -4567,6 +4622,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     _setInterpMicPhase(InterpMicPhase.preparing);
     BillingTicker.instance.resumeFromActivity('duo_mic_start');
     try {
+      await (_originalVoiceConsent ??= _askOriginalVoiceConsent());
+      if (!mounted || _isExiting) return;
       final bool sttReady = await _ensureInterpreterStt();
       if (!sttReady) {
         _lgDuo('⚠️ [INTERP-LIVE]', 'start_failed reason=no_stt_session');
@@ -5360,6 +5417,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       // 화면에는 안 떠지만 기록에는 남는다.
       partnerOriginText: raw,
       partnerOriginLang: srcLang,
+      originalVoiceId: data[kDuoOriginalVoiceId]?.toString(),
     );
 
     // ── consumer 마무리: 마지막 조각까지 재생이 끝나기를 기다린다 ──
@@ -5874,6 +5932,10 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     //    화자별 일련번호와 발화 시작 시각을 함께 싣는다(직접 대화와 같은 규칙).
     final int seq = ++_interpSeq;
     final DateTime spokenAt = _interpSpeechStartedAt ?? DateTime.now();
+    final clipId = _useInterpCallable
+        ? _immutableInterpreterUtteranceId(pcmKey, seq)
+        : '$_myRole-$seq-${spokenAt.millisecondsSinceEpoch}';
+    final originalVoiceId = _originalVoiceUpload?.publish(pcmKey, clipId);
     _lgDuo(
       '[DUO-PERF][STT]',
       'turn=$seq engine=${kDuoInterpUseSocketStt ? 'socket' : 'deepgram_openai'} '
@@ -5885,7 +5947,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     // 1. 상대에게 넘긴다. 번역하지 않은 내 말 그대로 — 상대 폰이 자기 대화
     //    언어로 옮긴다(두 사람의 대화 언어가 다를 수 있으므로 내가 옮기면 안 된다).
     if (_useInterpCallable) {
-      final utteranceId = _immutableInterpreterUtteranceId(pcmKey, seq);
+      final utteranceId = clipId;
       final requestStartedAt = DateTime.now();
       try {
         final result = await _submitCallableUtterance(
@@ -5921,7 +5983,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       // 📨 [INTERP-DATA] 실시간 통로는 DataChannel이다. Firestore는 기록으로만
       //   남기고 **기다리지 않는다** — 기록이 느리다고 상대 목소리가 늦어지면
       //   안 된다는 것이 이 구조의 핵심이다.
-      final String msgId = '$_myRole-$seq-${spokenAt.millisecondsSinceEpoch}';
+      final String msgId = clipId;
       final DateTime sendStartedAt = DateTime.now();
       // 📮 payload를 **변수로 먼저 만든다.** 못 보내면 이것을 그대로 큐에
       //   넣고, 채널이 열릴 때 같은 것을 다시 민다 — `msgId`도 그대로다.
@@ -5936,6 +5998,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         'spokenAt': spokenAt.millisecondsSinceEpoch,
         'transcriptReadyAt': DateTime.now().millisecondsSinceEpoch,
         'sentAt': sendStartedAt.millisecondsSinceEpoch,
+        if (originalVoiceId != null) kDuoOriginalVoiceId: originalVoiceId,
       };
       final bool sent = _interpCall?.sendData(payload) ?? false;
       // 🚫 못 보냈다고 Firestore로 갈아타지 않는다. 받는 쪽이 그 스냅샷을
@@ -5954,6 +6017,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         mode: kDuoModeInterpreter,
         seq: seq,
         spokenAt: spokenAt,
+        originalVoiceId: originalVoiceId,
       ));
       unawaited(_saveHistoryMessage(
         '',
@@ -5974,6 +6038,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         mode: kDuoModeInterpreter,
         seq: seq,
         spokenAt: spokenAt,
+        originalVoiceId: originalVoiceId,
       );
       _lgDuo(
           '[INTERP-TURN]',
@@ -6016,6 +6081,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   ///
   /// 기다리지 않는다 — 통화도 전사도 창고를 기다릴 이유가 없다.
   void _stashDuoPcm(DuoSttResult result) {
+    if (!_isDirectMode) {
+      _originalVoiceUpload?.capture(result.utteranceId, result.utterance.pcm);
+    }
     final ref = _myHistoryRef;
     // 이번 pending 보강은 Direct 전용이다. Interpreter의 기존 저장 시점과
     // 수명은 이 작업에서 바꾸지 않는다.
@@ -6056,6 +6124,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     String? mode,
     int? seq,
     DateTime? spokenAt,
+    String? originalVoiceId,
     // 이 글자를 만든 PCM의 출처. 직접 대화만 채운다 —
     // [kDuoSttPcmSourceLocalMic]이 아니면 마이크가 아닌 소리를 전사한 것이다.
     String? sttSource,
@@ -6079,6 +6148,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         if (mode != null) 'duoMode': mode,
         if (seq != null) 'seq': seq,
         if (spokenAt != null) 'spokenAt': spokenAt.millisecondsSinceEpoch,
+        if (originalVoiceId != null) kDuoOriginalVoiceId: originalVoiceId,
         if (spokenLang != null && spokenLang.isNotEmpty)
           'spokenLang': spokenLang,
         // ↓ 직접 대화에서만 붙는다. 기존 통역 경로의 문서 모양은 그대로다.
@@ -6185,6 +6255,18 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
             if (seq > _callableLastConsumedTargetSeq) {
               _callableLastConsumedTargetSeq = seq;
             }
+            unawaited(_saveHistoryMessage(
+              '',
+              targetText,
+              'SYSTEM',
+              mode: kDuoModeInterpreter,
+              seq: seq,
+              sourceLang: _myListenLang(),
+              deferTarget: true,
+              partnerOriginText: data['sourceText'] as String?,
+              partnerOriginLang: data['sourceLanguage'] as String?,
+              originalVoiceId: id,
+            ));
           },
         );
         if (!playbackStarted) {
@@ -6523,6 +6605,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       // 화면에는 안 떠지만 기록에는 남는다.
       partnerOriginText: raw,
       partnerOriginLang: srcLang,
+      originalVoiceId: data[kDuoOriginalVoiceId]?.toString(),
     );
 
     // 🔇 [ECHO] 앱이 소리 낼 문장을 기억해 둔다. 스피커폰에서 이 소리가
@@ -6696,6 +6779,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     //   나중에 이걸 가져다 쓴다.
     String? partnerOriginText,
     String? partnerOriginLang,
+    String? originalVoiceId,
     // 🔗 이 줄이 나온 채널 원본 문서 id. canonical이 이 값으로 개인 방 줄을
     //   찾아 결과를 옮긴다. 없으면 그 줄은 canonical 적용에서 빠진다.
     String? channelMsgId,
@@ -6757,6 +6841,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           'partner_origin_text': partnerOriginText.trim(),
         if (partnerOriginLang != null && partnerOriginLang.isNotEmpty)
           'partner_origin_lang': partnerOriginLang,
+        if (originalVoiceId != null) kDuoOriginalVoiceId: originalVoiceId,
         // 💾 내 마이크에서 나온 줄에만 붙는다. 이 칸이 곧 "복원해도 되는
         //   줄"이라는 표시다.
         if (pcmKey != null && pcmKey.trim().isNotEmpty)
@@ -8119,6 +8204,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     final interpStt = _interpStt;
     _interpStt = null;
     await interpStt?.dispose();
+    _originalVoiceUpload?.close(discard: _discardReportedCall);
 
     // 🎧 [DUO-FINAL] 통화가 끝났다. 보존해 둔 소리로 원문을 다시 확정한다.
     //

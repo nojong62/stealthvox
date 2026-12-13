@@ -1106,11 +1106,14 @@ exports.reportDuoPartner = functions.https.onCall(async (data, context) => {
   const roomId = String(data.roomId || '').trim();
   if (!roomId) throw new functions.https.HttpsError('invalid-argument', 'roomId가 필요합니다.');
   const room = await db().collection('duo_sessions').doc(roomId).get();
-  if (!room.exists) {
+  const voiceRef = db().collection('duo_original_voice').doc(roomId);
+  // A simultaneous hang-up can delete the live room before the report arrives.
+  const parties = room.exists ? room : await voiceRef.get();
+  if (!parties.exists || (!room.exists && parties.get('uploadUntil').toMillis() <= Date.now())) {
     throw new functions.https.HttpsError('not-found', '통화를 찾을 수 없습니다.');
   }
-  const hostUid = room.get('hostUid') || '';
-  const partnerUid = room.get('partnerUid') || '';
+  const hostUid = parties.get('hostUid') || '';
+  const partnerUid = parties.get('partnerUid') || '';
   const targetUid = hostUid === uid ? partnerUid : partnerUid === uid ? hostUid : '';
   if (!targetUid || targetUid === uid) {
     throw new functions.https.HttpsError('failed-precondition', '이 통화의 참가자가 아닙니다.');
@@ -1118,7 +1121,16 @@ exports.reportDuoPartner = functions.https.onCall(async (data, context) => {
   const reportRef = db().collection('duo_reports').doc(`${roomId}__${uid}`);
   const created = await db().runTransaction(async tx => {
     const existing = await tx.get(reportRef);
+    const voice = await tx.get(voiceRef);
     if (existing.exists) return false;
+    if (voice.exists &&
+        [voice.get('hostUid'), voice.get('partnerUid')].includes(uid) &&
+        [voice.get('hostUid'), voice.get('partnerUid')].includes(targetUid)) {
+      tx.update(voice.ref, {
+        revokedAt: admin.firestore.FieldValue.serverTimestamp(),
+        expiresAt: admin.firestore.Timestamp.now(),
+      });
+    }
     tx.set(reportRef, {
       roomId, reporterUid: uid, targetUid,
       reporterAnonymous: isAnonymousAuth(context),
