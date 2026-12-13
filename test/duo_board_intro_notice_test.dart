@@ -22,20 +22,26 @@ void main() {
     for (final code in languageCodes) {
       final copy = DuoBoardIntroNoticeCopy.forLanguageCode(code);
       final paragraphs = copy.body.split('\n\n');
-      expect(paragraphs.length, 4, reason: code);
+      expect(paragraphs.length, greaterThanOrEqualTo(4), reason: code);
       expect(paragraphs.last.trim(), isNotEmpty, reason: code);
     }
   });
 
-  test('every language explains the guest promotion: 3 minutes and reporting',
+  test('every language explains the guest promotion includes trial time guidance and reporting',
       () {
     for (final code in languageCodes) {
       final copy = DuoBoardIntroNoticeCopy.forLanguageCode(code);
       expect(copy.promoTitle.trim(), isNotEmpty, reason: code);
-      expect(copy.promoBody, contains('3'), reason: code);
-      expect(copy.promoBody, contains('30'), reason: code);
+      expect(copy.promoBody, contains('🚩'), reason: code);
       expect('•'.allMatches(copy.promoBody).length, 5, reason: code);
     }
+  });
+
+  test('Korean and English explain the two-guest trial balance rule', () {
+    expect(DuoBoardIntroNoticeCopy.forLanguageCode('ko').body,
+        contains('두 사람 모두 맛보기 시간'));
+    expect(DuoBoardIntroNoticeCopy.forLanguageCode('en').promoBody,
+        contains('trial time left on both accounts'));
   });
 
   test('unsupported system languages fall back to English', () {

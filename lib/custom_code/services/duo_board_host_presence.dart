@@ -115,7 +115,7 @@ class DuoBoardHostPresence with WidgetsBindingObserver {
           } catch (error) {
             debugPrint('[DuoBoard] guest post withdraw failed: $error');
           }
-        } else {
+        } else if (post.data()['noResponseHiddenAt'] == null) {
           posts.add(post);
         }
       }
@@ -313,8 +313,8 @@ class DuoBoardHostPresence with WidgetsBindingObserver {
       }
 
       _pausedForIncomingInvitePostId = post.id;
-      await DuoBoardService.setPostVisibility(post.id, enabled: false)
-          .timeout(const Duration(seconds: 5));
+      await DuoBoardService.setPostVisibility(post.id, enabled: false,
+          preserveSchedule: true).timeout(const Duration(seconds: 5));
       // A call can finish while the visibility write is in flight. Do not let
       // that stale pause win after resume; best-effortly undo only our write.
       if (generation != _incomingInviteGeneration ||

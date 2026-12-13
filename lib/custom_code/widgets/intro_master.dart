@@ -191,12 +191,36 @@ class _IntroMasterState extends State<IntroMaster>
     _passwordFocusNode.addListener(_onFocusChange);
     _clearInvalidLastAuthProvider();
     AppsFlyerManager.duoInviteSignal.addListener(_onDuoInviteSignal);
+    AppsFlyerManager.duoBoardSignal.addListener(_onDuoBoardSignal);
     if (_requiresAuthOnlyIntro) {
       _currentScreen = IntroScreen.auth;
     } else {
       _currentScreen = IntroScreen.welcome;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) => _runEntryStatusCheck());
+  }
+
+  bool _openingLinkedBoard = false;
+  bool _duoBoardOpen = false;
+
+  void _onDuoBoardSignal() {
+    if (!mounted || _checkingEntryStatus) return;
+    _openPendingDuoBoard();
+  }
+
+  bool _openPendingDuoBoard() {
+    if (!mounted || !AppsFlyerManager.consumeDuoBoardLink()) return false;
+    if (_openingLinkedBoard || _duoBoardOpen) return true;
+    _openingLinkedBoard = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        if (mounted) await _showBoardAndJoin();
+      } finally {
+        _openingLinkedBoard = false;
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+    return true;
   }
 
   void _onDuoInviteSignal() async {
@@ -247,6 +271,7 @@ class _IntroMasterState extends State<IntroMaster>
   @override
   void dispose() {
     AppsFlyerManager.duoInviteSignal.removeListener(_onDuoInviteSignal);
+    AppsFlyerManager.duoBoardSignal.removeListener(_onDuoBoardSignal);
     _scrollController.dispose();
     _emailFocusNode.dispose();
     _passwordFocusNode.dispose();
@@ -276,6 +301,10 @@ class _IntroMasterState extends State<IntroMaster>
     // Android 자동 백업이 과거 FFAppState 초대를 되살리는 경우보다 우선해야 한다.
     await AppsFlyerManager.recoverPlayInstallInvite();
     if (!mounted) return;
+    if (AppsFlyerManager.hasPendingDuoBoard) {
+      await _initAppsFlyer();
+      if (_openPendingDuoBoard()) return;
+    }
 
     // 저장된 초대는 서버에 활성 방이 있을 때만 사용한다.
     debugPrint(
@@ -296,11 +325,12 @@ class _IntroMasterState extends State<IntroMaster>
     if (FFAppState().isGuestSession) {
       debugPrint('[Intro] completed Duo guest session stays on Intro');
       await _initAppsFlyer();
+      _openPendingDuoBoard();
       return;
     }
     // 2순위: AppsFlyer 초기화 (로그인 여부와 무관하게 딥링크 콜백 등록)
     await _initAppsFlyer();
-    if (!mounted) return;
+    if (!mounted || _openPendingDuoBoard()) return;
     // 3순위: 정식 회원(non-anonymous)만 Lobby로 라우팅
     // 익명(Duo 비회원 게스트)은 Intro에 머문다 (Welcome 또는 Auth)
     final user = FirebaseAuth.instance.currentUser;
@@ -1110,6 +1140,9 @@ class _IntroMasterState extends State<IntroMaster>
       } else {
         FFAppState().chatLang = picked.$1;
         FFAppState().targetLang = picked.$2;
+        await FFAppState().prefs.setString(
+          _confirmedBoardLanguagesKey, '${picked.$1}|${picked.$2}',
+        );
         if (FFAppState().pendingInviteType != 'duo') {
           FFAppState().isGuestSession = false;
         }
@@ -1149,7 +1182,58 @@ class _IntroMasterState extends State<IntroMaster>
   }
 
   /// 대화 언어·배울 언어를 고른다. (대화 언어, 배울 언어) 또는 null(취소).
-  Future<(String, String)?> _showTasteLanguagePicker() {
+  static const _confirmedBoardLanguagesKey = 'duo_board_languages_confirmed';
+
+  Future<bool> _confirmBoardLanguages() async {
+    final app = FFAppState();
+    String pair() => app.chatLangRaw + '|' + app.targetLang;
+    final confirmed = _kTasteLanguages.contains(app.chatLangRaw) &&
+        _kTasteLanguages.contains(app.targetLang) &&
+        app.chatLangRaw != app.targetLang &&
+        app.prefs.getString(_confirmedBoardLanguagesKey) == pair();
+    final needsTrial = FirebaseAuth.instance.currentUser?.isAnonymous == true &&
+        !TasteTrial.active;
+    if (!confirmed || needsTrial) {
+      final picked = await _showTasteLanguagePicker(
+        forDuoBoard: true,
+        confirmTasteStart: needsTrial,
+      );
+      if (!mounted || picked == null) return false;
+      app.chatLang = picked.$1;
+      app.targetLang = picked.$2;
+      await app.prefs.setString(_confirmedBoardLanguagesKey, pair());
+    }
+    if (!mounted) return false;
+    if (!needsTrial) return true;
+    final copy = TasteTrialCopy.forSystemLocale();
+    String? failure;
+    try {
+      final result = await TasteTrial.start();
+      if (!mounted) return false;
+      if (result.deviceUsed) {
+        failure = copy['deviceUsed'];
+      } else if (result.remainingSeconds <= 0) {
+        failure = copy['noTime'];
+      } else {
+        app.remainingTime = result.remainingSeconds;
+        app.remainingTimeLoaded = true;
+        LobbyBrain.lastSyncedUid = FirebaseAuth.instance.currentUser?.uid;
+        BillingTicker.instance.remainingSecondsNotifier.value =
+            result.remainingSeconds;
+        return true;
+      }
+    } catch (err) {
+      debugPrint('[DuoBoard] taste activation failed: ' + err.runtimeType.toString());
+      failure = copy['failed'];
+    }
+    if (mounted && failure != null) TasteTrial.showNotice(context, failure);
+    return false;
+  }
+
+  Future<(String, String)?> _showTasteLanguagePicker({
+    bool forDuoBoard = false,
+    bool confirmTasteStart = false,
+  }) {
     final copy = TasteTrialCopy.forSystemLocale();
     const teal = Color(0xFF52D4C3);
     String chat = _kTasteLanguages.contains(FFAppState().chatLangRaw)
@@ -1260,14 +1344,16 @@ class _IntroMasterState extends State<IntroMaster>
                         side: BorderSide(color: teal.withValues(alpha: 0.32)),
                       ),
                     ),
-                    child: Text(copy['start']!,
+                    child: Text(forDuoBoard && !confirmTasteStart
+                            ? MaterialLocalizations.of(ctx).okButtonLabel
+                            : copy['start']!,
                         style: const TextStyle(
                             fontSize: 15, fontWeight: FontWeight.w600)),
                   ),
                 ),
                 const SizedBox(height: 12),
                 // 작은 글씨 한 줄 — 별도 확인 단계 없이(2026-12-10 실장님).
-                Text(
+                if (!forDuoBoard || confirmTasteStart) Text(
                   copy['consent']!,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
@@ -1584,10 +1670,18 @@ class _IntroMasterState extends State<IntroMaster>
 
   /// 게시판 시트를 열고, 고른 결과(참여·비회원 초대)로 이동한다.
   Future<void> _showBoardAndJoin() async {
-    final claim = await showDuoBoardSheet(
-      context,
-      showInactivePosts: true,
-    );
+    if (_duoBoardOpen) return;
+    _duoBoardOpen = true;
+    DuoBoardClaim? claim;
+    try {
+      claim = await showDuoBoardSheet(
+        context,
+        showInactivePosts: true,
+        beforeGuestAction: _confirmBoardLanguages,
+      );
+    } finally {
+      _duoBoardOpen = false;
+    }
     if (!mounted || claim == null) return;
     if (claim.startGuestHost) {
       // 비회원 초대: 게스트가 아니라 방을 여는 호스트로 들어간다. Duo 방이
@@ -1605,6 +1699,9 @@ class _IntroMasterState extends State<IntroMaster>
     FFAppState().isGuestSession = true;
     FFAppState().inviterUid = claim.ownerUid;
     FFAppState().duoRoomId = claim.roomId;
+    if (FirebaseAuth.instance.currentUser?.isAnonymous == true) {
+      DuoGuestHostLaunch.confirmLanguagesForRoom(claim.roomId);
+    }
     FFAppState().pendingInviteType = 'duo';
     FFAppState().update(() {});
     context.pushReplacementNamed('StealthRoom');
@@ -2327,7 +2424,7 @@ class _IntroMasterState extends State<IntroMaster>
     );
   }
 
-  /// 회원이 올린 Duo 초대글을 비회원도 찾아 참여하는 게시판 흐름.
+  /// 인트로의 듀오 초대 게시판 이용 안내.
   Widget _buildUsageGuideSection(Map<String, String> copy) {
     final voiceHelp = DuoOriginalVoiceHelp.forSystemLocale();
     return Container(
@@ -2364,12 +2461,6 @@ class _IntroMasterState extends State<IntroMaster>
             number: 4,
             title: copy['step4Title']!,
             description: '${copy['step4Body']}\n\n${voiceHelp.answer}',
-          ),
-          const SizedBox(height: 16),
-          _buildGuideStep(
-            number: 5,
-            title: copy['step5Title']!,
-            description: copy['step5Body']!,
           ),
         ],
       ),

@@ -41,6 +41,7 @@ import '/custom_code/services/system_ui_language.dart';
 import '/custom_code/services/duo_board_push_service.dart';
 import '/custom_code/services/duo_board_host_presence.dart';
 import 'duo_board_sheet.dart';
+import 'duo_web_match_entry.dart';
 
 import 'package:purchases_flutter/purchases_flutter.dart';
 import 'dart:io' show Platform;
@@ -136,6 +137,7 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     AppsFlyerManager.duoInviteSignal.addListener(_onDuoInviteSignal);
+    AppsFlyerManager.duoBoardSignal.addListener(_onDuoBoardSignal);
     // TTS 캐시는 상한 없이 쌓이기만 했다. 앱 실행당 한 번 정리한다.
     // (모드별 TtsCache가 같은 tts_cache 폴더를 공유하므로 한 번이면 된다.)
     unawaited(TtsCache.cleanupOnce());
@@ -148,14 +150,14 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
   Future<void> _initializeEntry() async {
     await AppsFlyerManager.recoverPlayInstallInvite();
     if (!mounted) return;
-    if (await _routeToPendingDuoInvite()) return;
+    if (_routeToPendingDuoBoard() || await _routeToPendingDuoInvite()) return;
 
     // 잔여시간·Remote Config·RevenueCat보다 먼저 콜백을 등록한다.
     await AppsFlyerManager.initialize(
       devKey: 'SQUmDTB2VzuPjrJGiy5SSC',
       appId: 'com.aienglishpractice.stealthvox',
     );
-    if (!mounted || await _routeToPendingDuoInvite()) return;
+    if (!mounted || _routeToPendingDuoBoard() || await _routeToPendingDuoInvite()) return;
     _initAppState();
     unawaited(_initializeLobbyData());
   }
@@ -176,6 +178,27 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
     debugPrint('[Lobby] routing to StealthRoom for Duo invite');
     context.pushReplacementNamed('StealthRoom');
     return true;
+  }
+
+  bool _routeToPendingDuoBoard() {
+    if (!mounted || !AppsFlyerManager.hasPendingDuoBoard ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        _routingDuoBoard) return false;
+    _routingDuoBoard = true;
+    unawaited(context.pushNamed<void>('Intro').whenComplete(() {
+      _routingDuoBoard = false;
+      if (mounted) {
+        _initAppState();
+        unawaited(_initializeLobbyData());
+      }
+    }));
+    return true;
+  }
+
+  bool _routingDuoBoard = false;
+
+  void _onDuoBoardSignal() {
+    _routeToPendingDuoBoard();
   }
 
   void _onDuoInviteSignal() {
@@ -340,6 +363,7 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
   @override
   void dispose() {
     AppsFlyerManager.duoInviteSignal.removeListener(_onDuoInviteSignal);
+    AppsFlyerManager.duoBoardSignal.removeListener(_onDuoBoardSignal);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -1544,6 +1568,18 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
           padding: const EdgeInsets.fromLTRB(28, 12, 28, 12),
           child: _buildEnterButton(),
         ),
+        DuoWebMatchEntry(
+          openOnArrival: true,
+          onOpenRoom: (room) async {
+            await context.pushNamed(
+              'StealthRoom',
+              queryParameters: {
+                (room.isHost ? 'hostRoomId' : 'roomId'):
+                    serializeParam(room.id, ParamType.String)!,
+              },
+            );
+          },
+        ),
         _buildBottomBar(),
       ],
     );
@@ -1670,11 +1706,64 @@ class AppsFlyerManager {
 
   /// Duo 초대 딥링크 처리 완료 후 증가하는 신호.
   static final ValueNotifier<int> duoInviteSignal = ValueNotifier<int>(0);
+  static final ValueNotifier<int> duoBoardSignal = ValueNotifier<int>(0);
+  static const String duoBoardLinkValue = 'duo_board';
+  static bool _duoBoardPending = false;
+  static const MethodChannel _duoBoardChannel =
+      MethodChannel('stealthvox/duo_board_link');
+  static bool _duoBoardNativeListening = false;
+
+  static Future<bool> _takeNativeDuoBoardLink({bool emitSignal = true}) async {
+    if (!Platform.isAndroid) return false;
+    try {
+      if (!_duoBoardNativeListening) {
+        _duoBoardNativeListening = true;
+        _duoBoardChannel.setMethodCallHandler((call) async {
+          if (call.method == 'boardLinkAvailable') {
+            await _takeNativeDuoBoardLink();
+          }
+        });
+      }
+      if (await _duoBoardChannel.invokeMethod<bool>('takeBoardLink') != true) {
+        return false;
+      }
+      return _applyDuoBoardLink(emitSignal: emitSignal);
+    } on MissingPluginException {
+      return false;
+    } on PlatformException catch (error) {
+      debugPrint('[DuoBoard] Android direct link: ' + error.code);
+      return false;
+    }
+  }
+  static DateTime? _lastDuoBoardLink;
+
+  static bool get hasPendingDuoBoard => _duoBoardPending;
+
+  static bool consumeDuoBoardLink() {
+    if (!_duoBoardPending) return false;
+    _duoBoardPending = false;
+    return true;
+  }
+
+  static bool _applyDuoBoardLink({required bool emitSignal}) {
+    final now = DateTime.now();
+    final previous = _lastDuoBoardLink;
+    // The Play callback and AppsFlyer can both report a first launch.
+    if (_duoBoardPending ||
+        (previous != null && now.difference(previous).inSeconds < 8)) {
+      return true;
+    }
+    _lastDuoBoardLink = now;
+    _duoBoardPending = true;
+    if (emitSignal) duoBoardSignal.value++;
+    return true;
+  }
 
   /// Google Play가 이번 설치에 기록한 초대를 AppsFlyer/Android 백업 상태보다
   /// 먼저 적용한다. 동일 referrer는 한 번만 소비해 일반 실행 때 재입장하지 않는다.
   static Future<bool> recoverPlayInstallInvite() async {
     if (!Platform.isAndroid) return false;
+    if (await _takeNativeDuoBoardLink(emitSignal: false)) return true;
     try {
       // Play Store 서비스가 응답하지 않아도 첫 화면 진입을 영구히 막지 않는다.
       final String? referrer = await _installReferrerChannel
@@ -1683,7 +1772,8 @@ class AppsFlyerManager {
       if (referrer == null || referrer.isEmpty) return false;
 
       final params = Uri.splitQueryString(referrer);
-      if (params['deep_link_value'] != 'duo_chat') return false;
+      final destination = params['deep_link_value'];
+      if (destination != 'duo_chat' && destination != duoBoardLinkValue) return false;
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getString(_consumedReferrerKey) == referrer) return false;
 
@@ -1772,7 +1862,7 @@ class AppsFlyerManager {
 
       _instance = AppsflyerSdk(options);
 
-      _instance!.onInstallConversionData((res) => _routeCallback(res));
+      _instance!.onInstallConversionData((res) => _routeCallback(res, isInstall: true));
       _instance!.onAppOpenAttribution((res) => _routeCallback(res));
 
       _instance!.onDeepLinking((DeepLinkResult dp) {
@@ -1804,14 +1894,20 @@ class AppsFlyerManager {
     }
   }
 
-  static void _routeCallback(dynamic res) {
+  static void _routeCallback(dynamic res, {bool isInstall = false}) {
     try {
       if (res == null) return;
       final Map<dynamic, dynamic> raw = res as Map<dynamic, dynamic>;
       if ((raw['status']?.toString() ?? '') != 'success') return;
       final dynamic payload = raw['data'] ?? raw;
       if (payload == null) return;
-      handleDuoDeepLink(Map<String, dynamic>.from(payload as Map));
+      final params = Map<String, dynamic>.from(payload as Map);
+      if (isInstall &&
+          params['deep_link_value'] == duoBoardLinkValue &&
+          params['is_first_launch'].toString().toLowerCase() != 'true') {
+        return;
+      }
+      handleDuoDeepLink(params);
     } catch (e) {
       debugPrint('[AppsFlyerManager] callback error: $e');
     }
@@ -1834,6 +1930,9 @@ class AppsFlyerManager {
 
     final String? deepLinkValue = params['deep_link_value']?.toString() ??
         deepLinkData['deep_link_value']?.toString();
+    if (deepLinkValue == duoBoardLinkValue) {
+      return _applyDuoBoardLink(emitSignal: emitSignal);
+    }
     if (deepLinkValue != 'duo_chat') return false;
 
     final String? inviterId = params['deep_link_sub1']?.toString() ??

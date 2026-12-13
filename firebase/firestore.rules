@@ -77,6 +77,16 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /duo_web_slots/{uid} {
+      allow get: if isOwner(uid);
+    }
+
+    match /duo_web_matches/{matchId} {
+      allow get: if isAuth() &&
+        (resource.data.ownerUid == request.auth.uid ||
+         resource.data.get('requesterUid', '') == request.auth.uid);
+    }
+
     // 홍보 스위치(비회원 초대 열림 여부·3분·하루 상한). 앱은 읽기만 한다.
     // 로그인 전 Intro 안내 창도 읽어야 해서 인증을 묻지 않는다. 비밀은 없다.
     match /app_config/{configId} {
@@ -282,6 +292,9 @@ service cloud.firestore {
         return isAuth()
           && resource.data.get('isPartnerJoined', false) != true
           && request.resource.data.partnerUid == request.auth.uid
+          && (!resource.data.keys().hasAny(['webMatchExpiresAt'])
+              || (resource.data.partnerUid == request.auth.uid
+                  && request.time < resource.data.webMatchExpiresAt))
           && request.resource.data.hostUid == resource.data.hostUid;
       }
 
@@ -292,7 +305,7 @@ service cloud.firestore {
       function billingFieldsUntouched() {
         return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
           'talkHostRoom', 'billPartner', 'promoGuestRoom', 'callLimitSeconds',
-          'hostCoversPartnerServer', 'hostCoversPartnerAtMs'
+          'hostCoversPartnerServer', 'hostCoversPartnerAtMs', 'webMatchExpiresAt'
         ]);
       }
 
@@ -304,6 +317,7 @@ service cloud.firestore {
             'callLimitSeconds',
             'hostCoversPartnerServer',
             'hostCoversPartnerAtMs',
+            'webMatchExpiresAt',
             'partnerInterpreterCallablePcV2',
             'partnerSameOriginDirectV1',
             'interpreterProtocol',
@@ -428,13 +442,19 @@ service cloud.firestore {
       // That does not require collection enumeration. Keeping `read` here
       // would also grant `list`, allowing any signed-in account to discover
       // every live/finished Duo room and the participant UIDs stored in it.
-      allow get: if isAuth();
+      allow get: if isAuth() &&
+        (resource == null || !resource.data.keys().hasAny(['webMatchExpiresAt'])
+          || isParticipant());
       allow list: if false;
       allow create: if isAuth()
         && request.resource.data.hostUid == request.auth.uid
         && interpreterNegotiationCreateValid();
       allow update: if ((isParticipant() && ownersUnchanged())
           || isTakingFreeSeat())
+        && (!resource.data.keys().hasAny(['webMatchExpiresAt'])
+            || resource.data.get('isPartnerJoined', false) == true
+            || request.resource.data.get('isPartnerJoined', false) != true
+            || isTakingFreeSeat())
         && billingFieldsUntouched()
         && interpreterNegotiationUpdateValid();
       allow delete: if isAuth()

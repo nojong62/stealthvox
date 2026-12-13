@@ -5,13 +5,15 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/material.dart';
-import '/app_state.dart';
+import 'package:flutter/services.dart';
 import '/custom_code/services/duo_invite_localization.dart';
 import '/custom_code/services/duo_buddy_localization.dart';
 import '/custom_code/services/duo_board_push_service.dart';
 import '/custom_code/services/duo_board_service.dart';
 import '/custom_code/services/duo_board_host_presence.dart';
 import '/custom_code/services/duo_board_topic_translation.dart';
+import '/custom_code/services/origin_language_session.dart'
+    show koreanLanguageDisplayName;
 
 class DuoBoardComposeDraft {
   const DuoBoardComposeDraft({
@@ -31,6 +33,7 @@ Future<DuoBoardClaim?> showDuoBoardSheet(
   BuildContext context, {
   DuoBoardComposeDraft? composeDraft,
   bool showInactivePosts = false,
+  Future<bool> Function()? beforeGuestAction,
 }) async {
   await DuoBoardService.ensureParticipantIdentity();
   if (!context.mounted) return null;
@@ -42,12 +45,14 @@ Future<DuoBoardClaim?> showDuoBoardSheet(
     builder: (_) => DuoBoardSheet(
       composeDraft: composeDraft,
       showInactivePosts: showInactivePosts,
+      beforeGuestAction: beforeGuestAction,
     ),
   );
 }
 
 /// 방금 올린 글에 고른 푸시 받기 시간(0=끄기). 올린 뒤 안내 문구가 읽는다.
 int duoBoardLastPostedPushHours = 0;
+DateTimeRange? duoBoardLastPostedPushSchedule;
 
 Future<bool> showDuoBoardComposer(
   BuildContext context, {
@@ -92,7 +97,15 @@ String? duoBoardErrorText(
     case 'suspended':
       return copy['boardSuspended'];
     case 'requester_no_time':
-      return DuoBuddyCopy.forSystemLocale()['requesterNoTime'];
+      return WidgetsBinding.instance.platformDispatcher.locale.languageCode ==
+              'ko'
+          ? '남은 이용 시간이 없어요.'
+          : 'You have no time remaining.';
+    case 'host_no_time':
+      return WidgetsBinding.instance.platformDispatcher.locale.languageCode ==
+              'ko'
+          ? '초대자의 남은 이용 시간이 없어요.'
+          : 'The host has no time remaining.';
   }
   return null;
 }
@@ -116,16 +129,142 @@ Future<int> duoBoardEnsurePushHours(BuildContext context, int hours) async {
   return 0;
 }
 
+bool _pushCopyIsKorean(BuildContext context) =>
+    View.of(context).platformDispatcher.locale.languageCode == 'ko';
+
+const _deviceTimeZoneChannel = MethodChannel('stealthvox/device_time_zone');
+
+Future<String?> _deviceTimeZoneId() async {
+  try {
+    return await _deviceTimeZoneChannel.invokeMethod<String>('getTimeZoneId');
+  } on MissingPluginException {
+    return null;
+  } on PlatformException {
+    return null;
+  }
+}
+
+String _timeZoneName(String? id, bool korean) {
+  if (id == 'Asia/Seoul' || id == 'ROK') {
+    return korean ? '한국 표준시' : 'Korea Standard Time';
+  }
+  final city = id?.split('/').last.replaceAll('_', ' ');
+  if (city != null && city.isNotEmpty) return city;
+  return DateTime.now().timeZoneName;
+}
+
+String _utcOffset(DateTime time) {
+  final minutes = time.timeZoneOffset.inMinutes;
+  final sign = minutes < 0 ? '-' : '+';
+  final hoursText = (minutes.abs() ~/ 60).toString().padLeft(2, '0');
+  final minutesText = (minutes.abs() % 60).toString().padLeft(2, '0');
+  return 'UTC$sign$hoursText:$minutesText';
+}
+
+Future<DateTimeRange?> _pickPushSchedule(BuildContext context) async {
+  final id = await _deviceTimeZoneId();
+  if (!context.mounted) return null;
+  final korean = _pushCopyIsKorean(context);
+  final zoneName = _timeZoneName(id, korean);
+  final zoneHeader = korean ? '내 시간대: $zoneName' : 'Your time zone: $zoneName';
+  var now = DateTime.now();
+  final date = await showDatePicker(
+    context: context,
+    helpText: zoneHeader,
+    initialDate: now,
+    firstDate: now,
+    lastDate: now.add(const Duration(days: 30)),
+  );
+  if (date == null || !context.mounted) return null;
+  final start = await showTimePicker(
+    context: context,
+    helpText: korean
+        ? '$zoneHeader\n참여를 받기 시작하는 시각'
+        : '$zoneHeader\nStart accepting requests',
+    initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 1))),
+  );
+  if (start == null || !context.mounted) return null;
+  final end = await showTimePicker(
+    context: context,
+    helpText: korean
+        ? '$zoneHeader\n참여를 마감하는 시각'
+        : '$zoneHeader\nStop accepting requests',
+    initialTime: TimeOfDay(hour: (start.hour + 2) % 24, minute: start.minute),
+  );
+  if (end == null || !context.mounted) return null;
+  final startsAt =
+      DateTime(date.year, date.month, date.day, start.hour, start.minute);
+  var endsAt = DateTime(date.year, date.month, date.day, end.hour, end.minute);
+  if (endsAt.isBefore(startsAt)) {
+    final nextDay = DateTime(date.year, date.month, date.day + 1);
+    endsAt = DateTime(
+        nextDay.year, nextDay.month, nextDay.day, end.hour, end.minute);
+  }
+  now = DateTime.now();
+  if (!startsAt.isAfter(now) ||
+      !endsAt.isAfter(startsAt) ||
+      endsAt.difference(startsAt) > const Duration(hours: 24) ||
+      startsAt.difference(now) > const Duration(days: 30)) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+      content: Text(_pushCopyIsKorean(context)
+          ? '30일 이내의 미래 시작 시각과 종료 시각을 골라 주세요.'
+          : 'Choose a future start within 30 days and a later end time.'),
+    ));
+    return null;
+  }
+  return DateTimeRange(start: startsAt, end: endsAt);
+}
+
+String duoBoardPushSlotText(BuildContext context, DateTimeRange range) {
+  final l10n = MaterialLocalizations.of(context);
+  final start = range.start.toLocal();
+  final end = range.end.toLocal();
+  final startOffset = _utcOffset(start);
+  final endOffset = _utcOffset(end);
+  String fmt(DateTime time) => '${l10n.formatShortDate(time)} '
+      '${l10n.formatTimeOfDay(TimeOfDay.fromDateTime(time))}';
+  if (startOffset == endOffset) {
+    return '${fmt(start)} ~ ${fmt(end)} ($startOffset)';
+  }
+  return '${fmt(start)} ($startOffset) ~ ${fmt(end)} ($endOffset)';
+}
+
+DateTimeRange? _postPushSchedule(Map<String, dynamic> data) {
+  final start = data['pushStartsAt'];
+  final end = data['pushUntil'];
+  if (start is! Timestamp || end is! Timestamp || end.compareTo(start) <= 0)
+    return null;
+  return DateTimeRange(start: start.toDate(), end: end.toDate());
+}
+
+bool _boardPostAvailable(Map<String, dynamic> data, DateTime now) {
+  if (data['noResponseHiddenAt'] != null ||
+      data['active'] != true ||
+      data['state'] == 'reserved' ||
+      data['ownerPaused'] == true) return false;
+  final slot = _postPushSchedule(data);
+  return slot == null
+      ? data['discoverable'] == true
+      : !now.isBefore(slot.start) && now.isBefore(slot.end);
+}
+
 /// 푸시 받기 시간 풀다운(끄기·1·2·4·8시간).
 class DuoBoardPushHoursPicker extends StatelessWidget {
   const DuoBoardPushHoursPicker({
     super.key,
     required this.value,
     required this.onChanged,
+    this.schedule,
+    this.onSchedule,
+    this.enabled = true,
   });
 
+  static const _scheduleChoice = -1;
   final int value;
   final ValueChanged<int> onChanged;
+  final DateTimeRange? schedule;
+  final VoidCallback? onSchedule;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -146,17 +285,30 @@ class DuoBoardPushHoursPicker extends StatelessWidget {
                     fontWeight: FontWeight.w700)),
           ),
           DropdownButton<int>(
-            value: value,
+            value: schedule == null ? value : _scheduleChoice,
             dropdownColor: const Color(0xFF232833),
             style: const TextStyle(color: Colors.white, fontSize: 14),
             underline: const SizedBox.shrink(),
             items: [
               for (final hours in DuoBoardService.pushHourChoices)
                 DropdownMenuItem(value: hours, child: Text(copy.hours(hours))),
+              if (onSchedule != null)
+                DropdownMenuItem(
+                  value: _scheduleChoice,
+                  child: Text(_pushCopyIsKorean(context)
+                      ? '날짜·시간 예약'
+                      : 'Schedule date and time'),
+                ),
             ],
-            onChanged: (next) {
-              if (next != null) onChanged(next);
-            },
+            onChanged: !enabled
+                ? null
+                : (next) {
+                    if (next == _scheduleChoice) {
+                      onSchedule?.call();
+                    } else if (next != null) {
+                      onChanged(next);
+                    }
+                  },
           ),
         ]),
         Text(copy['pushHint'],
@@ -167,48 +319,71 @@ class DuoBoardPushHoursPicker extends StatelessWidget {
   }
 }
 
-/// 이 폰에서 회원 로그인 이력이 있는가(Intro의 "이전 방식" 버튼과 같은 값).
-bool duoBoardDeviceHasMemberLogin(String lastAuthProvider) =>
-    const {'kakao', 'google', 'email'}.contains(lastAuthProvider.trim());
-
-/// 초대자가 회원인지 비회원인지. 예전 글에는 값이 없고 그때는 회원만
-/// 쓸 수 있었으므로 회원으로 본다.
-bool duoBoardPostOwnerIsMember(Map<String, dynamic> data) =>
-    data['ownerIsMember'] != false;
-
-class _OwnerBadge extends StatelessWidget {
-  const _OwnerBadge({required this.member, required this.copy});
-
-  final bool member;
-  final DuoInviteCopy copy;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = member ? const Color(0xFF52D4C3) : const Color(0xFFFBBF24);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: color.withValues(alpha: 0.55)),
-      ),
-      child: Text(
-        member ? copy['memberBadge'] : copy['guestBadge'],
-        style: TextStyle(
-          color: color,
-          fontSize: 10,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-  }
+bool duoBoardPostIsVisible(
+  Map<String, dynamic> data, {
+  required bool mine,
+  required DateTime now,
+  required bool showInactivePosts,
+}) {
+  final slot = _postPushSchedule(data);
+  if (slot != null && !now.isBefore(slot.end)) return false;
+  if (mine) return true;
+  if (data['active'] != true ||
+      data['noResponseHiddenAt'] != null ||
+      data['state'] == 'reserved') return false;
+  if (slot != null) return data['ownerPaused'] != true;
+  return _boardPostAvailable(data, now) || showInactivePosts;
 }
 
-/// The composer owns its [TextEditingController] so it is disposed only after
-/// the sheet route is gone. Disposing it right after `showModalBottomSheet`
-/// returned broke the closing animation: the keyboard was still collapsing and
-/// rebuilt the TextField with a dead controller (red screen on 2026-10-13,
-/// right after a successful publish).
+int duoBoardComparePostsByAvailability(
+  Map<String, dynamic> a,
+  Map<String, dynamic> b,
+  String aId,
+  String bId,
+  DateTime now,
+) {
+  (int, int) rank(Map<String, dynamic> data) {
+    final slot = _postPushSchedule(data);
+    if (_boardPostAvailable(data, now)) {
+      final pushEnd = data['pushUntil'];
+      final end = slot?.end ?? (pushEnd is Timestamp ? pushEnd.toDate() : null);
+      if (end != null && now.isBefore(end)) {
+        return (0, end.millisecondsSinceEpoch);
+      }
+      // Open-ended, currently available posts follow ones that are ending soon.
+      return (1, 0);
+    }
+    if (slot != null &&
+        now.isBefore(slot.start) &&
+        data['active'] == true &&
+        data['ownerPaused'] != true &&
+        data['state'] != 'reserved' &&
+        data['noResponseHiddenAt'] == null) {
+      return (2, slot.start.millisecondsSinceEpoch);
+    }
+    return (3, 0);
+  }
+
+  final (aGroup, aTime) = rank(a);
+  final (bGroup, bTime) = rank(b);
+  final byGroup = aGroup.compareTo(bGroup);
+  if (byGroup != 0) return byGroup;
+  final byWindow = aTime.compareTo(bTime);
+  if (byWindow != 0) return byWindow;
+
+  // Posting time only breaks ties within the same availability priority.
+
+  int createdMillis(Map<String, dynamic> data) {
+    final value = data['createdAt'];
+    if (value is Timestamp) return value.millisecondsSinceEpoch;
+    if (value is DateTime) return value.millisecondsSinceEpoch;
+    return 0;
+  }
+
+  final byCreated = createdMillis(b).compareTo(createdMillis(a));
+  return byCreated != 0 ? byCreated : aId.compareTo(bId);
+}
+
 class _DuoBoardComposer extends StatefulWidget {
   const _DuoBoardComposer({
     required this.roomId,
@@ -228,6 +403,7 @@ class _DuoBoardComposerState extends State<_DuoBoardComposer> {
   final DuoInviteCopy copy = DuoInviteCopy.forSystemLocale();
   final TextEditingController topic = TextEditingController();
   int pushHours = DuoBoardService.defaultPushHours;
+  DateTimeRange? pushSchedule;
   bool saving = false;
   String? error;
 
@@ -248,8 +424,14 @@ class _DuoBoardComposerState extends State<_DuoBoardComposer> {
       error = null;
     });
     try {
-      final hours = await duoBoardEnsurePushHours(context, pushHours);
+      final schedule = pushSchedule;
+      final hours = await duoBoardEnsurePushHours(
+          context, schedule == null ? pushHours : 1);
       if (!mounted) return;
+      if (schedule != null && hours == 0) {
+        setState(() => saving = false);
+        return;
+      }
       // Presence is best-effort. A slow/unavailable Realtime
       // Database must not prevent the Firestore post itself
       // from being created.
@@ -276,9 +458,11 @@ class _DuoBoardComposerState extends State<_DuoBoardComposer> {
           mode: 'interpreter',
           directLanguage: '',
           availability: 'request',
-          pushHours: hours);
+          pushHours: schedule == null ? hours : 0,
+          pushSchedule: schedule);
       debugPrint('[DuoBoard] post published: $postId pushHours=$hours');
-      duoBoardLastPostedPushHours = hours;
+      duoBoardLastPostedPushHours = schedule == null ? hours : 0;
+      duoBoardLastPostedPushSchedule = schedule;
       if (mounted) Navigator.pop(context, true);
     } on FirebaseFunctionsException catch (publishError) {
       debugPrint('[DuoBoard] post publish failed: '
@@ -333,8 +517,24 @@ class _DuoBoardComposerState extends State<_DuoBoardComposer> {
           ),
           DuoBoardPushHoursPicker(
             value: pushHours,
-            onChanged: (hours) => setState(() => pushHours = hours),
+            schedule: pushSchedule,
+            enabled: !saving,
+            onChanged: (hours) => setState(() {
+              pushHours = hours;
+              pushSchedule = null;
+            }),
+            onSchedule: () async {
+              final selected = await _pickPushSchedule(context);
+              if (mounted && selected != null) {
+                setState(() => pushSchedule = selected);
+              }
+            },
           ),
+          if (pushSchedule != null)
+            Text(
+              duoBoardPushSlotText(context, pushSchedule!),
+              style: const TextStyle(color: Colors.white70),
+            ),
           const SizedBox(height: 12),
           SizedBox(
               width: double.infinity,
@@ -353,10 +553,12 @@ class DuoBoardSheet extends StatefulWidget {
     super.key,
     this.composeDraft,
     this.showInactivePosts = false,
+    this.beforeGuestAction,
   });
 
   final DuoBoardComposeDraft? composeDraft;
   final bool showInactivePosts;
+  final Future<bool> Function()? beforeGuestAction;
   @override
   State<DuoBoardSheet> createState() => _DuoBoardSheetState();
 }
@@ -366,48 +568,53 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
   String? _claiming;
   String? _error;
   final Map<String, bool> _pendingVisibility = {};
-  DuoBoardPromo _promo = DuoBoardPromo.closed;
-  bool _promoLoaded = false;
-  StreamSubscription<DuoBoardPromo>? _promoSubscription;
+  Timer? _pushBoundaryTimer;
+  DateTime? _nextPushBoundary;
   DuoInviteCopy get _copy => DuoInviteCopy.forSystemLocale();
 
   @override
   void initState() {
     super.initState();
     _postsStream = DuoBoardService.watchPosts();
-    _promoSubscription = DuoBoardService.watchPromo().listen((promo) {
-      if (mounted) {
-        setState(() {
-          _promo = promo;
-          _promoLoaded = true;
-        });
+    // Purely local: no polling of Firestore. Rebuild only at a window boundary.
+    _pushBoundaryTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final boundary = _nextPushBoundary;
+      if (mounted && boundary != null && !DateTime.now().isBefore(boundary)) {
+        setState(() => _nextPushBoundary = null);
       }
     });
   }
 
   @override
   void dispose() {
-    _promoSubscription?.cancel();
+    _pushBoundaryTimer?.cancel();
     super.dispose();
   }
 
-  /// 비회원 초대 버튼을 보일지. 홍보 스위치가 켜져 있고, 지금 사용자가
-  /// 비회원이며, 아직 살아 있는 내 글이 없을 때만이다(폰 하나에 글 하나).
-  ///
-  /// 이 폰에서 회원으로 로그인한 적이 있으면 로그아웃 중이어도 숨긴다.
-  /// 회원은 로그인해서 회원으로 쓰게 한다. `lastAuthProvider`는 로그아웃에서는
-  /// 남고 탈퇴에서만 지워진다.
-  bool _showGuestHostButton(bool hasOwnActivePost) {
-    final user = FirebaseAuth.instance.currentUser;
-    return _promo.guestPostsEnabled &&
-        widget.composeDraft == null &&
-        user != null &&
-        user.isAnonymous &&
-        !duoBoardDeviceHasMemberLogin(FFAppState().lastAuthProvider) &&
-        !hasOwnActivePost;
+  bool _showIntroWriteButton(bool hasOwnActivePost) =>
+      widget.beforeGuestAction != null &&
+      widget.composeDraft == null &&
+      FirebaseAuth.instance.currentUser != null &&
+      !hasOwnActivePost;
+
+  bool _checkingGuestLanguages = false;
+
+  Future<bool> _checkGuestLanguages() async {
+    final check = widget.beforeGuestAction;
+    if (check == null) {
+      return true;
+    }
+    if (_checkingGuestLanguages) return false;
+    _checkingGuestLanguages = true;
+    try {
+      return await check();
+    } finally {
+      _checkingGuestLanguages = false;
+    }
   }
 
-  void _startGuestHost() {
+  Future<void> _startGuestHost() async {
+    if (!await _checkGuestLanguages() || !mounted) return;
     Navigator.pop(context, const DuoBoardClaim.startGuestHost());
   }
 
@@ -421,7 +628,7 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
 
   Future<void> _writePost() async {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null || user.isAnonymous) {
+    if (user == null) {
       setState(() => _error = _copy['loginOnly']);
       return;
     }
@@ -443,6 +650,10 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
   }
 
   Future<void> _selectPost(String postId, String availability) async {
+    if (_claiming != null ||
+        !await _checkGuestLanguages() ||
+        !mounted ||
+        _claiming != null) return;
     setState(() {
       _claiming = postId;
       _error = null;
@@ -526,15 +737,24 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
     }
   }
 
-  /// 내 글의 푸시 받기 남은 시간("1:45"). 꺼져 있거나 끝났으면 null.
-  String? _pushLeftLabel(Map<String, dynamic> data) {
-    final until = data['pushUntil'];
-    if (until is! Timestamp) return null;
-    final left = until.toDate().difference(DateTime.now());
-    if (left.inMinutes < 1) return null;
-    final minutes = (left.inMinutes % 60).toString().padLeft(2, '0');
-    return DuoBuddyCopy.forSystemLocale()
-        .fill('pushLeft', {'t': '${left.inHours}:$minutes'});
+  Future<void> _editPushSchedule(String postId) async {
+    final schedule = await _pickPushSchedule(context);
+    if (schedule == null || !mounted) return;
+    if (await duoBoardEnsurePushHours(context, 1) == 0 || !mounted) return;
+    setState(() {
+      _claiming = postId;
+      _error = null;
+    });
+    try {
+      await DuoBoardService.setPushWindow(postId, 0, schedule: schedule);
+    } on FirebaseFunctionsException catch (error) {
+      if (mounted)
+        setState(() => _error = error.message ?? _copy['visibilityFailed']);
+    } catch (_) {
+      if (mounted) setState(() => _error = _copy['visibilityFailed']);
+    } finally {
+      if (mounted) setState(() => _claiming = null);
+    }
   }
 
   /// 꺼진 내 글을 켤 때 푸시 받기 시간을 다시 고른다. null이면 취소.
@@ -597,6 +817,7 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
         await DuoBoardService.setPostVisibility(
           postId,
           enabled: nextVisible,
+          cancelSchedule: true,
         );
       }
       Future<void>.delayed(const Duration(milliseconds: 800), () {
@@ -653,7 +874,10 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
               child: Align(
                   alignment: Alignment.centerLeft,
-                  child: Text(_copy['boardSubtitle'],
+                  child: Text(
+                      _pushCopyIsKorean(context)
+                          ? '이야기해 보고 싶은 주제를 골라 보세요.'
+                          : 'Pick a topic you would like to talk about.',
                       style: const TextStyle(color: Colors.white54)))),
           if (_error != null)
             Padding(
@@ -685,74 +909,71 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
                   return const Center(child: CircularProgressIndicator());
                 }
                 final allDocs = snapshot.data!.docs;
+                final now = DateTime.now();
+                DateTime? nextBoundary;
+                for (final doc in allDocs) {
+                  final data = doc.data();
+                  final slot = _postPushSchedule(data);
+                  final pushEnd = data['pushUntil'];
+                  final boundaries = slot != null
+                      ? [slot.start, slot.end]
+                      : [if (pushEnd is Timestamp) pushEnd.toDate()];
+                  for (final boundary in boundaries) {
+                    if (now.isBefore(boundary) &&
+                        (nextBoundary == null ||
+                            boundary.isBefore(nextBoundary))) {
+                      nextBoundary = boundary;
+                    }
+                  }
+                }
+                _nextPushBoundary = nextBoundary;
                 final uid = FirebaseAuth.instance.currentUser?.uid;
                 final docs = allDocs.where((doc) {
                   final data = doc.data();
-                  final mine = data['ownerUid'] == uid;
-                  final available = data['discoverable'] == true;
-                  final isOpenInvitation = data['state'] != 'reserved';
-                  if (!mine &&
-                      !duoBoardPostOwnerIsMember(data) &&
-                      (FirebaseAuth.instance.currentUser?.isAnonymous ?? true)) {
-                    // 비회원 글은 회원만 본다. 비회원끼리는 통화하지 않는다.
-                    return false;
-                  }
-                  if (!mine && !duoBoardPostOwnerIsMember(data)) {
-                    // 비회원 글은 지금 받을 수 있을 때만 보인다. 꺼진 비회원
-                    // 글은 대부분 주인이 떠났거나(기존 계정 로그인 등) 홍보가
-                    // 끝난 글이라 기다려도 열리지 않는다.
-                    return available &&
-                        (!_promoLoaded || _promo.guestPostsEnabled);
-                  }
-                  return mine ||
-                      available ||
-                      (widget.showInactivePosts && isOpenInvitation);
-                }).toList();
-                docs.sort((a, b) {
-                  final aData = a.data();
-                  final bData = b.data();
-
-                  bool isVisible(
-                    QueryDocumentSnapshot<Map<String, dynamic>> doc,
-                    Map<String, dynamic> data,
-                  ) {
-                    final pending = _pendingVisibility[doc.id];
-                    return pending ??
-                        (data['active'] == true &&
-                            data['state'] != 'reserved' &&
-                            data['discoverable'] == true &&
-                            data['ownerPaused'] != true);
-                  }
-
-                  final activeOrder = (isVisible(b, bData) ? 1 : 0)
-                      .compareTo(isVisible(a, aData) ? 1 : 0);
-                  if (activeOrder != 0) return activeOrder;
-
-                  // Within each visibility group, keep the original posting
-                  // order newest-first. The document id makes equal/missing
-                  // timestamps deterministic across stream refreshes.
-                  int createdMillis(Map<String, dynamic> data) {
-                    final value = data['createdAt'];
-                    if (value is Timestamp) {
-                      return value.millisecondsSinceEpoch;
-                    }
-                    if (value is DateTime) {
-                      return value.millisecondsSinceEpoch;
-                    }
-                    return 0;
-                  }
-
-                  final byCreated = createdMillis(bData).compareTo(
-                    createdMillis(aData),
+                  return duoBoardPostIsVisible(
+                    data,
+                    mine: data['ownerUid'] == uid,
+                    now: now,
+                    showInactivePosts: widget.showInactivePosts,
                   );
-                  return byCreated != 0 ? byCreated : a.id.compareTo(b.id);
+                }).toList();
+                docs.sort((a, b) => duoBoardComparePostsByAvailability(
+                    a.data(), b.data(), a.id, b.id, now));
+                final hasOwnActivePost = allDocs.any((doc) {
+                  final data = doc.data();
+                  final slot = _postPushSchedule(data);
+                  return data['ownerUid'] == uid &&
+                      (slot == null || now.isBefore(slot.end));
                 });
-                final hasOwnActivePost =
-                    allDocs.any((doc) => doc.data()['ownerUid'] == uid);
-                final showGuestHost = _showGuestHostButton(hasOwnActivePost);
+                final showIntroWrite = _showIntroWriteButton(hasOwnActivePost);
+                final canWriteFromRoom =
+                    widget.composeDraft?.mode == 'interpreter' &&
+                        !hasOwnActivePost;
 
                 return Column(
                   children: [
+                    if (showIntroWrite || canWriteFromRoom)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: FilledButton.icon(
+                            onPressed: _claiming != null
+                                ? null
+                                : (showIntroWrite
+                                    ? _startGuestHost
+                                    : _writePost),
+                            icon: const Icon(Icons.edit_rounded, size: 18),
+                            label: Text(_pushCopyIsKorean(context)
+                                ? '초대글 쓰기'
+                                : 'Write an invitation'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF2D8F83),
+                              foregroundColor: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
                     Expanded(
                       child: docs.isEmpty
                           ? Center(
@@ -774,285 +995,41 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
                                 // Show availability confirmed by the server;
                                 // login recovery may still be in progress.
                                 final available = pendingVisibility ??
-                                    (mine
-                                        ? data['active'] == true &&
-                                            data['state'] != 'reserved' &&
-                                            data['discoverable'] == true &&
-                                            data['ownerPaused'] != true
-                                        : data['discoverable'] == true);
-                                final enabled =
-                                    !mine && available && _claiming == null;
-                                final readable = mine || _claiming == null;
-                                return Card(
-                                  color: const Color(0xFF202530),
-                                  margin: EdgeInsets.zero,
-                                  child: Stack(
-                                    children: [
-                                      InkWell(
-                                        borderRadius: BorderRadius.circular(12),
-                                        onTap: enabled
-                                            ? () =>
-                                                _selectPost(doc.id, 'request')
-                                            : null,
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(14),
-                                          child: Row(
-                                            children: [
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Row(
-                                                      children: [
-                                                        Expanded(
-                                                          child: Text(
-                                                            _copy['topic'],
-                                                            style:
-                                                                const TextStyle(
-                                                              color: Colors
-                                                                  .white54,
-                                                              fontSize: 10,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w700,
-                                                            ),
-                                                          ),
-                                                        ),
-                                                        // 배지는 비회원 글에만 단다.
-                                                        // 회원 글은 표시 없이 둔다.
-                                                        if (!duoBoardPostOwnerIsMember(
-                                                            data))
-                                                          _OwnerBadge(
-                                                            member: false,
-                                                            copy: _copy,
-                                                          ),
-                                                      ],
-                                                    ),
-                                                    const SizedBox(height: 5),
-                                                    Row(
-                                                      crossAxisAlignment:
-                                                          CrossAxisAlignment
-                                                              .start,
-                                                      children: [
-                                                        Expanded(
-                                                          child:
-                                                              _TranslatedBoardTopic(
-                                                            text: data['topic']
-                                                                    ?.toString() ??
-                                                                '',
-                                                            sourceLanguage:
-                                                                data['topicLanguage']
-                                                                        ?.toString() ??
-                                                                    '',
-                                                            color: readable
-                                                                ? Colors.white
-                                                                : Colors
-                                                                    .white38,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                    if (duoBoardNeedsTranslation(
-                                                      sourceLanguage:
-                                                          data['topicLanguage']
-                                                                  ?.toString() ??
-                                                              '',
-                                                      targetLanguage:
-                                                          duoBoardViewerLanguage(),
-                                                    ))
-                                                      const Padding(
-                                                        padding:
-                                                            EdgeInsets.only(
-                                                                top: 4),
-                                                        child: Text(
-                                                          'Powered by Google Translate',
-                                                          style: TextStyle(
-                                                            color:
-                                                                Colors.white38,
-                                                            fontSize: 8,
-                                                            height: 1.1,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    if (mine &&
-                                                        _pushLeftLabel(data) !=
-                                                            null)
-                                                      Padding(
-                                                        padding:
-                                                            const EdgeInsets
-                                                                .only(top: 4),
-                                                        child: Text(
-                                                          _pushLeftLabel(data)!,
-                                                          style:
-                                                              const TextStyle(
-                                                            color: Color(
-                                                                0xFF86EFAC),
-                                                            fontSize: 10,
-                                                            fontWeight:
-                                                                FontWeight.w700,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                  ],
-                                                ),
-                                              ),
-                                              const SizedBox(width: 12),
-                                              if (mine)
-                                                IconButton(
-                                                  tooltip: available
-                                                      ? _copy['deactivatePost']
-                                                      : _copy['activatePost'],
-                                                  onPressed: _claiming == null
-                                                      ? () =>
-                                                          _togglePostVisibility(
-                                                              doc.id, available)
-                                                      : null,
-                                                  icon: Icon(
-                                                    Icons.circle,
-                                                    size: 17,
-                                                    color: available
-                                                        ? const Color(
-                                                            0xFF22C55E)
-                                                        : Colors.white30,
-                                                  ),
-                                                  visualDensity:
-                                                      VisualDensity.standard,
-                                                )
-                                              else if (_claiming == doc.id)
-                                                const SizedBox(
-                                                  width: 18,
-                                                  height: 18,
-                                                  child:
-                                                      CircularProgressIndicator(
-                                                    strokeWidth: 2,
-                                                  ),
-                                                )
-                                              else
-                                                Tooltip(
-                                                  message: available
-                                                      ? _copy['active']
-                                                      : _copy['inactive'],
-                                                  child: Row(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                      Icon(
-                                                        Icons.circle,
-                                                        size: 13,
-                                                        color: available
-                                                            ? const Color(
-                                                                0xFF22C55E)
-                                                            : Colors.white30,
-                                                      ),
-                                                      const SizedBox(width: 4),
-                                                      Text(
-                                                        available
-                                                            ? _copy['active']
-                                                            : _copy['inactive'],
-                                                        style: TextStyle(
-                                                          color: available
-                                                              ? const Color(
-                                                                  0xFF86EFAC)
-                                                              : Colors.white38,
-                                                          fontSize: 10,
-                                                          fontWeight:
-                                                              FontWeight.w700,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                              if (mine) ...[
-                                                IconButton(
-                                                  tooltip: _copy['deletePost'],
-                                                  onPressed: _claiming == null
-                                                      ? () =>
-                                                          _withdrawPost(doc.id)
-                                                      : null,
-                                                  icon: const Icon(
-                                                      Icons
-                                                          .delete_outline_rounded,
-                                                      size: 21),
-                                                  color:
-                                                      const Color(0xFFFCA5A5),
-                                                  visualDensity:
-                                                      VisualDensity.standard,
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                    _boardPostAvailable(data, now);
+                                final slot = _postPushSchedule(data);
+                                final noResponseHidden =
+                                    data['noResponseHiddenAt'] != null;
+                                final scheduleIsPending = slot != null &&
+                                    now.isBefore(slot.end) &&
+                                    !noResponseHidden &&
+                                    data['ownerPaused'] != true;
+                                final reserved = data['state'] == 'reserved';
+                                final canManage = mine && _claiming == null;
+                                return DuoBoardInviteCard(
+                                  key: ValueKey(doc.id),
+                                  data: data,
+                                  now: now,
+                                  mine: mine,
+                                  available: available,
+                                  busy: !mine && _claiming == doc.id,
+                                  onRequest:
+                                      !mine && available && _claiming == null
+                                          ? () => _selectPost(doc.id, 'request')
+                                          : null,
+                                  onToggle: canManage && !reserved
+                                      ? () => _togglePostVisibility(doc.id,
+                                          available || scheduleIsPending)
+                                      : null,
+                                  onSchedule: canManage && !reserved
+                                      ? () => _editPushSchedule(doc.id)
+                                      : null,
+                                  onDelete: canManage
+                                      ? () => _withdrawPost(doc.id)
+                                      : null,
                                 );
                               },
                             ),
                     ),
-                    // A host can publish only while no active own post exists.
-                    if (widget.composeDraft?.mode == 'interpreter' &&
-                        !hasOwnActivePost)
-                      SafeArea(
-                        top: false,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                          child: SizedBox(
-                            width: double.infinity,
-                            child: FilledButton.icon(
-                              onPressed: _writePost,
-                              icon: const Icon(Icons.edit_rounded, size: 18),
-                              label: Text(_copy['write']),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: const Color(0xFF2D8F83),
-                                foregroundColor: Colors.white,
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 15),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    // 홍보 기간: 비회원도 가입 없이 초대글을 올린다.
-                    if (showGuestHost)
-                      SafeArea(
-                        top: false,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                _copy['guestHostPitch'],
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Color(0xFFFDE68A),
-                                  fontSize: 11,
-                                  height: 1.4,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              SizedBox(
-                                width: double.infinity,
-                                child: FilledButton.icon(
-                                  onPressed: _claiming == null
-                                      ? _startGuestHost
-                                      : null,
-                                  icon: const Icon(Icons.public_rounded,
-                                      size: 18),
-                                  label: Text(_copy['guestHostWrite']),
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: const Color(0xFFB7791F),
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(
-                                        vertical: 15),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
                   ],
                 );
               },
@@ -1060,6 +1037,175 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
           ),
         ]),
       );
+}
+
+class DuoBoardInviteCard extends StatelessWidget {
+  const DuoBoardInviteCard({
+    super.key,
+    required this.data,
+    required this.now,
+    required this.mine,
+    required this.available,
+    this.busy = false,
+    this.onRequest,
+    this.onToggle,
+    this.onSchedule,
+    this.onDelete,
+  });
+
+  final Map<String, dynamic> data;
+  final DateTime now;
+  final bool mine;
+  final bool available;
+  final bool busy;
+  final VoidCallback? onRequest;
+  final VoidCallback? onToggle;
+  final VoidCallback? onSchedule;
+  final VoidCallback? onDelete;
+
+  String _moment(BuildContext context, DateTime value, bool korean) {
+    final l10n = MaterialLocalizations.of(context);
+    final date = value.toLocal();
+    final time = l10n.formatTimeOfDay(TimeOfDay.fromDateTime(date));
+    if (DateUtils.isSameDay(date, now)) return time;
+    if (DateUtils.isSameDay(date, DateTime(now.year, now.month, now.day + 1))) {
+      return korean ? '내일 $time' : 'Tomorrow $time';
+    }
+    return '${l10n.formatShortDate(date)} $time';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final korean = _pushCopyIsKorean(context);
+    final copy = DuoInviteCopy.forSystemLocale();
+    final source = data['topicLanguage']?.toString().trim() ?? '';
+    final language = source.isEmpty
+        ? (korean ? '미설정' : 'Not set')
+        : (korean ? koreanLanguageDisplayName(source) : source);
+    final slot = _postPushSchedule(data);
+    final noResponse = data['noResponseHiddenAt'] != null;
+    final reserved = data['state'] == 'reserved';
+    final scheduled = slot != null &&
+        now.isBefore(slot.end) &&
+        data['ownerPaused'] != true &&
+        !noResponse &&
+        !reserved;
+    final upcoming = scheduled && now.isBefore(slot.start);
+    final pushEnd = data['pushUntil'];
+    final endsAt =
+        slot?.end ?? (pushEnd is Timestamp ? pushEnd.toDate() : null);
+    String timeText;
+    if (available && endsAt != null && now.isBefore(endsAt)) {
+      final time = _moment(context, endsAt, korean);
+      final offset = _utcOffset(endsAt.toLocal());
+      timeText =
+          korean ? '지금부터 ${time}까지 · $offset' : 'Now until $time · $offset';
+    } else if (available) {
+      timeText = korean ? '지금 통화 가능' : 'Available now';
+    } else if (slot != null && !noResponse) {
+      timeText = duoBoardPushSlotText(context, slot);
+    } else {
+      timeText = reserved
+          ? (korean ? '연결 중' : 'Connecting')
+          : (korean ? '지금은 통화할 수 없어요' : 'Unavailable now');
+    }
+    final requestText = available
+        ? (korean ? '지금 대화 요청' : 'Request a call now')
+        : upcoming
+            ? (korean ? '예약 대기' : 'Waiting to open')
+            : (korean ? '요청할 수 없음' : 'Requests unavailable');
+    return Card(
+      color: const Color(0xFF202530),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _TranslatedBoardTopic(
+              text: data['topic']?.toString() ?? '',
+              sourceLanguage: source,
+              color: Colors.white,
+            ),
+            if (duoBoardNeedsTranslation(
+              sourceLanguage: source,
+              targetLanguage: duoBoardViewerLanguage(),
+            ))
+              const Text('Powered by Google Translate',
+                  style: TextStyle(color: Colors.white38, fontSize: 8)),
+            const SizedBox(height: 8),
+            Text(
+                korean
+                    ? '대화 언어: $language'
+                    : 'Conversation language: $language',
+                style: const TextStyle(color: Colors.white70, fontSize: 13)),
+            if (mine) ...[
+              const SizedBox(height: 4),
+              Text(timeText,
+                  style: const TextStyle(color: Colors.white70, fontSize: 12)),
+            ],
+            if (mine && noResponse)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  korean
+                      ? '정해진 시간 안에 응답이 없어 초대글을 게시판에서 내렸어요.'
+                      : 'Your invitation was hidden after no response.',
+                  style:
+                      const TextStyle(color: Color(0xFFFBBF24), fontSize: 11),
+                ),
+              ),
+            const SizedBox(height: 8),
+            if (mine)
+              Wrap(children: [
+                IconButton(
+                  tooltip: available || scheduled
+                      ? copy['deactivatePost']
+                      : copy['activatePost'],
+                  onPressed: onToggle,
+                  icon: Icon(
+                      available || scheduled
+                          ? Icons.toggle_on
+                          : Icons.toggle_off,
+                      color:
+                          available ? const Color(0xFF22C55E) : Colors.white54),
+                ),
+                IconButton(
+                  tooltip: korean ? '날짜·시간 예약' : 'Schedule date and time',
+                  onPressed: onSchedule,
+                  icon: const Icon(Icons.event_outlined),
+                ),
+                IconButton(
+                  tooltip: copy['deletePost'],
+                  onPressed: onDelete,
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  color: const Color(0xFFFCA5A5),
+                ),
+              ])
+            else
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: available && !busy ? onRequest : null,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF16734D),
+                    foregroundColor: Colors.white,
+                    disabledBackgroundColor: const Color(0xFF303640),
+                    disabledForegroundColor: const Color(0xFFC4C8D0),
+                  ),
+                  child: busy
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : Text(requestText, textAlign: TextAlign.center),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _TranslatedBoardTopic extends StatelessWidget {
@@ -1122,7 +1268,54 @@ class _DuoWaitingDialog extends StatefulWidget {
 class _DuoWaitingDialogState extends State<_DuoWaitingDialog> {
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _subscription;
   Timer? _timer;
-  bool _matched = false;
+  bool _resolved = false;
+  bool _deadlineReached = false;
+
+  void _closeWithNotice(String message) {
+    if (!mounted || _resolved) return;
+    _resolved = true;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    Navigator.pop(context);
+    messenger?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  String _unansweredCopy() => _pushCopyIsKorean(context)
+      ? '초대자가 응답하지 않아 요청이 종료됐어요. 다른 초대에 참여해 보세요.'
+      : 'The host did not respond. You can try another invitation.';
+
+  Future<void> _finalizeDeadline() async {
+    if (!mounted || _resolved) return;
+    _deadlineReached = true;
+    Map<String, dynamic>? result;
+    try {
+      result = await DuoBoardService.expireRequest(widget.requestId);
+    } catch (_) {
+      // If the phone is offline, the server sweep can still finalize the request.
+    }
+    if (!mounted || _resolved) return;
+    final status = result?['status'];
+    if (status == 'matched' &&
+        result?['roomId'] is String &&
+        result?['ownerUid'] is String) {
+      _resolved = true;
+      Navigator.pop(
+          context,
+          DuoBoardClaim(
+            roomId: result!['roomId'] as String,
+            ownerUid: result['ownerUid'] as String,
+          ));
+      return;
+    }
+    if (status == 'busy') {
+      _closeWithNotice(DuoInviteCopy.forSystemLocale()['hostBusy']);
+    } else if (status == 'timeout') {
+      _closeWithNotice(_unansweredCopy());
+    } else {
+      _closeWithNotice(_pushCopyIsKorean(context)
+          ? '응답 확인 시간이 끝났어요. 다른 초대에 참여해 보세요.'
+          : 'The wait is over. You can try another invitation.');
+    }
+  }
 
   @override
   void initState() {
@@ -1130,11 +1323,11 @@ class _DuoWaitingDialogState extends State<_DuoWaitingDialog> {
     _subscription =
         DuoBoardService.watchRequest(widget.requestId).listen((snap) {
       final data = snap.data();
-      if (!mounted) return;
+      if (!mounted || _resolved) return;
       if (data?['attemptId']?.toString() != widget.attemptId) return;
       final status = data?['status']?.toString();
       if (status == 'matched') {
-        _matched = true;
+        _resolved = true;
         Navigator.pop(
           context,
           DuoBoardClaim(
@@ -1146,25 +1339,23 @@ class _DuoWaitingDialogState extends State<_DuoWaitingDialog> {
           status == 'timeout' ||
           status == 'expired' ||
           status == 'cancelled') {
-        Navigator.pop(context);
         final copy = DuoInviteCopy.forSystemLocale();
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-              content: Text(status == 'busy'
-                  ? copy['hostBusy']
-                  : copy['hostNoResponse'])),
-        );
+        _closeWithNotice(status == 'busy'
+            ? copy['hostBusy']
+            : status == 'timeout'
+                ? _unansweredCopy()
+                : copy['hostNoResponse']);
       }
     });
     // 서버 만료 시각에 5초를 더 준다(시계 차이). 값이 없는 옛 서버면 35초.
     final untilExpiry =
         widget.expiresAtMillis - DateTime.now().millisecondsSinceEpoch;
-    final wait = untilExpiry > 0
-        ? Duration(milliseconds: untilExpiry + 5000)
+    final wait = widget.expiresAtMillis > 0
+        ? (untilExpiry < -5000
+            ? Duration.zero
+            : Duration(milliseconds: untilExpiry + 5000))
         : const Duration(seconds: 35);
-    _timer = Timer(wait, () {
-      if (mounted) Navigator.pop(context);
-    });
+    _timer = Timer(wait, () => unawaited(_finalizeDeadline()));
   }
 
   @override
@@ -1173,7 +1364,7 @@ class _DuoWaitingDialogState extends State<_DuoWaitingDialog> {
     _subscription?.cancel();
     unawaited(widget.presence.onDisconnect().cancel());
     unawaited(widget.presence.remove());
-    if (!_matched) {
+    if (!_resolved && !_deadlineReached) {
       unawaited(
           DuoBoardService.cancelRequest(widget.requestId, widget.attemptId));
     }

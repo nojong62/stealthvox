@@ -119,7 +119,8 @@ async function recordMemberDevice({db, uid, deviceKey, serverTimestamp}) {
 /** 이 사람을 Duo 과금에서 회원처럼 보는가(맛보기 표시가 있는가). 트랜잭션 안팎 모두. */
 async function hasTasteMarker(reader, db, uid) {
   if (!uid) return false;
-  const snap = await reader.get(db.doc(`${USER_COLLECTION}/${uid}`));
+  const ref = db.doc(`${USER_COLLECTION}/${uid}`);
+  const snap = await (reader === db ? ref.get() : reader.get(ref));
   return Boolean(snap && snap.exists);
 }
 

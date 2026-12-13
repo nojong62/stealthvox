@@ -2,6 +2,9 @@ const functions = require('firebase-functions/v1');
 const { defineSecret } = require('firebase-functions/params');
 const admin = require('firebase-admin');
 const { readBlocked } = require('./block_check');
+const { positiveRemainingTime } = require('./ai_access');
+const { hasTasteMarker } = require('./taste_trial');
+const { validatePushSchedule, windowIsOpen, canRequestPost, millis } = require('./duo_push_window');
 
 const db = () => admin.firestore();
 const openAiApiKey = defineSecret('OPENAI_API_KEY');
@@ -23,8 +26,13 @@ const SUSPEND_MS = 24 * 60 * 60 * 1000;
 const PUSH_HOURS = [0, 1, 2, 4, 8];
 // 앱이 켜져 있으면 요청 창이 바로 뜬다. 알림으로 부를 때는 상대가 알림을 보고
 // 앱을 여는 시간까지 기다린다.
-const IN_APP_REQUEST_WAIT_MS = 30 * 1000;
-const PUSH_REQUEST_WAIT_MS = 75 * 1000;
+const IN_APP_REQUEST_WAIT_MS = 2 * 60 * 1000;
+const PUSH_REQUEST_WAIT_MS = 3 * 60 * 1000;
+const LEGACY_HOST_PROMPT_MS = 25 * 1000;
+const WEB_POST_MS = 60 * 60 * 1000;
+const WEB_MATCH_MS = 30 * 60 * 1000;
+const WEB_ROOM_ENTRY_MS = 5 * 60 * 1000;
+const WEB_READY_MS = 45 * 1000;
 
 function text(value, max) {
   const out = String(value || '').trim().replace(/\s+/g, ' ');
@@ -73,8 +81,36 @@ function pushUntilFor(hours, nowMs = Date.now()) {
 
 // 글쓴이가 고른 푸시 시간이 아직 남았는가. 남았으면 앱이 꺼져 있어도 받는다.
 function isPushWindowOpen(postData, nowMs = Date.now()) {
-  const until = postData?.pushUntil;
-  return until instanceof admin.firestore.Timestamp && until.toMillis() > nowMs;
+  return windowIsOpen(postData, nowMs);
+}
+
+function readPushSchedule(data) {
+  try {
+    return validatePushSchedule(data, Date.now());
+  } catch (_) {
+    throw new functions.https.HttpsError('invalid-argument',
+        '30일 이내에 시작하고 종료가 시작보다 늦은 24시간 이내 구간을 골라 주세요.');
+  }
+}
+
+function scheduledPostExpired(data, nowMs) {
+  const start = millis(data?.pushStartsAt);
+  const end = millis(data?.pushUntil);
+  return start != null && end != null && end <= nowMs;
+}
+
+function deleteBoardInvitation(tx, postRef) {
+  tx.delete(postRef);
+  tx.delete(db().collection('duo_board_runtime').doc(postRef.id));
+}
+
+function pushFields(hours, slot) {
+  const stamp = value => admin.firestore.Timestamp.fromMillis(value);
+  return {
+    pushHours: slot ? 0 : hours,
+    pushStartsAt: slot ? stamp(slot.start) : admin.firestore.FieldValue.delete(),
+    pushUntil: slot ? stamp(slot.end) : pushUntilFor(hours),
+  };
 }
 
 // 푸시 알림 문구. 제목(사용자가 쓴 글)은 넣지 않는다 — 잠금 화면에 보인다.
@@ -103,7 +139,7 @@ function pushCopyFor(chatLanguage) {
 }
 
 // 글쓴이 폰들에 요청 알림을 보낸다. 죽은 토큰은 지운다. 반환: 보낸 수.
-async function sendRequestPush(ownerUid, requestId) {
+async function sendRequestPush(ownerUid, requestId, expiresAtMillis) {
   const tokens = await db().collection('users').doc(ownerUid)
       .collection('fcm_tokens').get();
   const docs = tokens.docs.filter(doc => doc.get('token'));
@@ -112,11 +148,13 @@ async function sendRequestPush(ownerUid, requestId) {
   await Promise.all(docs.map(async doc => {
     const [title, body] = pushCopyFor(doc.get('chatLanguage'));
     try {
+      const ttl = expiresAtMillis - Date.now();
+      if (ttl <= 0) return;
       await admin.messaging().send({
         token: doc.get('token'),
         notification: {title, body},
         data: {type: 'duo_board_request', requestId},
-        android: {priority: 'high', ttl: PUSH_REQUEST_WAIT_MS},
+        android: {priority: 'high', ttl},
       });
       sent += 1;
     } catch (error) {
@@ -132,24 +170,6 @@ async function sendRequestPush(ownerUid, requestId) {
   return sent;
 }
 
-const guestDailyRef = (uid, nowMs) =>
-  dailyGuestCallRef(nowMs).collection('guests').doc(uid);
-
-// 비회원끼리 통화를 더 받을 수 있는지. 하루 전체 상한과 1인 상한을 같이 본다.
-// 반환: null(가능) 또는 거절 이유. 트랜잭션 안에서 부른다(읽기만 한다).
-async function guestCallBlockReason(tx, promo, {requesterUid, ownerUid}) {
-  const [daily, requester, owner] = await Promise.all([
-    tx.get(dailyGuestCallRef()),
-    tx.get(guestDailyRef(requesterUid)),
-    ownerUid ? tx.get(guestDailyRef(ownerUid)) : Promise.resolve(null),
-  ]);
-  return guestCallBlockReasonFrom(promo, {
-    dailyCalls: Number(daily.get('guestCalls') || 0),
-    requesterCalls: Number(requester.get('calls') || 0),
-    ownerCalls: Number(owner?.get('calls') || 0),
-  });
-}
-
 function guestCallBlockReasonFrom(promo, {dailyCalls, requesterCalls, ownerCalls}) {
   if (dailyCalls >= promo.dailyGuestCallLimit) return 'daily_guest_limit';
   if (requesterCalls >= promo.perGuestDailyCalls) return 'guest_daily_limit_personal';
@@ -157,11 +177,48 @@ function guestCallBlockReasonFrom(promo, {dailyCalls, requesterCalls, ownerCalls
   return null;
 }
 
+// 잔여 시간은 서버 장부에서만 읽는다. 맛보기 표시가 있어야 기존 Duo
+// 차감 경로가 각 비회원의 시간을 차감한다. 시간이나 체험권을 새로 주지 않는다.
+async function boardAccountHasTime(reader, store, uid, trialRequired) {
+  const [user, trial] = await Promise.all([
+    reader === store ? store.doc('users/' + uid).get() : reader.get(store.doc('users/' + uid)),
+    trialRequired ? hasTasteMarker(reader, store, uid) : true,
+  ]);
+  return trial && positiveRemainingTime(user.data());
+}
+
+async function boardPairTimeBlockReason(tx, store, {
+  requesterUid, ownerUid, requesterTrialRequired, ownerTrialRequired,
+}) {
+  const [requester, owner] = await Promise.all([
+    boardAccountHasTime(tx, store, requesterUid, requesterTrialRequired),
+    boardAccountHasTime(tx, store, ownerUid, ownerTrialRequired),
+  ]);
+  if (!requester) return 'requester_no_time';
+  if (!owner) return 'host_no_time';
+  return null;
+}
+
+async function guestPairTimeBlockReason(tx, store, pair) {
+  return boardPairTimeBlockReason(tx, store, {
+    ...pair, requesterTrialRequired: true, ownerTrialRequired: true,
+  });
+}
+
+async function assertBoardPairCanTalk(tx, requesterUid, ownerUid,
+    requesterTrialRequired, ownerTrialRequired) {
+  const reason = await boardPairTimeBlockReason(tx, db(), {
+    requesterUid, ownerUid, requesterTrialRequired, ownerTrialRequired,
+  });
+  if (reason) throw guestLimitError(reason);
+}
+
 const GUEST_LIMIT_MESSAGES = {
   daily_guest_limit: '오늘 비회원 통화가 모두 마감되었습니다.',
   guest_daily_limit_personal: '오늘 비회원 통화를 모두 사용했습니다.',
   host_daily_limit: '이 초대자는 오늘 비회원 통화를 모두 사용했습니다.',
   requester_no_time: '남은 이용 시간이 없습니다.',
+  host_no_time: '초대자의 남은 이용 시간이 없습니다.',
 };
 
 function guestLimitError(reason) {
@@ -179,8 +236,6 @@ function kstDayKey(nowMs = Date.now()) {
   return new Date(nowMs + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
-const dailyGuestCallRef = (nowMs) =>
-  db().collection('duo_board_promo_daily').doc(kstDayKey(nowMs));
 
 function pairKey(a, b) {
   return [a, b].sort().join('__');
@@ -232,6 +287,159 @@ async function assertNotBlocked(uid) {
   }
 }
 
+const webMatches = () => db().collection('duo_web_matches');
+const webSlot = uid => db().collection('duo_web_slots').doc(uid);
+const webDeadline = (now, duration) => admin.firestore.Timestamp.fromMillis(now + duration);
+const webMatchLive = (match, now) =>
+  match.exists && match.get('expiresAt').toMillis() > now;
+const webSlotLive = (slot, now) =>
+  slot.exists && slot.get('expiresAt').toMillis() > now;
+
+function webMatchId(value) {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9]{20}$/.test(value)) {
+    throw new functions.https.HttpsError('invalid-argument', '올바르지 않은 초대입니다.');
+  }
+  return value;
+}
+
+function webSlotData(matchId, expiresAt) {
+  return {matchId, expiresAt};
+}
+
+exports.duoWebBoard = functions.runWith({secrets: [openAiApiKey]})
+    .https.onCall(async (data, context) => {
+      const uid = uidOf(context);
+      if (isAnonymousAuth(context)) {
+        throw new functions.https.HttpsError('unauthenticated', '회원 로그인이 필요합니다.');
+      }
+      await Promise.all([assertNotBlocked(uid), assertNotSuspended(uid)]);
+      const action = data?.action;
+      if (action === 'list') {
+        const posts = await webMatches().where('status', '==', 'open')
+            .where('expiresAt', '>', admin.firestore.Timestamp.now())
+            .orderBy('expiresAt', 'desc').limit(30).get();
+        return {
+          posts: posts.docs.map(post => ({id: post.id, topic: post.get('topic')})),
+        };
+      }
+
+      if (action === 'publish') {
+        const topic = text(data.topic, 80);
+        if (webSlotLive(await webSlot(uid).get(), Date.now())) {
+          throw new functions.https.HttpsError('already-exists', '진행 중인 초대가 있습니다.');
+        }
+        if (await isTopicFlagged(topic, {apiKey: openAiApiKey.value()})) {
+          throw new functions.https.HttpsError('invalid-argument', '허용되지 않는 대화 주제입니다.');
+        }
+        const post = webMatches().doc();
+        return db().runTransaction(async tx => {
+          const slot = await tx.get(webSlot(uid));
+          const now = Date.now();
+          if (webSlotLive(slot, now)) {
+            throw new functions.https.HttpsError('already-exists', '진행 중인 초대가 있습니다.');
+          }
+          const expiresAt = webDeadline(now, WEB_POST_MS);
+          tx.create(post, {ownerUid: uid, topic, status: 'open', expiresAt});
+          tx.set(webSlot(uid), webSlotData(post.id, expiresAt));
+          return {matchId: post.id};
+        });
+      }
+
+      const pref = webMatches().doc(webMatchId(data?.matchId));
+      return db().runTransaction(async tx => {
+        const post = await tx.get(pref);
+        const now = Date.now();
+        if (!webMatchLive(post, now)) {
+          throw new functions.https.HttpsError('not-found', '초대 시간이 지났습니다.');
+        }
+        const {ownerUid, requesterUid, status} = post.data();
+        const isOwner = uid === ownerUid;
+        const isRequester = uid === requesterUid;
+
+        if (action === 'request' && status === 'open' && !isOwner) {
+          const [slot, blocked] = await Promise.all([
+            tx.get(webSlot(uid)),
+            tx.get(db().collection('duo_pair_blocks').doc(pairKey(uid, ownerUid))),
+          ]);
+          if (blocked.exists) {
+            throw new functions.https.HttpsError('failed-precondition', '참여할 수 없는 글입니다.');
+          }
+          if (webSlotLive(slot, now)) {
+            throw new functions.https.HttpsError('already-exists', '진행 중인 초대가 있습니다.');
+          }
+          tx.update(pref, {requesterUid: uid, status: 'requested'});
+          tx.set(webSlot(uid), webSlotData(pref.id, post.get('expiresAt')));
+          return {matchId: pref.id};
+        }
+
+        if (!isOwner && !isRequester) {
+          throw new functions.https.HttpsError('permission-denied', '초대 참가자가 아닙니다.');
+        }
+        if ((action === 'accept' || action === 'decline') && isOwner && status === 'requested') {
+          if (action === 'decline') {
+            tx.delete(webSlot(requesterUid));
+            tx.update(pref, {status: 'open', requesterUid: admin.firestore.FieldValue.delete()});
+          } else {
+            const expiresAt = webDeadline(now, WEB_MATCH_MS);
+            tx.update(pref, {status: 'accepted', expiresAt});
+            for (const member of [ownerUid, requesterUid]) {
+              tx.set(webSlot(member), webSlotData(pref.id, expiresAt));
+            }
+          }
+          return {};
+        }
+        if (action === 'cancel' && ['open', 'requested', 'accepted'].includes(status)) {
+          if (isRequester && status === 'requested') {
+            tx.delete(webSlot(uid));
+            tx.update(pref, {status: 'open', requesterUid: admin.firestore.FieldValue.delete()});
+          } else {
+            tx.delete(pref);
+            tx.delete(webSlot(ownerUid));
+            if (requesterUid) tx.delete(webSlot(requesterUid));
+          }
+          return {};
+        }
+        if (action === 'ready' && status === 'room') return {roomCreated: true};
+        if (action === 'ready' && status === 'accepted') {
+          const language = typeof data.language === 'string' ? data.language.trim() : '';
+          if (!language || language.length > 60) {
+            throw new functions.https.HttpsError('invalid-argument', '대화 언어를 설정해 주세요.');
+          }
+          const readyUntil = webDeadline(now, WEB_READY_MS);
+          const tier = data.voiceTier === 'premium' ? 'premium' : 'basic';
+          const ready = isOwner
+            ? {hostReadyUntil: readyUntil, hostLang: language, voiceTier: tier}
+            : {guestReadyUntil: readyUntil};
+          const match = {...post.data(), ...ready};
+          if (!(match.hostReadyUntil?.toMillis() > now && match.guestReadyUntil?.toMillis() > now)) {
+            tx.update(pref, ready);
+            return {};
+          }
+          const blocked = await tx.get(db().collection('duo_pair_blocks').doc(pairKey(uid,
+              isOwner ? requesterUid : ownerUid)));
+          if (blocked.exists) {
+            throw new functions.https.HttpsError('failed-precondition', '연결할 수 없는 초대입니다.');
+          }
+          const room = db().collection('duo_sessions').doc();
+          const expiresAt = webDeadline(now, WEB_ROOM_ENTRY_MS);
+          tx.create(room, {
+            hostUid: ownerUid, partnerUid: requesterUid, isDuoEnabled: true,
+            isPartnerJoined: false, hostIsMember: true, mode: 'interpreter',
+            hostLang: match.hostLang, voice_tier: match.voiceTier,
+            boardReservedAt: admin.firestore.FieldValue.serverTimestamp(),
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+            webMatchExpiresAt: expiresAt,
+          });
+          tx.update(pref, {status: 'room', expiresAt, roomId: room.id});
+          for (const member of [ownerUid, requesterUid]) {
+            tx.set(webSlot(member), webSlotData(pref.id, expiresAt));
+          }
+          return {roomCreated: true};
+        }
+        throw new functions.https.HttpsError('failed-precondition', '초대 상태가 바뀌었습니다.');
+      });
+    });
+
 const hostPresenceRef = uid => admin.database().ref(`duo_board_hosts/${uid}`);
 
 async function isHostForeground(uid) {
@@ -253,9 +461,8 @@ exports.publishDuoBoardPost = functions.runWith({secrets: [openAiApiKey]})
   await assertNotBlocked(uid);
   await assertNotSuspended(uid);
   const anonymous = isAnonymousAuth(context);
-  const promo = anonymous ? await readPromoConfig() : null;
-  if (anonymous && !promo.guestPostsEnabled) {
-    throw new functions.https.HttpsError('permission-denied', '게시글은 회원만 작성할 수 있습니다.');
+  if (!await boardAccountHasTime(db(), db(), uid, anonymous)) {
+    throw guestLimitError('requester_no_time');
   }
   const roomId = String(data.roomId || '').trim();
   const historyPath = String(data.historyPath || '').trim();
@@ -264,6 +471,7 @@ exports.publishDuoBoardPost = functions.runWith({secrets: [openAiApiKey]})
   const topic = text(data.topic, 80);
   const topicLanguage = String(data.topicLanguage || '').trim();
   const pushHours = pushHoursFrom(data.pushHours);
+  const pushSlot = readPushSchedule(data);
   const directLanguage = '';
   if (!roomId || !historyPath.startsWith(`users/${uid}/chat_history/`) ||
       data.mode === 'direct' || !topicLanguage) {
@@ -273,31 +481,33 @@ exports.publishDuoBoardPost = functions.runWith({secrets: [openAiApiKey]})
     throw new functions.https.HttpsError('invalid-argument', '허용되지 않는 대화 주제입니다.',
         {reason: 'topic_rejected'});
   }
-  if (anonymous) {
-    // 폰(익명 계정) 하나에 살아 있는 초대글은 하나뿐이다.
-    const own = await db().collection('duo_board_posts')
-        .where('ownerUid', '==', uid).where('active', '==', true).limit(5).get();
-    // 오늘 비회원 통화를 다 쓴 폰은 새 글을 올려도 받을 수 없다.
-    const mine = await guestDailyRef(uid).get();
-    if (Number(mine.get('calls') || 0) >= promo.perGuestDailyCalls) {
-      throw guestLimitError('guest_daily_limit_personal');
-    }
-    if (own.docs.some(doc => doc.id !== roomId)) {
-      throw new functions.https.HttpsError('already-exists', '이미 올린 초대글이 있습니다.',
-          {reason: 'one_post_per_guest'});
-    }
-  }
+  const ownPosts = db().collection('duo_board_posts')
+      .where('ownerUid', '==', uid).where('active', '==', true).limit(5);
   const roomRef = db().collection('duo_sessions').doc(roomId);
   const postRef = db().collection('duo_board_posts').doc(roomId);
   const runtimeRef = db().collection('duo_board_runtime').doc(roomId);
   await db().runTransaction(async tx => {
-    const room = await tx.get(roomRef);
+    const [room, own, hasTime] = await Promise.all([
+      tx.get(roomRef), tx.get(ownPosts), boardAccountHasTime(tx, db(), uid, anonymous),
+    ]);
+    if (!hasTime) throw guestLimitError('requester_no_time');
+    const now = Date.now();
+    const expired = own.docs.filter(doc => scheduledPostExpired(doc.data(), now));
+    if (expired.some(doc => doc.id === roomId)) {
+      throw new functions.https.HttpsError('failed-precondition', '예약이 끝났습니다. 새 초대글을 올려 주세요.');
+    }
+    if (own.docs.some(doc => doc.id !== roomId && !scheduledPostExpired(doc.data(), now))) {
+      throw new functions.https.HttpsError('already-exists', '이미 올린 초대글이 있습니다.',
+          {reason: 'one_post_per_guest'});
+    }
     if (!room.exists || room.get('hostUid') !== uid ||
-        room.get('isDuoEnabled') !== true || room.get('mode') !== 'interpreter') {
+        room.get('isDuoEnabled') !== true || room.get('mode') !== 'interpreter' ||
+        room.get('isPartnerJoined') === true || room.get('partnerJoinedAt') != null) {
       throw new functions.https.HttpsError('failed-precondition', '활성화된 본인 Duo 방이 아닙니다.');
     }
+    for (const doc of expired) deleteBoardInvitation(tx, doc.ref);
     if (anonymous) {
-      // 비회원이 연 방 표시. 비회원 글은 회원만 받고 회원이 양쪽을 부담한다.
+      // 맛보기 잔액 차감과 기존 앱 호환에 쓰는 내부 표시다.
       tx.update(roomRef, {promoGuestRoom: true});
     }
     tx.set(postRef, {
@@ -306,9 +516,10 @@ exports.publishDuoBoardPost = functions.runWith({secrets: [openAiApiKey]})
       // A successful callable invocation proves that the host app is in the
       // foreground. RTDB presence keeps this synchronized after publishing,
       // but it must not block creation of the post.
-      active: true, state: 'active', discoverable: true, ownerPaused: false,
+      active: true, state: 'active', discoverable: !pushSlot, ownerPaused: false,
       inactiveSince: admin.firestore.FieldValue.delete(),
-      pushHours, pushUntil: pushUntilFor(pushHours),
+      ...pushFields(pushHours, pushSlot),
+      noResponseHiddenAt: admin.firestore.FieldValue.delete(),
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     }, {merge: true});
@@ -325,29 +536,39 @@ exports.setDuoBoardPushWindow = functions.https.onCall(async (data, context) => 
   const uid = uidOf(context);
   const postId = String(data.postId || '').trim();
   const hours = pushHoursFrom(data.hours);
+  const slot = readPushSchedule(data);
   if (!postId) throw new functions.https.HttpsError('invalid-argument', 'postId가 필요합니다.');
   const foreground = await isHostForeground(uid);
   const postRef = db().collection('duo_board_posts').doc(postId);
-  const pushUntil = pushUntilFor(hours);
+  const fields = pushFields(hours, slot);
   await db().runTransaction(async tx => {
     const post = await tx.get(postRef);
     if (!post.exists || post.get('ownerUid') !== uid || post.get('active') !== true) {
       throw new functions.https.HttpsError('not-found', '본인 초대글이 아닙니다.');
     }
+    if (scheduledPostExpired(post.data(), Date.now())) {
+      throw new functions.https.HttpsError('failed-precondition', '예약이 끝났습니다. 새 초대글을 올려 주세요.');
+    }
     const reserved = post.get('state') === 'reserved';
-    const visible = !reserved && (hours > 0 || (foreground && post.get('ownerPaused') !== true));
+    if (reserved && slot) {
+      throw new functions.https.HttpsError('failed-precondition', '연결 중에는 시간을 바꿀 수 없습니다.');
+    }
+    const visible = !reserved && !slot &&
+        (hours > 0 || (foreground && post.get('ownerPaused') !== true));
     tx.update(postRef, {
-      pushHours: hours, pushUntil,
+      ...fields,
+      noResponseHiddenAt: admin.firestore.FieldValue.delete(),
       ...(reserved ? {} : {
         discoverable: visible,
-        ownerPaused: hours > 0 ? false : post.get('ownerPaused') === true,
+        ownerPaused: slot || hours > 0 ? false : post.get('ownerPaused') === true,
         inactiveSince: visible ? admin.firestore.FieldValue.delete()
           : (post.get('inactiveSince') || admin.firestore.FieldValue.serverTimestamp()),
       }),
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     });
   });
-  return {hours, pushUntilMillis: hours > 0 ? pushUntil.toMillis() : 0};
+  return {hours: fields.pushHours, pushUntilMillis: millis(fields.pushUntil) ?? 0,
+    pushStartsAtMillis: slot?.start ?? null};
 });
 
 exports.withdrawDuoBoardPost = functions.https.onCall(async (data, context) => {
@@ -390,14 +611,17 @@ exports.claimDuoBoardPost = functions.https.onCall(async (data, context) => {
   return db().runTransaction(async tx => {
     const [post, runtime] = await Promise.all([tx.get(postRef), tx.get(runtimeRef)]);
     if (!post.exists || !runtime.exists || post.get('active') !== true ||
-        post.get('availability') !== 'now') {
+        post.get('availability') !== 'now' || post.get('pushStartsAt') != null) {
       throw new functions.https.HttpsError('failed-precondition', '지금 참여할 수 없는 글입니다.');
     }
     const ownerUid = post.get('ownerUid');
     if (ownerUid === uid) throw new functions.https.HttpsError('failed-precondition', '본인 글에는 참여할 수 없습니다.');
-    if (post.get('ownerIsMember') === false && isAnonymousAuth(context)) {
-      throw new functions.https.HttpsError('permission-denied', '비회원 글은 회원만 참여할 수 있습니다.');
+    const pairBlock = await tx.get(db().collection('duo_pair_blocks').doc(pairKey(uid, ownerUid)));
+    if (pairBlock.exists) {
+      throw new functions.https.HttpsError('failed-precondition', '요청을 받을 수 없는 글입니다.');
     }
+    await assertBoardPairCanTalk(tx, uid, ownerUid, isAnonymousAuth(context),
+        post.get('ownerIsMember') === false);
     const previousExpiry = runtime.get('claimExpiresAt');
     if (runtime.get('claimUid') && previousExpiry && previousExpiry.toMillis() > now.toMillis()) {
       throw new functions.https.HttpsError('already-exists', '다른 사용자가 먼저 선택했습니다.');
@@ -433,103 +657,109 @@ exports.requestDuoBoardPost = functions.https.onCall(async (data, context) => {
   const runtimeRef = db().collection('duo_board_runtime').doc(postId);
   const requestRef = db().collection('duo_board_requests').doc(requestId);
   const requesterRef = db().collection('duo_board_requesters').doc(uid);
-  const promo = await readPromoConfig();
   // 앱이 켜져 있으면 바로 창을 띄우고, 꺼져 있으면 푸시 시간 안에서만 알림으로
   // 부른다. 주인이 앱에 있는지는 트랜잭션 밖에서 미리 본다(RTDB).
   const initialPost = await postRef.get();
   const initialOwner = initialPost.exists ? initialPost.get('ownerUid') : '';
   const ownerForeground = initialOwner ? await isHostForeground(initialOwner) : false;
   const viaPush = !ownerForeground;
-  const expiresAt = admin.firestore.Timestamp.fromMillis(
-      Date.now() + (viaPush ? PUSH_REQUEST_WAIT_MS : IN_APP_REQUEST_WAIT_MS));
+  let expiresAt;
   let ownerUid;
-  await db().runTransaction(async tx => {
-    const [post, runtime, previous, requester] = await Promise.all([
-      tx.get(postRef), tx.get(runtimeRef), tx.get(requestRef), tx.get(requesterRef),
-    ]);
-    if (!post.exists || !runtime.exists || post.get('active') !== true ||
-        post.get('discoverable') !== true) {
-      throw new functions.https.HttpsError('failed-precondition', '요청을 받을 수 없는 글입니다.');
-    }
-    ownerUid = post.get('ownerUid');
-    if (ownerUid === uid) throw new functions.https.HttpsError('failed-precondition', '본인 글에는 요청할 수 없습니다.');
-    if (ownerUid !== initialOwner) {
-      throw new functions.https.HttpsError('failed-precondition', '요청을 받을 수 없는 글입니다.');
-    }
-    if (viaPush && !isPushWindowOpen(post.data())) {
-      throw new functions.https.HttpsError('failed-precondition', '초대자가 현재 앱에 없습니다.');
-    }
-    // 신고로 갈라진 두 사람은 다시 만나지 않는다. 이유는 알리지 않는다.
-    const pairBlock = await tx.get(db().collection('duo_pair_blocks').doc(pairKey(uid, ownerUid)));
-    if (pairBlock.exists) {
-      throw new functions.https.HttpsError('failed-precondition', '요청을 받을 수 없는 글입니다.');
-    }
-    if (post.get('ownerIsMember') === false) {
-      // 비회원 글은 회원만 받는다. 비회원끼리는 통화하지 않는다.
-      if (requesterAnonymous) {
-        throw new functions.https.HttpsError('permission-denied',
-            '비회원 글은 회원만 참여할 수 있습니다.', {reason: 'guest_post_members_only'});
+  try {
+    await db().runTransaction(async tx => {
+      const [post, runtime, previous, requester] = await Promise.all([
+        tx.get(postRef), tx.get(runtimeRef), tx.get(requestRef), tx.get(requesterRef),
+      ]);
+      const now = Date.now();
+      if (!post.exists || !runtime.exists || !canRequestPost(post.data(), ownerForeground, now)) {
+        throw new functions.https.HttpsError('failed-precondition', '요청을 받을 수 없는 글입니다.');
       }
-      // 홍보가 끝나면 비회원 글로는 더 연결하지 않는다(이미 올라간 글 포함).
-      if (!promo.guestPostsEnabled) throw promoClosedError();
-      if (requesterAnonymous) {
-        const reason = await guestCallBlockReason(tx, promo, {requesterUid: uid, ownerUid});
-        if (reason) throw guestLimitError(reason);
+      ownerUid = post.get('ownerUid');
+      if (ownerUid === uid) throw new functions.https.HttpsError('failed-precondition', '본인 글에는 요청할 수 없습니다.');
+      if (ownerUid !== initialOwner) {
+        throw new functions.https.HttpsError('failed-precondition', '요청을 받을 수 없는 글입니다.');
       }
-    }
-    const pendingRequestId = runtime.get('pendingRequestId') || '';
-    const pendingExpiresAt = runtime.get('pendingRequestExpiresAt');
-    if (pendingRequestId && pendingExpiresAt?.toMillis() > Date.now()) {
-      const pending = await tx.get(
-          db().collection('duo_board_requests').doc(pendingRequestId));
-      if (pending.exists && ['waiting', 'matched'].includes(pending.get('status'))) {
-        if (pending.get('requesterUid') === uid) {
+      const scheduledEnd = post.get('pushStartsAt') != null ? millis(post.get('pushUntil')) : null;
+      expiresAt = admin.firestore.Timestamp.fromMillis(Math.min(
+          now + (viaPush ? PUSH_REQUEST_WAIT_MS : IN_APP_REQUEST_WAIT_MS),
+          scheduledEnd ?? Infinity));
+      // 신고로 갈라진 두 사람은 다시 만나지 않는다. 이유는 알리지 않는다.
+      const pairBlock = await tx.get(db().collection('duo_pair_blocks').doc(pairKey(uid, ownerUid)));
+      if (pairBlock.exists) {
+        throw new functions.https.HttpsError('failed-precondition', '요청을 받을 수 없는 글입니다.');
+      }
+      await assertBoardPairCanTalk(tx, uid, ownerUid, requesterAnonymous,
+          post.get('ownerIsMember') === false);
+      const pendingRequestId = runtime.get('pendingRequestId') || '';
+      const pendingExpiresAt = runtime.get('pendingRequestExpiresAt');
+      if (pendingRequestId && pendingExpiresAt) {
+        const pending = await tx.get(
+            db().collection('duo_board_requests').doc(pendingRequestId));
+        const pendingOpen = pendingExpiresAt.toMillis() > Date.now();
+        if (!pendingOpen && pending.exists && pending.get('status') === 'waiting') {
+          throw new functions.https.HttpsError('failed-precondition', '초대자가 응답하지 않았습니다.',
+              {unansweredRequestId: pendingRequestId});
+        }
+        if (pendingOpen && pending.exists && ['waiting', 'matched'].includes(pending.get('status'))) {
+          if (pending.get('requesterUid') === uid) {
+            throw new functions.https.HttpsError('already-exists', '이미 기다리고 있습니다.');
+          }
+          throw new functions.https.HttpsError('resource-exhausted', '다른 요청자가 기다리고 있습니다.');
+        }
+      }
+      if (previous.exists && ['waiting', 'matched'].includes(previous.get('status')) &&
+          previous.get('expiresAt')?.toMillis() > Date.now()) {
+        if (previous.get('requesterUid') === uid) {
           throw new functions.https.HttpsError('already-exists', '이미 기다리고 있습니다.');
         }
         throw new functions.https.HttpsError('resource-exhausted', '다른 요청자가 기다리고 있습니다.');
       }
-    }
-    if (previous.exists && ['waiting', 'matched'].includes(previous.get('status')) &&
-        previous.get('expiresAt')?.toMillis() > Date.now()) {
-      if (previous.get('requesterUid') === uid) {
-        throw new functions.https.HttpsError('already-exists', '이미 기다리고 있습니다.');
+      if (requester.exists && ['waiting', 'matched'].includes(requester.get('status')) &&
+          requester.get('expiresAt')?.toMillis() > Date.now()) {
+        throw new functions.https.HttpsError('already-exists', '이미 다른 글에서 기다리고 있습니다.');
       }
-      throw new functions.https.HttpsError('resource-exhausted', '다른 요청자가 기다리고 있습니다.');
-    }
-    if (requester.exists && ['waiting', 'matched'].includes(requester.get('status')) &&
-        requester.get('expiresAt')?.toMillis() > Date.now()) {
-      throw new functions.https.HttpsError('already-exists', '이미 다른 글에서 기다리고 있습니다.');
-    }
-    const claimExpiry = runtime.get('claimExpiresAt');
-    if (runtime.get('claimUid') && claimExpiry &&
-        claimExpiry.toMillis() > Date.now()) {
-      throw new functions.https.HttpsError('resource-exhausted', '다른 참여자가 연결 중입니다.');
-    }
-    const roomId = runtime.get('roomId');
-    const room = await tx.get(db().collection('duo_sessions').doc(roomId));
-    if (!room.exists || room.get('hostUid') !== ownerUid ||
-        room.get('isDuoEnabled') !== true || room.get('isPartnerJoined') === true) {
-      throw new functions.https.HttpsError('failed-precondition', 'Duo 방을 사용할 수 없습니다.');
-    }
-    tx.set(requestRef, {
-      postId, ownerUid, requesterUid: uid, status: 'waiting',
-      attemptId, requesterAnonymous,
-      mode: post.get('mode'), directLanguage: post.get('directLanguage') || '',
-      createdAt: admin.firestore.FieldValue.serverTimestamp(), expiresAt,
-      roomId,
-      historyPath: runtime.get('historyPath') || '',
+      const claimExpiry = runtime.get('claimExpiresAt');
+      if (runtime.get('claimUid') && claimExpiry &&
+          claimExpiry.toMillis() > Date.now()) {
+        throw new functions.https.HttpsError('resource-exhausted', '다른 참여자가 연결 중입니다.');
+      }
+      const roomId = runtime.get('roomId');
+      const room = await tx.get(db().collection('duo_sessions').doc(roomId));
+      if (!room.exists || room.get('hostUid') !== ownerUid ||
+          room.get('isDuoEnabled') !== true || room.get('isPartnerJoined') === true) {
+        throw new functions.https.HttpsError('failed-precondition', 'Duo 방을 사용할 수 없습니다.');
+      }
+      tx.set(requestRef, {
+        postId, ownerUid, requesterUid: uid, status: 'waiting',
+        attemptId, requesterAnonymous,
+        mode: post.get('mode'), directLanguage: post.get('directLanguage') || '',
+        createdAt: admin.firestore.FieldValue.serverTimestamp(), expiresAt,
+        receiveWindowStartMs: millis(post.get('pushStartsAt')),
+        receiveWindowEndMs: millis(post.get('pushUntil')),
+        roomId,
+        historyPath: runtime.get('historyPath') || '',
+      });
+      tx.set(requesterRef, {
+        requestId, attemptId, status: 'waiting', expiresAt,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      tx.update(runtimeRef, {pendingRequestId: requestId,
+        pendingRequestExpiresAt: expiresAt,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp()});
     });
-    tx.set(requesterRef, {
-      requestId, attemptId, status: 'waiting', expiresAt,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-    });
-    tx.update(runtimeRef, {pendingRequestId: requestId,
-      pendingRequestExpiresAt: expiresAt,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp()});
-  });
+  } catch (error) {
+    const unanswered = error.details?.unansweredRequestId;
+    if (unanswered) {
+      await finishDuoBoardRequest(db().collection('duo_board_requests').doc(unanswered),
+          {internal: true, reason: 'timeout'});
+      throw new functions.https.HttpsError('failed-precondition',
+          '초대자가 응답하지 않아 요청을 받을 수 없습니다. 다른 초대에 참여해 주세요.');
+    }
+    throw error;
+  }
   // 앱이 켜져 있으면 Firestore 리스너가 창을 띄운다. 꺼져 있으면(푸시 시간 안)
   // 알림을 보낸다. 받을 폰이 하나도 없으면 요청을 바로 닫는다.
-  if (viaPush && await sendRequestPush(ownerUid, requestId) === 0) {
+  if (viaPush && await sendRequestPush(ownerUid, requestId, expiresAt.toMillis()) === 0) {
     await requestRef.set({status: 'expired', expiredAt:
       admin.firestore.FieldValue.serverTimestamp()}, {merge: true});
     await requesterRef.set({status: 'expired', updatedAt:
@@ -583,21 +813,18 @@ exports.openDuoBoardRequest = functions.https.onCall(async (data, context) => {
           !post.exists || post.get('active') !== true) {
         throw new functions.https.HttpsError('failed-precondition', 'Duo 방을 다시 열 수 없습니다.');
       }
-      // 수락 순간에 한 번 더 본다(요청 뒤 상한이 찼을 수 있다). 세는 것은
-      // 게스트가 실제로 들어온 뒤 `completeDuoBoardPostOnJoin`이 한다.
-      if (room.get('promoGuestRoom') === true && post.get('ownerIsMember') === false &&
-          request.get('requesterAnonymous') === true) {
-        throw new functions.https.HttpsError('failed-precondition', '비회원끼리는 통화할 수 없습니다.');
+      if (post.get('state') === 'reserved' || post.get('ownerPaused') === true ||
+          (post.get('pushStartsAt') != null && !isPushWindowOpen(post.data()))) {
+        throw new functions.https.HttpsError('failed-precondition', '지금은 이 요청을 수락할 수 없습니다.');
       }
-      if (room.get('promoGuestRoom') === true) {
-        const promo = await readPromoConfig();
-        if (!promo.guestPostsEnabled) throw promoClosedError();
-        if (request.get('requesterAnonymous') === true) {
-          const reason = await guestCallBlockReason(tx, promo, {
-            requesterUid: request.get('requesterUid'), ownerUid: uid});
-          if (reason) throw guestLimitError(reason);
-        }
+      const requesterUid = request.get('requesterUid');
+      const pairBlock = await tx.get(db().collection('duo_pair_blocks').doc(pairKey(uid, requesterUid)));
+      if (pairBlock.exists) {
+        throw new functions.https.HttpsError('failed-precondition', '요청을 받을 수 없는 글입니다.');
       }
+      await assertBoardPairCanTalk(tx, requesterUid, uid,
+          request.get('requesterAnonymous') === true,
+          isAnonymousAuth(context) || post.get('ownerIsMember') === false);
       tx.update(requestRef, {status: 'matched', matchedAt:
         admin.firestore.FieldValue.serverTimestamp()});
       tx.set(db().collection('duo_board_requesters').doc(request.get('requesterUid')),
@@ -623,23 +850,72 @@ exports.openDuoBoardRequest = functions.https.onCall(async (data, context) => {
   }
 });
 
+async function finishDuoBoardRequest(requestRef, {
+  uid, internal = false, reason, legacyHostPrompt = false,
+}) {
+  return db().runTransaction(async tx => {
+    const request = await tx.get(requestRef);
+    if (!request.exists || (!internal && request.get('ownerUid') !== uid &&
+        !(reason === 'timeout' && request.get('requesterUid') === uid))) {
+      return {declined: false};
+    }
+    const status = request.get('status');
+    if (status !== 'waiting') return {declined: false, status,
+      ...(status === 'matched' && request.get('requesterUid') === uid
+        ? {roomId: request.get('roomId'), ownerUid: request.get('ownerUid')} : {})};
+    const deadline = millis(request.get('expiresAt'));
+    const createdAt = millis(request.get('createdAt'));
+    const now = Date.now();
+    const deadlineReached = deadline != null && now >= deadline;
+    // An older host dialog closes on its own after 25s and cannot accept
+    // thereafter. Release the pending request, but don't hide the post before
+    // the server deadline. Never let the requester shorten that deadline.
+    const legacyDialogClosed = reason === 'timeout' && legacyHostPrompt &&
+      uid === request.get('ownerUid') && createdAt != null &&
+      now >= createdAt + LEGACY_HOST_PROMPT_MS;
+    if (reason === 'timeout' && !deadlineReached && !legacyDialogClosed) {
+      return {declined: false, status};
+    }
+    const hideOnTimeout = reason === 'timeout' && deadlineReached;
+    const requesterRef = db().collection('duo_board_requesters').doc(request.get('requesterUid'));
+    const runtimeRef = db().collection('duo_board_runtime').doc(request.get('postId'));
+    const postRef = db().collection('duo_board_posts').doc(request.get('postId'));
+    const [requester, runtime, post] = await Promise.all([
+      tx.get(requesterRef), tx.get(runtimeRef),
+      hideOnTimeout ? tx.get(postRef) : Promise.resolve(null),
+    ]);
+    const respondedAt = admin.firestore.FieldValue.serverTimestamp();
+    tx.update(requestRef, {status: reason, respondedAt});
+    if (requester.get('requestId') === requestRef.id) {
+      tx.update(requesterRef, {status: reason, updatedAt: respondedAt});
+    }
+    if (runtime.get('pendingRequestId') === requestRef.id) {
+      tx.update(runtimeRef, {pendingRequestId: admin.firestore.FieldValue.delete(),
+        pendingRequestExpiresAt: admin.firestore.FieldValue.delete(), updatedAt: respondedAt});
+      if (post?.exists && post.get('ownerUid') === request.get('ownerUid') &&
+          post.get('active') === true && post.get('state') !== 'reserved' &&
+          post.get('ownerPaused') !== true &&
+          (request.get('receiveWindowStartMs') ?? null) === millis(post.get('pushStartsAt')) &&
+          (request.get('receiveWindowEndMs') ?? null) === millis(post.get('pushUntil'))) {
+        // Keep the owner's copy and the reason; do not automatically reopen it.
+        tx.update(postRef, {
+          discoverable: false, ownerPaused: true, noResponseHiddenAt: respondedAt,
+          inactiveSince: respondedAt, updatedAt: respondedAt,
+        });
+      }
+    }
+    return {declined: true, reason, status: reason};
+  });
+}
+
 exports.declineDuoBoardRequest = functions.https.onCall(async (data, context) => {
   const uid = uidOf(context);
   const requestId = String(data.requestId || '').trim();
-  const reason = data.reason === 'timeout' ? 'timeout' : 'busy';
   if (!requestId) throw new functions.https.HttpsError('invalid-argument', 'requestId가 필요합니다.');
-  const requestRef = db().collection('duo_board_requests').doc(requestId);
-  await db().runTransaction(async tx => {
-    const request = await tx.get(requestRef);
-    if (!request.exists || request.get('ownerUid') !== uid ||
-        request.get('status') !== 'waiting') return;
-    tx.update(requestRef, {status: reason, respondedAt:
-      admin.firestore.FieldValue.serverTimestamp()});
-    tx.set(db().collection('duo_board_requesters').doc(request.get('requesterUid')),
-        {status: reason, updatedAt: admin.firestore.FieldValue.serverTimestamp()},
-        {merge: true});
+  return finishDuoBoardRequest(db().collection('duo_board_requests').doc(requestId), {
+    uid, reason: data.reason === 'timeout' ? 'timeout' : 'busy',
+    legacyHostPrompt: data.deadlineAware == null,
   });
-  return {declined: true, reason};
 });
 
 exports.resumeDuoBoardPost = functions.https.onCall(async (data, context) => {
@@ -652,6 +928,8 @@ exports.resumeDuoBoardPost = functions.https.onCall(async (data, context) => {
     if (!post.exists || post.get('ownerUid') !== uid || post.get('active') !== true) {
       return {resumed: false};
     }
+    if (post.get('noResponseHiddenAt') != null ||
+        scheduledPostExpired(post.data(), Date.now())) return {resumed: false};
     if (!room.exists || room.get('hostUid') !== uid ||
         room.get('isDuoEnabled') !== true || room.get('isPartnerJoined') === true) {
       tx.update(postRef, {active: false, discoverable: false, state: 'expired',
@@ -660,7 +938,8 @@ exports.resumeDuoBoardPost = functions.https.onCall(async (data, context) => {
     }
     tx.update(roomRef, {partnerUid: null, boardReservedAt: null});
     // The member explicitly continued the invitation while using the app.
-    tx.update(postRef, {state: 'active', discoverable: true, ownerPaused: false,
+    const visible = post.get('pushStartsAt') == null || isPushWindowOpen(post.data());
+    tx.update(postRef, {state: 'active', discoverable: visible, ownerPaused: false,
       inactiveSince: admin.firestore.FieldValue.delete(),
       reservedAt: null,
       updatedAt: admin.firestore.FieldValue.serverTimestamp()});
@@ -676,26 +955,36 @@ exports.setDuoBoardPostVisibility = functions.https.onCall(async (data, context)
     throw new functions.https.HttpsError('invalid-argument', 'postId가 필요합니다.');
   }
   const postRef = db().collection('duo_board_posts').doc(postId);
+  let visible = false;
   await db().runTransaction(async tx => {
     const post = await tx.get(postRef);
     if (!post.exists || post.get('ownerUid') !== uid ||
-        post.get('active') !== true || post.get('state') === 'reserved') {
+        post.get('active') !== true || post.get('state') === 'reserved' ||
+        scheduledPostExpired(post.data(), Date.now())) {
       throw new functions.https.HttpsError(
           'failed-precondition', '상태를 변경할 수 있는 본인 초대글이 아닙니다.');
     }
+    if (enabled && post.get('noResponseHiddenAt') != null &&
+        data.cancelSchedule !== true) return;
+    const hasSchedule = post.get('pushStartsAt') != null;
+    const clearWindow = data.cancelSchedule === true ||
+        (!enabled && !(data.preserveSchedule === true && hasSchedule));
+    const keepSchedule = hasSchedule && !clearWindow;
+    visible = enabled && (!keepSchedule || isPushWindowOpen(post.data()));
     tx.update(postRef, {
       ownerPaused: !enabled,
-      discoverable: enabled,
-      // 직접 끄면 푸시 시간도 끝난다. 다시 받으려면 시간을 다시 고른다.
-      ...(enabled ? {} : {pushHours: 0, pushUntil: admin.firestore.FieldValue.delete()}),
-      inactiveSince: enabled
+      discoverable: visible,
+      ...(clearWindow ? pushFields(0, null) : {}),
+      ...(enabled && data.cancelSchedule === true
+        ? {noResponseHiddenAt: admin.firestore.FieldValue.delete()} : {}),
+      inactiveSince: visible
         ? admin.firestore.FieldValue.delete()
         : (post.get('inactiveSince') ||
           admin.firestore.FieldValue.serverTimestamp()),
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     });
   });
-  return {discoverable: enabled};
+  return {discoverable: visible};
 });
 
 // Materialize RTDB foreground presence onto board posts so the public list can
@@ -716,7 +1005,9 @@ exports.syncDuoBoardHostPresence = functions.database
             current.get('state') === 'reserved') return;
         const visible = current.get('ownerPaused') === true
           ? false
-          : discoverable || isPushWindowOpen(current.data());
+                    : current.get('pushStartsAt') != null
+            ? isPushWindowOpen(current.data())
+            : discoverable || isPushWindowOpen(current.data());
         tx.update(doc.ref, {
           discoverable: visible,
           inactiveSince: visible
@@ -737,17 +1028,94 @@ const RESERVED_POST_TTL_MS = 5 * 60 * 1000;
 // match reserves a post before the guest has actually joined; release that
 // reservation if the join never arrives so one abandoned request cannot hide a
 // post forever.
-exports.expireInactiveDuoBoardPosts = functions.pubsub
+exports.recoverDuoBoardReservations = functions.pubsub
     .schedule('every 5 minutes')
     .onRun(async () => {
+      const due = await db().collection('duo_board_requests').where('status', '==', 'waiting')
+          .where('expiresAt', '<=', admin.firestore.Timestamp.now()).limit(100).get();
+      for (const doc of due.docs) {
+        await finishDuoBoardRequest(doc.ref, {internal: true, reason: 'timeout'});
+      }
+      const now = admin.firestore.Timestamp.now();
+      const expired = await db().collection('duo_board_posts')
+          .where('pushHours', '==', 0).where('pushUntil', '<=', now).limit(100).get();
+      for (const candidate of expired.docs) {
+        await db().runTransaction(async tx => {
+          const current = await tx.get(candidate.ref);
+          if (current.exists && scheduledPostExpired(current.data(), now.toMillis())) {
+            deleteBoardInvitation(tx, candidate.ref);
+          }
+        });
+      }
+      const reservedCutoff = admin.firestore.Timestamp.fromMillis(now.toMillis() - RESERVED_POST_TTL_MS);
+      const posts = await db().collection('duo_board_posts')
+          .where('state', '==', 'reserved').where('reservedAt', '<=', reservedCutoff).get();
+      for (const candidate of posts.docs) {
+        const inApp = await isHostForeground(candidate.get('ownerUid'));
+        await db().runTransaction(async tx => {
+          const current = await tx.get(candidate.ref);
+          if (!current.exists || current.get('active') !== true ||
+              current.get('state') !== 'reserved') return;
+            const reservedAt = current.get('reservedAt');
+            if (!(reservedAt instanceof admin.firestore.Timestamp) ||
+                reservedAt.toMillis() > reservedCutoff.toMillis()) {
+              return null;
+            }
+            const roomRef = db().collection('duo_sessions').doc(candidate.id);
+            const room = await tx.get(roomRef);
+            if (scheduledPostExpired(current.data(), Date.now()) || !room.exists ||
+                room.get('isDuoEnabled') !== true || room.get('isPartnerJoined') === true ||
+                room.get('partnerJoinedAt') != null) {
+              deleteBoardInvitation(tx, candidate.ref);
+              return 'expired';
+            }
+            const visible = current.get('ownerPaused') !== true &&
+                (current.get('pushStartsAt') != null
+                  ? isPushWindowOpen(current.data()) : inApp || isPushWindowOpen(current.data()));
+            tx.update(candidate.ref, {
+              state: 'active',
+              discoverable: visible,
+              reservedAt: admin.firestore.FieldValue.delete(),
+              inactiveSince: visible ? admin.firestore.FieldValue.delete()
+                : admin.firestore.FieldValue.serverTimestamp(),
+              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            });
+            if (room.exists) {
+              tx.update(roomRef, {partnerUid: null, boardReservedAt: null});
+            }
+            return 'released';
+        });
+      }
+      return null;
+    });
+
+exports.expireInactiveDuoBoardPosts = functions.pubsub
+    .schedule('every 60 minutes')
+    .onRun(async () => {
+      const webExpired = await webMatches()
+          .where('expiresAt', '<=', admin.firestore.Timestamp.now()).limit(100).get();
+      for (const candidate of webExpired.docs) {
+        await db().runTransaction(async tx => {
+          const match = await tx.get(candidate.ref);
+          if (!match.exists || webMatchLive(match, Date.now())) return;
+          const {ownerUid, requesterUid, roomId} = match.data();
+          const slots = await Promise.all(
+              [ownerUid, requesterUid].filter(Boolean).map(uid => tx.get(webSlot(uid))));
+          const room = roomId ? await tx.get(db().collection('duo_sessions').doc(roomId)) : null;
+          for (const slot of slots) {
+            if (slot.get('matchId') === match.id) tx.delete(slot.ref);
+          }
+          if (room?.exists && !room.get('partnerJoinedAt') && room.get('isPartnerJoined') !== true) {
+            tx.delete(room.ref);
+          }
+          tx.delete(match.ref);
+        });
+      }
       const cutoff = admin.firestore.Timestamp.fromMillis(
           Date.now() - INACTIVE_POST_TTL_MS);
-      const reservedCutoff = admin.firestore.Timestamp.fromMillis(
-          Date.now() - RESERVED_POST_TTL_MS);
       const snapshot = await db().collection('duo_board_posts')
           .where('active', '==', true)
           .get();
-      const promo = await readPromoConfig();
       // 접속 표시가 멈춘 채 남은 글을 내린다. 동기화는 접속 표시가 **바뀔 때만**
       // 돌아서, 폰이 갑자기 꺼지거나 로그인으로 uid가 바뀌어 옛 표시를 못 지운
       // 경우(10-30 실기기) 글이 "활성"으로 남고 요청은 "앱에 없음"으로 거절됐다.
@@ -758,28 +1126,16 @@ exports.expireInactiveDuoBoardPosts = functions.pubsub
         if (!foreground.has(owner)) foreground.set(owner, await isHostForeground(owner));
       }
       let staled = 0;
-      let expired = 0;
       let deleted = 0;
       let initialized = 0;
-      let released = 0;
-      let promoClosed = 0;
       for (const candidate of snapshot.docs) {
         const result = await db().runTransaction(async tx => {
           const current = await tx.get(candidate.ref);
           if (!current.exists || current.get('active') !== true) return null;
-
-          // 홍보가 끝났으면 비회원 글을 게시판에서 내린다. 통화 중(예약)인
-          // 글은 그 통화가 끝나 matched가 될 때까지 둔다.
-          if (!promo.guestPostsEnabled && current.get('ownerIsMember') === false &&
-              current.get('state') !== 'reserved') {
-            tx.update(candidate.ref, {
-              active: false,
-              discoverable: false,
-              state: 'promo_closed',
-              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-            });
-            tx.delete(db().collection('duo_board_runtime').doc(candidate.id));
-            return 'promo_closed';
+          if (scheduledPostExpired(current.data(), Date.now())) {
+            // Also handles old scheduled records missing pushHours.
+            deleteBoardInvitation(tx, candidate.ref);
+            return 'deleted';
           }
 
           if (current.get('discoverable') === true &&
@@ -794,52 +1150,8 @@ exports.expireInactiveDuoBoardPosts = functions.pubsub
             return 'staled';
           }
 
-          if (current.get('state') === 'reserved') {
-            const reservedAt = current.get('reservedAt');
-            if (!(reservedAt instanceof admin.firestore.Timestamp) ||
-                reservedAt.toMillis() > reservedCutoff.toMillis()) {
-              return null;
-            }
-            const roomRef = db().collection('duo_sessions').doc(candidate.id);
-            const room = await tx.get(roomRef);
-            if (!room.exists || room.get('isDuoEnabled') !== true) {
-              tx.update(candidate.ref, {
-                active: false,
-                discoverable: false,
-                state: 'expired',
-                expiredAt: admin.firestore.FieldValue.serverTimestamp(),
-                updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-              });
-              tx.delete(db().collection('duo_board_runtime').doc(candidate.id));
-              return 'expired';
-            }
-            if (room.get('isPartnerJoined') === true) {
-              return null;
-            }
-            // A prior guest joined and later left. Do not re-publish a board
-            // post whose completion trigger may only be delayed.
-            if (room.get('partnerJoinedAt')) {
-              tx.update(candidate.ref, {
-                active: false,
-                discoverable: false,
-                state: 'expired',
-                expiredAt: admin.firestore.FieldValue.serverTimestamp(),
-                updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-              });
-              tx.delete(db().collection('duo_board_runtime').doc(candidate.id));
-              return 'expired';
-            }            tx.update(candidate.ref, {
-              state: 'active',
-              discoverable: false,
-              reservedAt: admin.firestore.FieldValue.delete(),
-              inactiveSince: admin.firestore.FieldValue.serverTimestamp(),
-              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-            });
-            if (room.exists) {
-              tx.update(roomRef, {partnerUid: null, boardReservedAt: null});
-            }
-            return 'released';
-          }
+          if (current.get('state') === 'reserved' || current.get('noResponseHiddenAt') != null) return null;
+          if (current.get('pushStartsAt') != null && millis(current.get('pushUntil')) > Date.now()) return null;
 
           const inactiveSince = current.get('inactiveSince');
           if (current.get('discoverable') === true) return null;
@@ -855,74 +1167,30 @@ exports.expireInactiveDuoBoardPosts = functions.pubsub
           tx.delete(db().collection('duo_board_runtime').doc(candidate.id));
           return 'deleted';
         });
-        if (result === 'expired') expired += 1;
         if (result === 'deleted') deleted += 1;
         if (result === 'initialized') initialized += 1;
-        if (result === 'released') released += 1;
-        if (result === 'promo_closed') promoClosed += 1;
         if (result === 'staled') staled += 1;
       }
       if (staled > 0) {
         console.log('Hid ' + staled + ' posts whose host presence went stale.');
       }
-      if (promoClosed > 0) {
-        console.log('Closed ' + promoClosed + ' guest posts because the promotion is off.');
-      }
-      console.log('Deleted ' + deleted + ' inactive Duo board posts; expired ' +
-          expired + ' unavailable posts; released ' + released +
-          ' stale reservations; initialized ' + initialized +
-          ' inactive posts.');
+      console.log('Deleted ' + deleted + ' inactive Duo board posts; initialized ' +
+          initialized + ' inactive posts.');
       return null;
     });
-// The session document is the authoritative proof that the requester really
-// entered. Keep the post for audit, but remove it from the board permanently.
+// Acceptance alone is not enough; the partner must enter the call.
 exports.completeDuoBoardPostOnJoin = functions.firestore
     .document('duo_sessions/{roomId}')
     .onUpdate(async (change, context) => {
       if (change.before.get('isPartnerJoined') === true ||
           change.after.get('isPartnerJoined') !== true) return null;
-      const roomId = context.params.roomId;
-      const postRef = db().collection('duo_board_posts').doc(roomId);
-      const post = await postRef.get();
-      if (post.exists && post.get('active') === true) {
-        await postRef.update({active: false, discoverable: false, state: 'matched',
-          matchedAt: admin.firestore.FieldValue.serverTimestamp(),
-          updatedAt: admin.firestore.FieldValue.serverTimestamp()});
-      }
-      if (change.after.get('promoGuestRoom') === true) {
-        await countGuestCallOnJoin(roomId, change.after.get('hostUid'),
-            change.after.get('partnerUid'), {countHost: true});
-      }
+      const postRef = db().collection('duo_board_posts').doc(context.params.roomId);
+      await db().runTransaction(async tx => {
+        const post = await tx.get(postRef);
+        if (post.exists) deleteBoardInvitation(tx, postRef);
+      });
       return null;
     });
-
-async function isAnonymousUid(uid) {
-  if (!uid) return false;
-  try {
-    const user = await admin.auth().getUser(uid);
-    return (user.providerData || []).length === 0;
-  } catch (error) {
-    return false;
-  }
-}
-
-// 비회원끼리 통화를 게스트가 실제로 들어온 순간에 센다. 수락만 하고 아무도
-// 안 들어온 통화는 세지 않는다. 같은 방은 한 번만 센다(재입장·재시도).
-async function countGuestCallOnJoin(roomId, hostUid, partnerUid, {countHost = true} = {}) {
-  if (!await isAnonymousUid(partnerUid)) return;
-  const dailyRef = dailyGuestCallRef();
-  const markerRef = dailyRef.collection('rooms').doc(roomId);
-  await db().runTransaction(async tx => {
-    const marker = await tx.get(markerRef);
-    if (marker.exists) return;
-    const now = admin.firestore.FieldValue.serverTimestamp();
-    const inc = admin.firestore.FieldValue.increment(1);
-    tx.set(markerRef, {hostUid, partnerUid, countedAt: now});
-    tx.set(dailyRef, {guestCalls: inc, updatedAt: now}, {merge: true});
-    if (countHost) tx.set(guestDailyRef(hostUid), {calls: inc, updatedAt: now}, {merge: true});
-    tx.set(guestDailyRef(partnerUid), {calls: inc, updatedAt: now}, {merge: true});
-  });
-}
 
 exports.cancelDuoBoardRequest = functions.https.onCall(async (data, context) => {
   const uid = uidOf(context);
@@ -936,6 +1204,10 @@ exports.cancelDuoBoardRequest = functions.https.onCall(async (data, context) => 
     if (!request.exists || request.get('requesterUid') !== uid ||
         request.get('status') !== 'waiting') return;
     const currentAttemptId = request.get('attemptId') || '';
+    // If the deadline is already past, leave a waiting request for the timeout
+    // handler rather than letting an old client turn it into a cancellation.
+    const deadline = millis(request.get('expiresAt'));
+    if (deadline != null && Date.now() >= deadline) return;
     // A disposed dialog from an earlier attempt must never cancel a newer
     // request that reused the board post document id.
     if (currentAttemptId !== attemptId) return;
@@ -1030,4 +1302,4 @@ exports.reportDuoPartner = functions.https.onCall(async (data, context) => {
 });
 
 exports._test = {promoConfigFrom, kstDayKey, pairKey, isTopicFlagged, distinctRecentReporters,
-  guestCallBlockReasonFrom, pushHoursFrom, isPushWindowOpen, pushCopyFor};
+  guestCallBlockReasonFrom, guestPairTimeBlockReason, boardPairTimeBlockReason, pushHoursFrom, isPushWindowOpen, pushCopyFor};

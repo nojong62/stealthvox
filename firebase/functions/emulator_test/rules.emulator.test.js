@@ -3,6 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const admin = require("firebase-admin");
+const {duoWebBoard} = require("../duo_board");
 
 const HOST = process.env.FIRESTORE_EMULATOR_HOST;
 if (!HOST) throw new Error("FIRESTORE_EMULATOR_HOST is not set; run through emulators:exec");
@@ -33,6 +34,48 @@ async function clientGet(uid, path) {
   const res = await fetch(url(path), { headers: { Authorization: `Bearer ${jwtFor(uid)}` } });
   return res.status;
 }
+
+test("web Duo keeps the selected pair through setup and only opens their shared room after both are ready", async () => {
+  const host = "web_duo_host";
+  const guest = "web_duo_guest";
+  const outsider = "web_duo_outsider";
+  const act = (uid, action, extra = {}) =>
+    duoWebBoard.run({action, ...extra}, {auth: {uid, token: {firebase: {sign_in_provider: "google"}}}});
+  const {matchId} = await act(host, "publish", {topic: "Talk about movies"});
+  const matchPath = `duo_web_matches/${matchId}`;
+  const match = db.doc(matchPath);
+  const action = (uid, name, extra = {}) => act(uid, name, {matchId, ...extra});
+  const invitation = (await act(guest, "list")).posts.find(post => post.id === matchId);
+  assert.deepEqual(invitation, {id: matchId, topic: "Talk about movies"});
+  await action(guest, "request");
+  await assert.rejects(action(outsider, "request"), {code: "permission-denied"});
+  await assert.rejects(action(guest, "accept"), {code: "failed-precondition"});
+  await action(host, "accept");
+  assert.equal(await clientGet(outsider, matchPath), 403);
+  assert.equal(await clientGet(guest, matchPath), 200);
+  assert.equal((await db.doc(`duo_web_slots/${guest}`).get()).get("matchId"), matchId);
+
+  await action(guest, "ready", {language: "English"});
+  assert.equal((await match.get()).get("roomId"), undefined);
+  await Promise.all([
+    action(host, "ready", {language: "Korean", voiceTier: "basic"}),
+    action(guest, "ready", {language: "English"}),
+  ]);
+  const roomId = (await match.get()).get("roomId");
+  assert.ok(roomId);
+  const roomPath = `duo_sessions/${roomId}`;
+  const room = db.doc(roomPath);
+  assert.equal((await room.get()).get("partnerUid"), guest);
+  assert.equal(await clientGet(outsider, roomPath), 403);
+  const joinFields = uid => ({
+    partnerUid: {stringValue: uid},
+    isPartnerJoined: {booleanValue: true},
+  });
+  const joinMask = ["partnerUid", "isPartnerJoined"];
+  assert.equal(await clientPatch(outsider, roomPath, joinFields(outsider), joinMask), 403);
+  assert.equal(await clientPatch(guest, roomPath, joinFields(guest), joinMask), 200);
+  assert.equal((await match.get()).get("roomId"), roomId);
+});
 
 test("sanity: the client can update a harmless profile field", async () => {
   await db.doc("users/rules_u1").set({ remainingTime: 100, nickname: "a" });

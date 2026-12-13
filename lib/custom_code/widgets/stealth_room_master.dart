@@ -50,17 +50,20 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:record/record.dart';
 import 'circle_talk_guide.dart';
 import 'scenario_talk_guide.dart';
+import 'duo_web_match_entry.dart';
 
 class StealthRoomMaster extends StatefulWidget {
   const StealthRoomMaster({
     Key? key,
     this.width,
     this.height,
+    this.guestRoomId,
     this.hostRoomId,
     this.hostHistoryPath,
   }) : super(key: key);
   final double? width;
   final double? height;
+  final String? guestRoomId;
   final String? hostRoomId;
   final String? hostHistoryPath;
 
@@ -138,6 +141,9 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
     StealthRoomMaster.exitCurrentMode = () {
       setState(() {
         _currentMode = null;
+        _pendingDuoRoomId = null;
+        _boardHostRoomId = null;
+        _boardHostHistoryPath = null;
         _circleSetupOpen = false;
         _scenarioSetupOpen = false;
         _selectedCircleDescription = null;
@@ -151,6 +157,12 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
         .addListener(_onServerSessionTerminated);
     _circleAudioReady = _prepareCircleAudioInput();
     unawaited(_prepareFirstUserResponse());
+    _pendingDuoRoomId = widget.guestRoomId;
+    _boardHostRoomId = widget.hostRoomId;
+    _boardHostHistoryPath = widget.hostHistoryPath;
+    if ((_pendingDuoRoomId ?? '').isNotEmpty) {
+      _currentMode = 1;
+    }
 
     // Duo 초대 링크 자동 진입 처리
     // FFAppState 초대 상태는 여기서 지우지 않음 — _joinAsGuest 성공 후에만 삭제
@@ -1424,8 +1436,8 @@ Return ONLY valid JSON: {"name":"..."}.
         width: widget.width,
         height: widget.height,
         roomId: _pendingDuoRoomId,
-        hostRoomId: _boardHostRoomId ?? widget.hostRoomId,
-        hostHistoryPath: _boardHostHistoryPath ?? widget.hostHistoryPath,
+        hostRoomId: _boardHostRoomId,
+        hostHistoryPath: _boardHostHistoryPath,
       );
     } else if (_currentMode == 3) {
       return RoutineModeScenarioTalk(
@@ -1501,6 +1513,17 @@ Return ONLY valid JSON: {"name":"..."}.
                     _setupCopy['duoMenuSubtitle'],
                     Icons.person,
                     const Color(0xFF3B82F6),
+                  ),
+                  DuoWebMatchEntry(
+                    onOpenRoom: (room) async {
+                      if (!mounted || _currentMode != null) return;
+                      setState(() {
+                        _pendingDuoRoomId = room.isHost ? null : room.id;
+                        _boardHostRoomId = room.isHost ? room.id : null;
+                        _boardHostHistoryPath = null;
+                        _currentMode = 1;
+                      });
+                    },
                   ),
                   _buildMenuCard(
                     2,

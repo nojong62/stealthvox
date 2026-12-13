@@ -76,6 +76,7 @@ class _StealthRoomWidgetState extends State<StealthRoomWidget> {
                 child: custom_widgets.StealthRoomMaster(
                   width: MediaQuery.sizeOf(context).width * 1.0,
                   height: MediaQuery.sizeOf(context).height * 1.0,
+                  guestRoomId: widget.roomId,
                   hostRoomId: widget.hostRoomId,
                   hostHistoryPath: widget.hostHistoryPath,
                 ),

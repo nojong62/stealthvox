@@ -1,0 +1,35 @@
+.board { max-width: 680px; padding-top: 32px; padding-bottom: 48px; }
+.board h1 { margin: 0; line-height: 1.25; font-size: clamp(30px, 7vw, 46px); }
+.board .lead { color: var(--muted); margin: 12px 0 24px; }
+.board section { padding: 22px 0; }
+.board section h2 { margin-bottom: 10px; font-size: 20px; }
+.board button, .top button, .board .cta {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-height: 44px;
+  padding: 8px 14px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.board .primary { background: var(--brand); color: #16151a; }
+.board button:disabled { opacity: .55; cursor: default; }
+.board form { display: grid; gap: 8px; }
+.board input {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.board form button { justify-self: start; }
+.board ul { list-style: none; padding: 0; margin: 0; }
+.board li { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.board li p, .board .topic { margin: 0 0 8px; font-weight: 700; overflow-wrap: anywhere; }
+.board .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.board #status:empty { display: none; }

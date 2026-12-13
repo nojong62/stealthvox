@@ -1161,6 +1161,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
   // 🆕 [게스트 언어 오버레이] 초대 게스트(회원·비회원)가 입장 전 언어쌍 선택
   bool _showLangOverlay = false;
+  bool _boardGuestLanguagesConfirmed = false;
   String? _pendingJoinRoomId;
 
   /// 게스트 언어 오버레이가 고를 수 있는 언어. 드롭다운 목록이자
@@ -2387,6 +2388,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         if (mounted) {
           setState(() {
             _pendingJoinRoomId = pendingRoomId;
+            _boardGuestLanguagesConfirmed = DuoGuestHostLaunch.consumeLanguagesForRoom(pendingRoomId);
             _showLangOverlay = true;
             _pendingModeLoading = true;
           });
@@ -7241,15 +7243,19 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           directLanguage: _myNative(),
         );
         if (posted && mounted) {
+          final schedule = duoBoardLastPostedPushSchedule;
           _showDuoSnack(
             icon: Icons.check_circle_rounded,
             accent: const Color(0xFFFBBF24),
             title: inviteCopy['guestPostedTitle'],
-            // 푸시를 골랐으면 앱을 닫아도 된다는 안내로 바꾼다.
-            detail: duoBoardLastPostedPushHours > 0
-                ? DuoBuddyCopy.forSystemLocale().fill(
-                    'guestPostedPush', {'n': '$duoBoardLastPostedPushHours'})
-                : inviteCopy['guestPostedDetail'],
+            detail: schedule != null
+                ? duoBoardPushSlotText(context, schedule)
+                : duoBoardLastPostedPushHours > 0
+                    ? DuoBuddyCopy.forSystemLocale().fill(
+                        'guestPostedPush', {'n': '$duoBoardLastPostedPushHours'})
+                    : (View.of(context).platformDispatcher.locale.languageCode == 'ko'
+                        ? '앱을 열어 두면 참여 요청을 받을 수 있어요.'
+                        : 'Keep the app open to receive participation requests.'),
           );
         }
         return posted;
@@ -9181,11 +9187,12 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                           color: Colors.white,
                           fontSize: 20,
                           fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 20),
+                  _buildInvitedModeBadge(),
+                  if (!_boardGuestLanguagesConfirmed) ...[
                   const SizedBox(height: 6),
                   Text(_surfaceCopy['guestLanguageHint'],
                       style: TextStyle(color: Colors.white54, fontSize: 13)),
-                  const SizedBox(height: 20),
-                  _buildInvitedModeBadge(),
                   const SizedBox(height: 22),
                   dropdown(_surfaceCopy['languageLabelOrigin'], native,
                       const Color(0xFF93C5FD), (val) {
@@ -9200,6 +9207,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                       setState(() => FFAppState().targetLang = val);
                     }
                   }, subtitleBelow: true),
+                  ],
                   const SizedBox(height: 28),
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(

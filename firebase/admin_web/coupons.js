@@ -189,9 +189,12 @@ async function loadList() {
     const snap = await getDocs(query(collection(db, "coupons"),
       orderBy("createdAt", "desc"), limit(LIST_LIMIT)));
     const now = Date.now();
-    // 한 명이라도 쓴 쿠폰을 위로. 같은 무리 안에서는 최근 발행순(쿼리가 이미 createdAt desc, 정렬은 안정).
+    // 사용 가능한 쿠폰을 먼저, 마감·만료·꺼짐은 아래로. 각 무리 안에서는 최근 발급순.
+    const isAvailable = (coupon) => coupon.active === true &&
+      !(typeof coupon.expiresAtMs === "number" && coupon.expiresAtMs <= now) &&
+      (coupon.usedCount || 0) < coupon.maxUses;
     const docs = [...snap.docs].sort((a, b) =>
-      Number((b.data().usedCount || 0) > 0) - Number((a.data().usedCount || 0) > 0));
+      Number(isAvailable(b.data())) - Number(isAvailable(a.data())));
     const rows = docs.map((d) => {
       const c = d.data();
       const expired = typeof c.expiresAtMs === "number" && c.expiresAtMs <= now;

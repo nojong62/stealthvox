@@ -78,3 +78,45 @@ test("handoff tickets are stored only as a hash", () => {
   assert.notEqual(hashTicket(ticket), ticket);
   assert.equal(hashTicket(ticket), hashTicket(ticket));
 });
+
+test("both guests need a valid trial and positive server balance", async () => {
+  const {guestPairTimeBlockReason} = _test;
+  const pair = {requesterUid: "guest-a", ownerUid: "guest-b"};
+  const fixture = {
+    "users/guest-a": {remainingTime: 60},
+    "users/guest-b": {remainingTime: 1},
+    "taste_trial_users/guest-a": {},
+    "taste_trial_users/guest-b": {},
+  };
+  const reason = (docs) => guestPairTimeBlockReason({
+    get: async key => ({exists: Object.hasOwn(docs, key), data: () => docs[key]}),
+  }, {doc: key => key}, pair);
+  assert.equal(await reason(fixture), null);
+  assert.equal(await reason({...fixture, "users/guest-a": {remainingTime: 0}}), "requester_no_time");
+  assert.equal(await reason({...fixture, "users/guest-b": {remainingTime: 0}}), "host_no_time");
+  assert.equal(await reason({...fixture, "users/guest-b": {remainingTime: "60"}}), "host_no_time");
+  const {"taste_trial_users/guest-a": unused, ...noTrial} = fixture;
+  assert.equal(await reason(noTrial), "requester_no_time");
+  const {"users/guest-b": deleted, ...noBalance} = fixture;
+  assert.equal(await reason(noBalance), "host_no_time");
+});
+
+
+test("published balance gates every account combination equally", async () => {
+  const {boardPairTimeBlockReason} = _test;
+  for (const [requesterTrialRequired, ownerTrialRequired] of
+    [[true, true], [true, false], [false, true], [false, false]]) {
+    const fixture = {"users/a": {remainingTime: 60}, "users/b": {remainingTime: 30}};
+    if (requesterTrialRequired) fixture["taste_trial_users/a"] = {};
+    if (ownerTrialRequired) fixture["taste_trial_users/b"] = {};
+    const pair = {requesterUid: "a", ownerUid: "b", requesterTrialRequired, ownerTrialRequired};
+    const get = key => ({exists: Object.hasOwn(fixture, key), data: () => fixture[key]});
+    const reason = () => boardPairTimeBlockReason({get}, {doc: key => key}, pair);
+    assert.equal(await reason(), null);
+    fixture["users/a"].remainingTime = 0;
+    assert.equal(await reason(), "requester_no_time");
+    fixture["users/a"].remainingTime = 60;
+    fixture["users/b"].remainingTime = 0;
+    assert.equal(await reason(), "host_no_time");
+  }
+});

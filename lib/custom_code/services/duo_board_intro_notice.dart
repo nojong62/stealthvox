@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'duo_invite_localization.dart';
+import 'system_ui_language.dart';
 
 class DuoBoardIntroNoticeCopy {
   const DuoBoardIntroNoticeCopy({
@@ -30,124 +31,124 @@ class DuoBoardIntroNoticeCopy {
   static const _copies = <String, DuoBoardIntroNoticeCopy>{
     'ko': DuoBoardIntroNoticeCopy(
       title: 'Duo 초대 게시판 안내',
-      body: '누구나 게시판에서 마음에 드는 주제를 올린 회원과 10분 동안 대화할 수 있습니다.\n\n'
+      body: '게시판에서 관심 있는 주제에 참여하세요. 비회원끼리의 통화는 두 사람 모두 맛보기 시간이 남아 있어야 시작할 수 있습니다.\n\n'
           '대화하고 싶은 초대글을 누른 다음, 언어 설정에서 Chat Lang을 실제로 대화할 언어로 선택해 주세요. AI 통역을 통해 서로 다른 언어로도 자연스럽게 대화할 수 있습니다.\n\n'
           '대화 내용은 공부방에 저장되며, 회원은 저장된 대화를 대화 연습 자료로 활용할 수 있습니다.\n\n'
           '공개 Duo 초대는 언어 연습을 위한 대화입니다. 게시된 주제와 동떨어진 이야기나 비속어 등으로 상대방을 불쾌하게 하지 않도록 배려해 주세요.\n\n상대는 익명이라 다시 참여할 수도 있습니다. 불쾌하면 통화 중 위쪽의 🚩 버튼을 눌러 바로 끊는 것이 가장 좋은 방법입니다. 그 통화는 공부방에 저장되지 않습니다.',
       cancel: '취소',
       openBoard: '게시판 보기',
       promoTitle: '📣 홍보 기간 특별 오픈',
-      promoBody: '지금은 가입하지 않아도 이용할 수 있습니다. 비회원은 회원이 올린 초대글에 참여하거나, 게시판 아래 \'비회원 초대글 쓰기\'로 회원에게 초대글을 올릴 수 있습니다.\n• 비회원이 올린 초대 대화는 3분까지입니다. 끝나기 30초 전에 알려 드립니다.\n• 초대글은 폰 하나에 하나만 올릴 수 있고, 통화가 끝나면 사라집니다. 다시 올리면 됩니다.\n• 인사와 짧은 자기소개로 시작하고, 상대가 말할 때는 끝까지 기다려 주세요. 통역은 한 사람씩 전합니다.\n• 욕설, 성적인 말, 연락처·SNS 같은 개인정보 요구는 금지입니다. 상대는 익명이라 다시 참여할 수도 있습니다. 불쾌하면 통화 중 위쪽의 🚩 버튼을 눌러 바로 끊는 것이 가장 좋은 방법입니다. 그 통화는 공부방에 저장되지 않습니다.\n• 대화를 공부방에 저장해 연습하려면 통화가 끝난 뒤 회원으로 가입하세요.',
+      promoBody: '가입하지 않아도 서로 초대하고 응할 수 있습니다.\n• 비회원끼리 통화하려면 두 사람 모두 맛보기 시간이 남아 있어야 합니다.\n• 초대글은 폰 하나에 하나만 올릴 수 있고, 통화가 끝나면 사라집니다. 다시 올리면 됩니다.\n• 인사와 짧은 자기소개로 시작하고, 상대가 말할 때는 끝까지 기다려 주세요. 통역은 한 사람씩 전합니다.\n• 욕설, 성적인 말, 연락처·SNS 같은 개인정보 요구는 금지입니다. 상대는 익명이라 다시 참여할 수도 있습니다. 불쾌하면 통화 중 위쪽의 🚩 버튼을 눌러 바로 끊는 것이 가장 좋은 방법입니다. 그 통화는 공부방에 저장되지 않습니다.\n• 대화를 공부방에 저장해 연습하려면 통화가 끝난 뒤 회원으로 가입하세요.',
     ),
     'en': DuoBoardIntroNoticeCopy(
       title: 'About the Duo Invite Board',
       body:
-          'Anyone can have a 10-minute conversation with a member who posted a topic they like on the board.\n\nTap an invitation you want to join, then set Chat Lang in the language settings to the language you’ll actually speak. AI interpretation lets you communicate naturally even when you use different languages.\n\nThe conversation is saved in the Study Room, where members can use it as material for conversation practice.\n\nPublic Duo invitations are for language practice. Please be considerate and avoid straying from the posted topic or using profanity or other language that could make the other person uncomfortable.\n\nThe other person is anonymous and may join again. If you feel uncomfortable, the best thing to do is tap the 🚩 button at the top during the call to end it right away. That call won’t be saved in the Study Room.',
+          'Pick a topic on the board. If both participants are guests, both need trial time left to start a call.\n\nTap an invitation you want to join, then set Chat Lang in the language settings to the language you’ll actually speak. AI interpretation lets you communicate naturally even when you use different languages.\n\nThe conversation is saved in the Study Room, where members can use it as material for conversation practice.\n\nPublic Duo invitations are for language practice. Please be considerate and avoid straying from the posted topic or using profanity or other language that could make the other person uncomfortable.\n\nThe other person is anonymous and may join again. If you feel uncomfortable, the best thing to do is tap the 🚩 button at the top during the call to end it right away. That call won’t be saved in the Study Room.',
       cancel: 'Cancel',
       openBoard: 'View board',
       promoTitle: '📣 Open to guests during our promotion',
       promoBody:
-          'You can use the app without signing up for now. Guests can join invitations posted by members, or post an invitation for members using “Write a guest invitation” at the bottom of the board.\n• Calls started from guest invitations last up to 3 minutes. We’ll let you know 30 seconds before the end.\n• Each phone can have one invitation posted at a time. It disappears when the call ends, and you can post again.\n• Start with a greeting and a short introduction, and let the other person finish speaking. The interpreter relays one person at a time.\n• Swearing, sexual talk, and requests for personal information such as contact details or social media are not allowed. The other person is anonymous and may be able to join again. If someone makes you uncomfortable, the best way is to tap the 🚩 button at the top during the call to end it right away. That call is not saved to your Study Room.\n• To save the conversation to your Study Room and practice with it, sign up after the call.',
+          'Guests can invite each other and respond without signing up.\n• A call between two guests requires trial time left on both accounts.\n• Each phone can have one invitation posted at a time. It disappears when the call ends, and you can post again.\n• Start with a greeting and a short introduction, and let the other person finish speaking. The interpreter relays one person at a time.\n• Swearing, sexual talk, and requests for personal information such as contact details or social media are not allowed. The other person is anonymous and may be able to join again. If someone makes you uncomfortable, the best way is to tap the 🚩 button at the top during the call to end it right away. That call is not saved to your Study Room.\n• To save the conversation to your Study Room and practice with it, sign up after the call.',
     ),
     'ja': DuoBoardIntroNoticeCopy(
       title: 'Duo招待掲示板のご案内',
       body:
-          '掲示板で気になる話題を投稿した会員と、どなたでも10分間会話できます。\n\n参加したい招待をタップし、言語設定のChat Langを実際に話す言語に設定してください。AI通訳により、異なる言語でも自然に会話できます。\n\n会話内容は学習ルームに保存され、保存された会話は会話練習の教材として利用できます。\n\n公開Duo招待は語学練習のための会話です。投稿されたテーマから大きく外れた話や暴言などで相手を不快にさせないよう、ご配慮ください。\n\n相手は匿名のため、再び参加することもあります。不快に感じた場合は、通話中に上部の🚩ボタンをタップしてすぐに切るのが一番です。その通話は学習ルームに保存されません。',
+          '掲示板で気になる話題を選んでください。ゲスト同士で通話するには、両方にお試し時間が残っている必要があります。\n\n参加したい招待をタップし、言語設定のChat Langを実際に話す言語に設定してください。AI通訳により、異なる言語でも自然に会話できます。\n\n会話内容は学習ルームに保存され、保存された会話は会話練習の教材として利用できます。\n\n公開Duo招待は語学練習のための会話です。投稿されたテーマから大きく外れた話や暴言などで相手を不快にさせないよう、ご配慮ください。\n\n相手は匿名のため、再び参加することもあります。不快に感じた場合は、通話中に上部の🚩ボタンをタップしてすぐに切るのが一番です。その通話は学習ルームに保存されません。',
       cancel: 'キャンセル',
       openBoard: '掲示板を見る',
       promoTitle: '📣 プロモーション期間限定オープン',
       promoBody:
-          '今は登録しなくても利用できます。ゲストは会員が投稿した招待に参加したり、掲示板下の「ゲスト招待を書く」から会員向けに招待を投稿したりできます。\n• ゲストが投稿した招待からの通話は3分までです。終了30秒前にお知らせします。\n• 招待はスマホ1台につき1件まで投稿できます。通話が終わると消えるので、また投稿できます。\n• あいさつと短い自己紹介から始め、相手が話している間は最後まで待ってください。通訳は1人ずつ伝えます。\n• 暴言、性的な発言、連絡先やSNSなどの個人情報を求めることは禁止です。相手は匿名のため、もう一度参加してくる可能性があります。不快に感じたら、通話中に上の🚩ボタンを押してすぐに切るのが一番です。その通話は学習ルームに保存されません。\n• 会話を学習ルームに保存して練習するには、通話後に会員登録してください。',
+          '登録しなくても、ゲスト同士で招待を送ったり応じたりできます。\n• ゲスト同士で通話するには、双方にお試し時間が残っている必要があります。\n• 招待はスマホ1台につき1件まで投稿できます。通話が終わると消えるので、また投稿できます。\n• あいさつと短い自己紹介から始め、相手が話している間は最後まで待ってください。通訳は1人ずつ伝えます。\n• 暴言、性的な発言、連絡先やSNSなどの個人情報を求めることは禁止です。相手は匿名のため、もう一度参加してくる可能性があります。不快に感じたら、通話中に上の🚩ボタンを押してすぐに切るのが一番です。その通話は学習ルームに保存されません。\n• 会話を学習ルームに保存して練習するには、通話後に会員登録してください。',
     ),
     'zh': DuoBoardIntroNoticeCopy(
       title: 'Duo 邀请公告板说明',
       body:
-          '任何人都可以与在公告板上发布了自己感兴趣话题的会员进行10分钟对话。\n\n点击想参加的邀请，然后在语言设置中将 Chat Lang 设为实际要使用的语言。通过 AI 口译，即使双方使用不同语言也能自然交流。\n\n对话内容会保存到学习室，会员可以将保存的对话用作对话练习资料。\n\n公开 Duo 邀请用于语言练习。请尊重对方，避免偏离发布的主题，或使用脏话等可能让对方感到不适的言语。\n\n对方是匿名的，也可能再次加入。如果感到不适，最好在通话中点击上方的 🚩 按钮，立即挂断。该通话不会保存到学习室。',
+          '在邀请板上选择感兴趣的话题。两位访客通话前，双方都必须有剩余的体验时间。\n\n点击想参加的邀请，然后在语言设置中将 Chat Lang 设为实际要使用的语言。通过 AI 口译，即使双方使用不同语言也能自然交流。\n\n对话内容会保存到学习室，会员可以将保存的对话用作对话练习资料。\n\n公开 Duo 邀请用于语言练习。请尊重对方，避免偏离发布的主题，或使用脏话等可能让对方感到不适的言语。\n\n对方是匿名的，也可能再次加入。如果感到不适，最好在通话中点击上方的 🚩 按钮，立即挂断。该通话不会保存到学习室。',
       cancel: '取消',
       openBoard: '查看公告板',
       promoTitle: '📣 推广期间特别开放',
       promoBody:
-          '现在无需注册也可以使用。访客可以参加会员发布的邀请，也可以通过公告板下方的“写访客邀请”发布邀请，邀请会员参加。\n• 通过访客邀请发起的通话最长为3分钟。结束前30秒会提醒您。\n• 每部手机一次只能发布一条邀请。通话结束后邀请会消失，之后可以再次发布。\n• 先打招呼并简短自我介绍，对方说话时请耐心听完。口译一次只转达一个人的话。\n• 禁止脏话、性相关言论，以及索要联系方式、社交账号等个人信息。对方是匿名的，可能会再次加入。如果感到不适，最好的办法是在通话中点击上方的 🚩 按钮并立即挂断。该通话不会保存到学习室。\n• 想把对话保存到学习室练习，请在通话结束后注册会员。',
+          '无需注册，访客也可以互相邀请和回应。\n• 两位访客通话时，双方都必须有剩余的体验时间。\n• 每部手机一次只能发布一条邀请。通话结束后邀请会消失，之后可以再次发布。\n• 先打招呼并简短自我介绍，对方说话时请耐心听完。口译一次只转达一个人的话。\n• 禁止脏话、性相关言论，以及索要联系方式、社交账号等个人信息。对方是匿名的，可能会再次加入。如果感到不适，最好的办法是在通话中点击上方的 🚩 按钮并立即挂断。该通话不会保存到学习室。\n• 想把对话保存到学习室练习，请在通话结束后注册会员。',
     ),
     'es': DuoBoardIntroNoticeCopy(
       title: 'Acerca del tablón de invitaciones de Duo',
       body:
-          'Cualquier persona puede conversar durante 10 minutos con un miembro que haya publicado un tema que le interese en el tablón.\n\nToca la invitación a la que quieras unirte y configura Chat Lang en los ajustes de idioma con el idioma que realmente vais a hablar. La interpretación con IA permite conversar con naturalidad aunque uséis idiomas diferentes.\n\nLa conversación se guarda en la Sala de estudio y los miembros pueden usarla como material para practicar conversación.\n\nLas invitaciones públicas de Duo son para practicar idiomas. Sé considerado con la otra persona: evita desviarte del tema publicado y usar insultos u otras expresiones que puedan incomodarla.\n\nLa otra persona es anónima y podría volver a unirse. Si te sientes incómodo, lo mejor es tocar el botón 🚩 de arriba durante la llamada para colgar de inmediato. Esa llamada no se guarda en la Sala de estudio.',
+          'Elige un tema del tablón. Si los dos sois invitados, ambos necesitáis tiempo de prueba disponible para iniciar la llamada.\n\nToca la invitación a la que quieras unirte y configura Chat Lang en los ajustes de idioma con el idioma que realmente vais a hablar. La interpretación con IA permite conversar con naturalidad aunque uséis idiomas diferentes.\n\nLa conversación se guarda en la Sala de estudio y los miembros pueden usarla como material para practicar conversación.\n\nLas invitaciones públicas de Duo son para practicar idiomas. Sé considerado con la otra persona: evita desviarte del tema publicado y usar insultos u otras expresiones que puedan incomodarla.\n\nLa otra persona es anónima y podría volver a unirse. Si te sientes incómodo, lo mejor es tocar el botón 🚩 de arriba durante la llamada para colgar de inmediato. Esa llamada no se guarda en la Sala de estudio.',
       cancel: 'Cancelar',
       openBoard: 'Ver tablón',
       promoTitle: '📣 Abierto a invitados durante la promoción',
       promoBody:
-          'Por ahora puedes usar la aplicación sin registrarte. Los invitados pueden unirse a las invitaciones publicadas por miembros o publicar una invitación para los miembros con «Escribir invitación de invitado», al final del tablón.\n• Las llamadas iniciadas desde invitaciones de invitados duran hasta 3 minutos. Te avisaremos 30 segundos antes del final.\n• Solo se puede publicar una invitación por teléfono. Desaparece cuando termina la llamada y puedes publicar otra.\n• Empieza con un saludo y una breve presentación, y deja que la otra persona termine de hablar. El intérprete transmite a una persona cada vez.\n• No se permiten insultos, contenido sexual ni pedir datos personales como contactos o redes sociales. La otra persona es anónima y podría volver a entrar. Si alguien te incomoda, lo mejor es tocar el botón 🚩 de arriba durante la llamada para colgar de inmediato. Esa llamada no se guarda en tu Sala de estudio.\n• Para guardar la conversación en tu Sala de estudio y practicar, regístrate después de la llamada.',
+          'Los invitados pueden enviarse invitaciones y responder sin registrarse.\n• Para llamar entre invitados, ambos deben tener tiempo de prueba disponible.\n• Solo se puede publicar una invitación por teléfono. Desaparece cuando termina la llamada y puedes publicar otra.\n• Empieza con un saludo y una breve presentación, y deja que la otra persona termine de hablar. El intérprete transmite a una persona cada vez.\n• No se permiten insultos, contenido sexual ni pedir datos personales como contactos o redes sociales. La otra persona es anónima y podría volver a entrar. Si alguien te incomoda, lo mejor es tocar el botón 🚩 de arriba durante la llamada para colgar de inmediato. Esa llamada no se guarda en tu Sala de estudio.\n• Para guardar la conversación en tu Sala de estudio y practicar, regístrate después de la llamada.',
     ),
     'fr': DuoBoardIntroNoticeCopy(
       title: 'À propos du tableau d’invitations Duo',
       body:
-          'Tout le monde peut discuter pendant 10 minutes avec un membre qui a publié un sujet qui l’intéresse sur le forum.\n\nTouchez l’invitation qui vous intéresse, puis choisissez dans les paramètres de langue, sous Chat Lang, la langue que vous parlerez réellement. L’interprétation par IA permet de converser naturellement même dans des langues différentes.\n\nLa conversation est enregistrée dans la salle d’étude et les membres peuvent l’utiliser comme support d’entraînement à la conversation.\n\nLes invitations Duo publiques sont destinées à la pratique des langues. Par respect pour l’autre personne, évitez de vous éloigner du sujet publié ou d’employer des grossièretés et autres propos susceptibles de la mettre mal à l’aise.\n\nLa personne en face est anonyme et pourrait participer à nouveau. Si vous êtes mal à l’aise, le mieux est d’appuyer sur le bouton 🚩 en haut pendant l’appel pour raccrocher aussitôt. Cet appel n’est pas enregistré dans la salle d’étude.',
+          'Choisissez un sujet sur le tableau. Si vous participez tous les deux en tant qu’invités, il doit rester du temps d’essai à chacun pour démarrer l’appel.\n\nTouchez l’invitation qui vous intéresse, puis choisissez dans les paramètres de langue, sous Chat Lang, la langue que vous parlerez réellement. L’interprétation par IA permet de converser naturellement même dans des langues différentes.\n\nLa conversation est enregistrée dans la salle d’étude et les membres peuvent l’utiliser comme support d’entraînement à la conversation.\n\nLes invitations Duo publiques sont destinées à la pratique des langues. Par respect pour l’autre personne, évitez de vous éloigner du sujet publié ou d’employer des grossièretés et autres propos susceptibles de la mettre mal à l’aise.\n\nLa personne en face est anonyme et pourrait participer à nouveau. Si vous êtes mal à l’aise, le mieux est d’appuyer sur le bouton 🚩 en haut pendant l’appel pour raccrocher aussitôt. Cet appel n’est pas enregistré dans la salle d’étude.',
       cancel: 'Annuler',
       openBoard: 'Voir le tableau',
       promoTitle: '📣 Ouvert aux invités pendant la promotion',
       promoBody:
-          'Vous pouvez utiliser l’application sans vous inscrire pour le moment. Les invités peuvent rejoindre les invitations publiées par des membres ou en publier une à leur intention avec « Écrire une invitation invité », en bas du tableau.\n• Les appels lancés depuis une invitation d’invité durent 3 minutes maximum. Nous vous prévenons 30 secondes avant la fin.\n• Un seul appel peut être publié à la fois par téléphone. L’invitation disparaît à la fin de l’appel ; vous pouvez ensuite en publier une autre.\n• Commencez par saluer et vous présenter brièvement, et laissez l’autre personne finir de parler. L’interprète transmet une personne à la fois.\n• Les insultes, les propos sexuels et les demandes d’informations personnelles comme des coordonnées ou des réseaux sociaux sont interdits. La personne en face est anonyme et pourrait revenir. Si quelqu’un vous met mal à l’aise, le mieux est d’appuyer sur le bouton 🚩 en haut pendant l’appel pour raccrocher aussitôt. Cet appel n’est pas enregistré dans votre salle d’étude.\n• Pour enregistrer la conversation dans votre Salle d’étude et vous entraîner, inscrivez-vous après l’appel.',
+          'Les invités peuvent s’envoyer des invitations et y répondre sans créer de compte.\n• Un appel entre invités nécessite du temps d’essai restant pour chacun.\n• Un seul appel peut être publié à la fois par téléphone. L’invitation disparaît à la fin de l’appel ; vous pouvez ensuite en publier une autre.\n• Commencez par saluer et vous présenter brièvement, et laissez l’autre personne finir de parler. L’interprète transmet une personne à la fois.\n• Les insultes, les propos sexuels et les demandes d’informations personnelles comme des coordonnées ou des réseaux sociaux sont interdits. La personne en face est anonyme et pourrait revenir. Si quelqu’un vous met mal à l’aise, le mieux est d’appuyer sur le bouton 🚩 en haut pendant l’appel pour raccrocher aussitôt. Cet appel n’est pas enregistré dans votre salle d’étude.\n• Pour enregistrer la conversation dans votre Salle d’étude et vous entraîner, inscrivez-vous après l’appel.',
     ),
     'de': DuoBoardIntroNoticeCopy(
       title: 'Über das Duo-Einladungsboard',
       body:
-          'Jeder kann zehn Minuten lang mit einem Mitglied sprechen, das ein Thema veröffentlicht hat, das ihm gefällt.\n\nTippe auf eine passende Einladung und stelle Chat Lang in den Spracheinstellungen auf die Sprache ein, die ihr tatsächlich sprechen werdet. Die KI-Übersetzung ermöglicht eine natürliche Unterhaltung auch in unterschiedlichen Sprachen.\n\nDas Gespräch wird im Lernraum gespeichert. Mitglieder können es als Material für Gesprächsübungen verwenden.\n\nÖffentliche Duo-Einladungen sind für Gespräche zum Sprachenüben gedacht. Nimm Rücksicht auf dein Gegenüber und bleibe beim veröffentlichten Thema. Vermeide Schimpfwörter und andere Äußerungen, die dein Gegenüber unangenehm berühren könnten.\n\nDein Gegenüber ist anonym und könnte erneut teilnehmen. Wenn du dich unwohl fühlst, tippe während des Gesprächs am besten oben auf 🚩, um sofort aufzulegen. Dieses Gespräch wird nicht in deinem Lernraum gespeichert.',
+          'Wähle ein Thema auf dem Board. Wenn ihr beide Gäste seid, braucht ihr beide noch Testzeit, um den Anruf zu starten.\n\nTippe auf eine passende Einladung und stelle Chat Lang in den Spracheinstellungen auf die Sprache ein, die ihr tatsächlich sprechen werdet. Die KI-Übersetzung ermöglicht eine natürliche Unterhaltung auch in unterschiedlichen Sprachen.\n\nDas Gespräch wird im Lernraum gespeichert. Mitglieder können es als Material für Gesprächsübungen verwenden.\n\nÖffentliche Duo-Einladungen sind für Gespräche zum Sprachenüben gedacht. Nimm Rücksicht auf dein Gegenüber und bleibe beim veröffentlichten Thema. Vermeide Schimpfwörter und andere Äußerungen, die dein Gegenüber unangenehm berühren könnten.\n\nDein Gegenüber ist anonym und könnte erneut teilnehmen. Wenn du dich unwohl fühlst, tippe während des Gesprächs am besten oben auf 🚩, um sofort aufzulegen. Dieses Gespräch wird nicht in deinem Lernraum gespeichert.',
       cancel: 'Abbrechen',
       openBoard: 'Board ansehen',
       promoTitle: '📣 Während der Aktion auch für Gäste offen',
       promoBody:
-          'Du kannst die App jetzt auch ohne Anmeldung nutzen. Gäste können an Einladungen von Mitgliedern teilnehmen oder über „Gast-Einladung schreiben“ unten im Board eine Einladung an Mitglieder posten.\n• Gespräche über Gast-Einladungen dauern höchstens 3 Minuten. 30 Sekunden vor Ende geben wir Bescheid.\n• Pro Telefon kann jeweils eine Einladung gepostet werden. Nach dem Gespräch verschwindet sie, danach kannst du erneut posten.\n• Beginne mit einem Gruß und einer kurzen Vorstellung und lass die andere Person ausreden. Der Dolmetscher überträgt jeweils eine Person.\n• Beleidigungen, sexuelle Inhalte und Fragen nach persönlichen Daten wie Kontaktdaten oder Social-Media-Profilen sind verboten. Dein Gegenüber ist anonym und könnte erneut beitreten. Wenn dir jemand unangenehm ist, tippe am besten während des Gesprächs oben auf 🚩 und beende es sofort. Dieses Gespräch wird nicht in deinem Lernraum gespeichert.\n• Um das Gespräch in deinem Lernraum zu speichern und damit zu üben, registriere dich nach dem Gespräch.',
+          'Gäste können sich ohne Registrierung gegenseitig einladen und antworten.\n• Für einen Anruf zwischen zwei Gästen müssen beide noch Testzeit haben.\n• Pro Telefon kann jeweils eine Einladung gepostet werden. Nach dem Gespräch verschwindet sie, danach kannst du erneut posten.\n• Beginne mit einem Gruß und einer kurzen Vorstellung und lass die andere Person ausreden. Der Dolmetscher überträgt jeweils eine Person.\n• Beleidigungen, sexuelle Inhalte und Fragen nach persönlichen Daten wie Kontaktdaten oder Social-Media-Profilen sind verboten. Dein Gegenüber ist anonym und könnte erneut beitreten. Wenn dir jemand unangenehm ist, tippe am besten während des Gesprächs oben auf 🚩 und beende es sofort. Dieses Gespräch wird nicht in deinem Lernraum gespeichert.\n• Um das Gespräch in deinem Lernraum zu speichern und damit zu üben, registriere dich nach dem Gespräch.',
     ),
     'hi': DuoBoardIntroNoticeCopy(
       title: 'Duo आमंत्रण बोर्ड के बारे में',
       body:
-          'कोई भी व्यक्ति बोर्ड पर अपनी पसंद का विषय पोस्ट करने वाले सदस्य के साथ 10 मिनट बातचीत कर सकता है।\n\nजिस निमंत्रण में आपकी रुचि हो उसे टैप करें, फिर भाषा सेटिंग में Chat Lang को उस भाषा पर सेट करें जिसमें आप वास्तव में बात करेंगे। AI दुभाषिया अलग-अलग भाषाओं में भी सहज बातचीत संभव बनाता है।\n\nबातचीत स्टडी रूम में सहेजी जाती है। सदस्य सहेजी गई बातचीत को बातचीत के अभ्यास की सामग्री के रूप में उपयोग कर सकते हैं।\n\nसार्वजनिक Duo निमंत्रण भाषा-अभ्यास के लिए हैं। कृपया दूसरे व्यक्ति का ध्यान रखें और पोस्ट किए गए विषय से हटकर बात करने या गाली-गलौज जैसी असहज करने वाली भाषा से बचें।\n\nसामने वाला गुमनाम है और दोबारा शामिल हो सकता है। अगर आप असहज महसूस करें, तो कॉल के दौरान ऊपर का 🚩 बटन दबाकर तुरंत कॉल काटना सबसे अच्छा है। वह कॉल स्टडी रूम में सहेजी नहीं जाएगी।',
+          'बोर्ड पर अपनी पसंद का विषय चुनें। अगर दोनों प्रतिभागी अतिथि हैं, तो कॉल शुरू करने के लिए दोनों के पास परीक्षण समय बचा होना चाहिए।\n\nजिस निमंत्रण में आपकी रुचि हो उसे टैप करें, फिर भाषा सेटिंग में Chat Lang को उस भाषा पर सेट करें जिसमें आप वास्तव में बात करेंगे। AI दुभाषिया अलग-अलग भाषाओं में भी सहज बातचीत संभव बनाता है।\n\nबातचीत स्टडी रूम में सहेजी जाती है। सदस्य सहेजी गई बातचीत को बातचीत के अभ्यास की सामग्री के रूप में उपयोग कर सकते हैं।\n\nसार्वजनिक Duo निमंत्रण भाषा-अभ्यास के लिए हैं। कृपया दूसरे व्यक्ति का ध्यान रखें और पोस्ट किए गए विषय से हटकर बात करने या गाली-गलौज जैसी असहज करने वाली भाषा से बचें।\n\nसामने वाला गुमनाम है और दोबारा शामिल हो सकता है। अगर आप असहज महसूस करें, तो कॉल के दौरान ऊपर का 🚩 बटन दबाकर तुरंत कॉल काटना सबसे अच्छा है। वह कॉल स्टडी रूम में सहेजी नहीं जाएगी।',
       cancel: 'रद्द करें',
       openBoard: 'बोर्ड देखें',
       promoTitle: '📣 प्रचार अवधि में अतिथियों के लिए खुला',
       promoBody:
-          'अभी आप साइन अप किए बिना भी ऐप इस्तेमाल कर सकते हैं। अतिथि सदस्यों के पोस्ट किए निमंत्रण में शामिल हो सकते हैं, या बोर्ड के नीचे ‘अतिथि निमंत्रण लिखें’ से सदस्यों के लिए निमंत्रण पोस्ट कर सकते हैं।\n• अतिथि निमंत्रण से शुरू होने वाली कॉल अधिकतम 3 मिनट की होती है। खत्म होने से 30 सेकंड पहले हम बताएँगे।\n• एक फ़ोन से एक समय में केवल एक निमंत्रण पोस्ट किया जा सकता है। कॉल खत्म होने पर निमंत्रण हट जाता है; आप फिर से पोस्ट कर सकते हैं।\n• अभिवादन और छोटे परिचय से शुरू करें, और सामने वाले को बात पूरी करने दें। अनुवादक एक समय में एक व्यक्ति की बात पहुँचाता है।\n• गाली-गलौज, यौन बातें और संपर्क या सोशल मीडिया जैसी निजी जानकारी माँगना मना है। सामने वाला गुमनाम है और दोबारा जुड़ सकता है। कोई असहज करे तो कॉल के दौरान ऊपर का 🚩 बटन दबाकर तुरंत कॉल काटना सबसे अच्छा तरीका है। वह कॉल स्टडी रूम में सहेजी नहीं जाती।\n• बातचीत को स्टडी रूम में सहेजकर अभ्यास करने के लिए कॉल के बाद सदस्य बनें।',
+          'अतिथि बिना साइन अप किए एक-दूसरे को आमंत्रित कर सकते हैं और जवाब दे सकते हैं।\n• दो अतिथियों की कॉल के लिए दोनों के पास परीक्षण समय बचा होना चाहिए।\n• एक फ़ोन से एक समय में केवल एक निमंत्रण पोस्ट किया जा सकता है। कॉल खत्म होने पर निमंत्रण हट जाता है; आप फिर से पोस्ट कर सकते हैं।\n• अभिवादन और छोटे परिचय से शुरू करें, और सामने वाले को बात पूरी करने दें। अनुवादक एक समय में एक व्यक्ति की बात पहुँचाता है।\n• गाली-गलौज, यौन बातें और संपर्क या सोशल मीडिया जैसी निजी जानकारी माँगना मना है। सामने वाला गुमनाम है और दोबारा जुड़ सकता है। कोई असहज करे तो कॉल के दौरान ऊपर का 🚩 बटन दबाकर तुरंत कॉल काटना सबसे अच्छा तरीका है। वह कॉल स्टडी रूम में सहेजी नहीं जाती।\n• बातचीत को स्टडी रूम में सहेजकर अभ्यास करने के लिए कॉल के बाद सदस्य बनें।',
     ),
     'ru': DuoBoardIntroNoticeCopy(
       title: 'О доске приглашений Duo',
       body:
-          'Любой пользователь может десять минут поговорить с участником, который опубликовал на доске интересную ему тему.\n\nНажмите на приглашение, к которому хотите присоединиться, и выберите в настройках языка в Chat Lang язык, на котором вы действительно будете общаться. ИИ-перевод позволяет свободно беседовать, даже если вы говорите на разных языках.\n\nРазговор сохраняется в учебной комнате, и участники могут использовать его как материал для практики общения.\n\nПубличные приглашения Duo предназначены для языковой практики. Пожалуйста, уважайте собеседника: не уходите далеко от заявленной темы и не используйте ругательства или другие выражения, которые могут вызвать дискомфорт.\n\nСобеседник анонимен и может присоединиться снова. Если вам некомфортно, лучше всего во время звонка нажать кнопку 🚩 вверху и сразу завершить его. Такой звонок не сохраняется в учебной комнате.',
+          'Выберите интересную тему на доске. Чтобы начать звонок между двумя гостями, у обоих должно оставаться пробное время.\n\nНажмите на приглашение, к которому хотите присоединиться, и выберите в настройках языка в Chat Lang язык, на котором вы действительно будете общаться. ИИ-перевод позволяет свободно беседовать, даже если вы говорите на разных языках.\n\nРазговор сохраняется в учебной комнате, и участники могут использовать его как материал для практики общения.\n\nПубличные приглашения Duo предназначены для языковой практики. Пожалуйста, уважайте собеседника: не уходите далеко от заявленной темы и не используйте ругательства или другие выражения, которые могут вызвать дискомфорт.\n\nСобеседник анонимен и может присоединиться снова. Если вам некомфортно, лучше всего во время звонка нажать кнопку 🚩 вверху и сразу завершить его. Такой звонок не сохраняется в учебной комнате.',
       cancel: 'Отмена',
       openBoard: 'Открыть доску',
       promoTitle: '📣 Во время акции открыто для гостей',
       promoBody:
-          'Сейчас приложением можно пользоваться и без регистрации. Гости могут присоединяться к приглашениям участников или публиковать приглашения для участников через пункт «Написать гостевое приглашение» внизу доски.\n• Разговоры по гостевым приглашениям длятся до 3 минут. За 30 секунд до конца мы предупредим.\n• С одного телефона одновременно можно опубликовать только одно приглашение. После звонка оно исчезает, и можно опубликовать новое.\n• Начните с приветствия и короткого рассказа о себе и дайте собеседнику договорить. Переводчик передаёт речь по одному человеку.\n• Запрещены ругательства, сексуальные темы и просьбы сообщить личные данные, например контакты или соцсети. Собеседник анонимен и может подключиться снова. Если вам неприятно, лучше всего нажать во время звонка кнопку 🚩 вверху и сразу завершить его. Такой звонок не сохраняется в учебной комнате.\n• Чтобы сохранить разговор в Учебной комнате и практиковаться, зарегистрируйтесь после звонка.',
+          'Гости могут приглашать друг друга и отвечать без регистрации.\n• Для звонка между двумя гостями у обоих должно оставаться пробное время.\n• С одного телефона одновременно можно опубликовать только одно приглашение. После звонка оно исчезает, и можно опубликовать новое.\n• Начните с приветствия и короткого рассказа о себе и дайте собеседнику договорить. Переводчик передаёт речь по одному человеку.\n• Запрещены ругательства, сексуальные темы и просьбы сообщить личные данные, например контакты или соцсети. Собеседник анонимен и может подключиться снова. Если вам неприятно, лучше всего нажать во время звонка кнопку 🚩 вверху и сразу завершить его. Такой звонок не сохраняется в учебной комнате.\n• Чтобы сохранить разговор в Учебной комнате и практиковаться, зарегистрируйтесь после звонка.',
     ),
     'pt': DuoBoardIntroNoticeCopy(
       title: 'Sobre o mural de convites do Duo',
       body:
-          'Qualquer pessoa pode conversar por 10 minutos com um membro que publicou no mural um tema de seu interesse.\n\nToque no convite desejado e, nas configurações de idioma, defina Chat Lang como o idioma em que vocês realmente vão conversar. A interpretação por IA permite conversar naturalmente mesmo usando idiomas diferentes.\n\nA conversa é salva na Sala de Estudos, e os membros podem usá-la como material para praticar conversação.\n\nOs convites públicos do Duo são destinados à prática de idiomas. Tenha consideração pela outra pessoa: evite fugir do tema publicado e usar palavrões ou outras expressões que possam deixá-la desconfortável.\n\nA outra pessoa é anônima e pode entrar novamente. Se você se sentir desconfortável, o melhor é tocar no botão 🚩 no topo durante a chamada para desligar na hora. Essa chamada não é salva na Sala de Estudos.',
+          'Escolha um tema no quadro. Se os dois forem convidados, ambos precisam de tempo de teste disponível para iniciar a chamada.\n\nToque no convite desejado e, nas configurações de idioma, defina Chat Lang como o idioma em que vocês realmente vão conversar. A interpretação por IA permite conversar naturalmente mesmo usando idiomas diferentes.\n\nA conversa é salva na Sala de Estudos, e os membros podem usá-la como material para praticar conversação.\n\nOs convites públicos do Duo são destinados à prática de idiomas. Tenha consideração pela outra pessoa: evite fugir do tema publicado e usar palavrões ou outras expressões que possam deixá-la desconfortável.\n\nA outra pessoa é anônima e pode entrar novamente. Se você se sentir desconfortável, o melhor é tocar no botão 🚩 no topo durante a chamada para desligar na hora. Essa chamada não é salva na Sala de Estudos.',
       cancel: 'Cancelar',
       openBoard: 'Ver mural',
       promoTitle: '📣 Aberto a convidados durante a promoção',
       promoBody:
-          'Por enquanto, você pode usar o app sem se cadastrar. Convidados podem participar de convites publicados por membros ou publicar um convite para membros em «Escrever convite de convidado», no fim do quadro.\n• Chamadas iniciadas por convites de convidados duram até 3 minutos. Avisamos 30 segundos antes do fim.\n• Cada telefone pode ter apenas um convite publicado por vez. Ele desaparece quando a chamada termina, e você pode publicar outro.\n• Comece com um cumprimento e uma breve apresentação, e deixe a outra pessoa terminar de falar. O intérprete transmite uma pessoa por vez.\n• Não são permitidos palavrões, conteúdo sexual nem pedidos de informações pessoais, como contatos ou redes sociais. A outra pessoa é anônima e pode entrar de novo. Se alguém deixar você desconfortável, o melhor é tocar no botão 🚩 no topo durante a chamada para desligar na hora. Essa chamada não é salva na sua Sala de Estudo.\n• Para salvar a conversa na sua Sala de Estudo e praticar, cadastre-se depois da chamada.',
+          'Convidados podem enviar convites uns aos outros e responder sem se cadastrar.\n• Para uma chamada entre dois convidados, ambos precisam ter tempo de teste disponível.\n• Cada telefone pode ter apenas um convite publicado por vez. Ele desaparece quando a chamada termina, e você pode publicar outro.\n• Comece com um cumprimento e uma breve apresentação, e deixe a outra pessoa terminar de falar. O intérprete transmite uma pessoa por vez.\n• Não são permitidos palavrões, conteúdo sexual nem pedidos de informações pessoais, como contatos ou redes sociais. A outra pessoa é anônima e pode entrar de novo. Se alguém deixar você desconfortável, o melhor é tocar no botão 🚩 no topo durante a chamada para desligar na hora. Essa chamada não é salva na sua Sala de Estudo.\n• Para salvar a conversa na sua Sala de Estudo e praticar, cadastre-se depois da chamada.',
     ),
     'it': DuoBoardIntroNoticeCopy(
       title: 'Informazioni sulla bacheca degli inviti Duo',
       body:
-          'Chiunque può conversare per 10 minuti con un membro che ha pubblicato sulla bacheca un argomento di suo interesse.\n\nTocca l’invito a cui vuoi partecipare e, nelle impostazioni della lingua, imposta Chat Lang sulla lingua che userete davvero per parlare. L’interpretazione IA consente di comunicare naturalmente anche usando lingue diverse.\n\nLa conversazione viene salvata nella Sala studio e i membri possono usarla come materiale per esercitarsi nella conversazione.\n\nGli inviti Duo pubblici sono destinati alla pratica linguistica. Rispetta l’altra persona: evita di allontanarti dal tema pubblicato e di usare parolacce o altre espressioni che potrebbero metterla a disagio.\n\nL’altra persona è anonima e potrebbe partecipare di nuovo. Se ti senti a disagio, la cosa migliore è toccare il pulsante 🚩 in alto durante la chiamata per chiuderla subito. Quella chiamata non viene salvata nella Sala studio.',
+          'Scegli un argomento nella bacheca. Per avviare una chiamata tra due ospiti, entrambi devono avere tempo di prova residuo.\n\nTocca l’invito a cui vuoi partecipare e, nelle impostazioni della lingua, imposta Chat Lang sulla lingua che userete davvero per parlare. L’interpretazione IA consente di comunicare naturalmente anche usando lingue diverse.\n\nLa conversazione viene salvata nella Sala studio e i membri possono usarla come materiale per esercitarsi nella conversazione.\n\nGli inviti Duo pubblici sono destinati alla pratica linguistica. Rispetta l’altra persona: evita di allontanarti dal tema pubblicato e di usare parolacce o altre espressioni che potrebbero metterla a disagio.\n\nL’altra persona è anonima e potrebbe partecipare di nuovo. Se ti senti a disagio, la cosa migliore è toccare il pulsante 🚩 in alto durante la chiamata per chiuderla subito. Quella chiamata non viene salvata nella Sala studio.',
       cancel: 'Annulla',
       openBoard: 'Vedi bacheca',
       promoTitle: '📣 Aperto agli ospiti durante la promozione',
       promoBody:
-          'Per ora puoi usare l’app senza registrarti. Gli ospiti possono partecipare agli inviti pubblicati dai membri oppure pubblicare un invito rivolto ai membri con «Scrivi un invito da ospite» in fondo alla bacheca.\n• Le chiamate avviate tramite inviti degli ospiti durano al massimo 3 minuti. Ti avvisiamo 30 secondi prima della fine.\n• Ogni telefono può avere un solo invito pubblicato alla volta. L’invito scompare al termine della chiamata e puoi pubblicarne un altro.\n• Inizia con un saluto e una breve presentazione, e lascia finire di parlare l’altra persona. L’interprete trasmette una persona alla volta.\n• Sono vietati insulti, contenuti sessuali e richieste di informazioni personali come contatti o profili social. L’altra persona è anonima e potrebbe rientrare. Se qualcuno ti mette a disagio, la cosa migliore è toccare il pulsante 🚩 in alto durante la chiamata e chiudere subito. Quella chiamata non viene salvata nella tua Aula studio.\n• Per salvare la conversazione nella tua Aula studio ed esercitarti, registrati dopo la chiamata.',
+          'Gli ospiti possono invitarsi e rispondere senza registrarsi.\n• Per una chiamata tra due ospiti, entrambi devono avere tempo di prova residuo.\n• Ogni telefono può avere un solo invito pubblicato alla volta. L’invito scompare al termine della chiamata e puoi pubblicarne un altro.\n• Inizia con un saluto e una breve presentazione, e lascia finire di parlare l’altra persona. L’interprete trasmette una persona alla volta.\n• Sono vietati insulti, contenuti sessuali e richieste di informazioni personali come contatti o profili social. L’altra persona è anonima e potrebbe rientrare. Se qualcuno ti mette a disagio, la cosa migliore è toccare il pulsante 🚩 in alto durante la chiamata e chiudere subito. Quella chiamata non viene salvata nella tua Aula studio.\n• Per salvare la conversazione nella tua Aula studio ed esercitarti, registrati dopo la chiamata.',
     ),
     'nl': DuoBoardIntroNoticeCopy(
       title: 'Over het Duo-uitnodigingenbord',
       body:
-          'Iedereen kan tien minuten praten met een lid dat op het prikbord een onderwerp heeft geplaatst dat je aanspreekt.\n\nTik op een uitnodiging waaraan je wilt deelnemen en stel Chat Lang in de taalinstellingen in op de taal waarin jullie daadwerkelijk gaan praten. Dankzij AI-vertolking kun je ook met verschillende talen natuurlijk met elkaar praten.\n\nHet gesprek wordt opgeslagen in de studieruimte. Leden kunnen het opgeslagen gesprek gebruiken als oefenmateriaal voor gesprekken.\n\nOpenbare Duo-uitnodigingen zijn bedoeld om talen te oefenen. Houd rekening met de ander: blijf bij het geplaatste onderwerp en vermijd scheldwoorden of andere taal die de ander een ongemakkelijk gevoel kan geven.\n\nDe ander is anoniem en kan opnieuw meedoen. Voel je je ongemakkelijk, tik dan tijdens het gesprek bovenaan op 🚩 om meteen op te hangen. Dat gesprek wordt niet in je studieruimte bewaard.',
+          'Kies een onderwerp op het bord. Als jullie allebei gast zijn, moeten jullie allebei proefminuten over hebben om te bellen.\n\nTik op een uitnodiging waaraan je wilt deelnemen en stel Chat Lang in de taalinstellingen in op de taal waarin jullie daadwerkelijk gaan praten. Dankzij AI-vertolking kun je ook met verschillende talen natuurlijk met elkaar praten.\n\nHet gesprek wordt opgeslagen in de studieruimte. Leden kunnen het opgeslagen gesprek gebruiken als oefenmateriaal voor gesprekken.\n\nOpenbare Duo-uitnodigingen zijn bedoeld om talen te oefenen. Houd rekening met de ander: blijf bij het geplaatste onderwerp en vermijd scheldwoorden of andere taal die de ander een ongemakkelijk gevoel kan geven.\n\nDe ander is anoniem en kan opnieuw meedoen. Voel je je ongemakkelijk, tik dan tijdens het gesprek bovenaan op 🚩 om meteen op te hangen. Dat gesprek wordt niet in je studieruimte bewaard.',
       cancel: 'Annuleren',
       openBoard: 'Bord bekijken',
       promoTitle: '📣 Tijdens de actie open voor gasten',
       promoBody:
-          'Je kunt de app nu gebruiken zonder je aan te melden. Gasten kunnen meedoen aan uitnodigingen van leden of via \'Gastuitnodiging schrijven\' onderaan het bord een uitnodiging voor leden plaatsen.\n• Gesprekken via gastuitnodigingen duren maximaal 3 minuten. 30 seconden voor het einde laten we het weten.\n• Per telefoon kan er maar één uitnodiging tegelijk geplaatst zijn. Na het gesprek verdwijnt die en kun je opnieuw plaatsen.\n• Begin met een groet en een korte introductie, en laat de ander uitpraten. De tolk geeft één persoon tegelijk door.\n• Schelden, seksuele praat en vragen om persoonlijke gegevens zoals contactgegevens of sociale media zijn niet toegestaan. De ander is anoniem en kan opnieuw meedoen. Voelt iemand onprettig, tik dan tijdens het gesprek het best bovenaan op 🚩 om meteen op te hangen. Dat gesprek wordt niet in je Studieruimte bewaard.\n• Wil je het gesprek in je Studieruimte bewaren en ermee oefenen, meld je dan na het gesprek aan.',
+          'Gasten kunnen elkaar uitnodigen en reageren zonder zich te registreren.\n• Voor een gesprek tussen twee gasten moeten beiden proefminuten over hebben.\n• Per telefoon kan er maar één uitnodiging tegelijk geplaatst zijn. Na het gesprek verdwijnt die en kun je opnieuw plaatsen.\n• Begin met een groet en een korte introductie, en laat de ander uitpraten. De tolk geeft één persoon tegelijk door.\n• Schelden, seksuele praat en vragen om persoonlijke gegevens zoals contactgegevens of sociale media zijn niet toegestaan. De ander is anoniem en kan opnieuw meedoen. Voelt iemand onprettig, tik dan tijdens het gesprek het best bovenaan op 🚩 om meteen op te hangen. Dat gesprek wordt niet in je Studieruimte bewaard.\n• Wil je het gesprek in je Studieruimte bewaren en ermee oefenen, meld je dan na het gesprek aan.',
     ),
   };
 }
@@ -160,12 +161,16 @@ class DuoBoardIntroNoticeCopy {
 class DuoBoardGuidePageCopy {
   DuoBoardGuidePageCopy._();
 
-  static Map<String, String> forSystemLocale() {
-    final code = PlatformDispatcher.instance.locale.languageCode.toLowerCase();
+  static Map<String, String> forSystemLocale() =>
+      forLanguageCode(PlatformDispatcher.instance.locale.languageCode);
+
+  static Map<String, String> forLanguageCode(String languageCode) {
+    final code = languageCode.trim().toLowerCase();
     final base = _copies[code] ?? _copies['en']!;
+    final language = systemUiLanguageNameForCode(code);
     return <String, String>{
       ...base,
-      'step5Body': DuoInviteCopy.forSystemLocale()['sameOriginDirect'],
+      'step3Body': DuoInviteCopy.forLanguage(language)['sameOriginDirect'],
     };
   }
 
@@ -173,18 +178,15 @@ class DuoBoardGuidePageCopy {
     'ko': {
       'back': '뒤로',
       'login': '로그인',
-      'headline': '회원의 Duo 초대에\n참여하세요',
+      'headline': '듀오 초대 게시판',
       'browse': 'Duo 초대글 보기',
       'step1Title': '회원 초대글 둘러보기',
       'step1Body': '회원들이 대화하고 싶은 주제를 올립니다.',
       'step2Title': '참여 요청 보내기',
       'step2Body': '원하는 주제를 골라 글을 올린 회원에게 참여를 요청하세요.',
-      'step3Title': 'AI 통역으로 대화하기',
-      'step3Body':
-          '수락되면 각자 자기 언어로 말할 수 있습니다. 초대글을 올린 회원만 과금되며, 게시판에서 참여한 사람은 과금되지 않습니다.',
-      'step4Title': '회원으로 복습하기',
-      'step4Body': '로그인 회원은 저장된 대화를 공부방에서 다시 볼 수 있습니다.',
-      'step5Title': '대화 언어가 같으면 직접 통화',
+      'step3Title': '대화 언어가 같으면 직접 통화',
+      'step4Title': '공부방에서 연습하기',
+      'step4Body': '대화를 마친 뒤, 공부방에서 방금 나눈 대화를 여러 방식으로 연습할 수 있습니다.',
       'findAccount': '로그인 방법이 기억나지 않나요? 계정 찾기',
       'phoneSetup': '휴대폰을 바꿨다면 계정을 찾기 전에 새 휴대폰에서 Google 계정과 카카오톡 설정을 완료해 주세요.',
       'microphone': '마이크 접근 권한이 필요합니다.',
@@ -193,7 +195,7 @@ class DuoBoardGuidePageCopy {
     'en': {
       'back': 'Back',
       'login': 'Log In',
-      'headline': 'Join a Member from\nthe Duo Board',
+      'headline': 'Duo Invitation Board',
       'browse': 'Browse Duo Invitations',
       'step1Title': 'Browse Member Invitations',
       'step1Body':
@@ -201,13 +203,9 @@ class DuoBoardGuidePageCopy {
       'step2Title': 'Request to Join',
       'step2Body':
           'Choose a topic and send a join request to the member who posted it.',
-      'step3Title': 'Talk with AI Interpretation',
-      'step3Body':
-          'Once accepted, each person can speak their own language. The member who posted the invitation is billed; the person joining from the board is not.',
-      'step4Title': 'Review as a Member',
-      'step4Body':
-          'Signed-in members can revisit the saved conversation in the Study Room.',
-      'step5Title': 'Direct Calls When Chat Languages Match',
+      'step3Title': 'Direct Calls When Chat Languages Match',
+      'step4Title': 'Practice in the Study Room',
+      'step4Body': 'After the call, use the Study Room to practice your conversation in different ways.',
       'findAccount': 'Forgot how you logged in? Find Your Account',
       'phoneSetup':
           'If you changed phones, finish setting up your Google Account and KakaoTalk on your new phone before trying to find your account.',
@@ -217,18 +215,15 @@ class DuoBoardGuidePageCopy {
     'ja': {
       'back': '戻る',
       'login': 'ログイン',
-      'headline': 'Duo掲示板から\n会員の招待に参加',
+      'headline': 'Duo招待掲示板',
       'browse': 'Duoの招待を見る',
       'step1Title': '会員の招待を見る',
       'step1Body': '会員が話したいテーマを投稿しています。',
       'step2Title': '参加をリクエスト',
       'step2Body': '興味のあるテーマを選び、投稿した会員に参加をリクエストします。',
-      'step3Title': 'AI通訳で会話',
-      'step3Body':
-          '承認されると、それぞれ自分の言語で話せます。料金は招待を投稿した会員にのみ発生し、掲示板から参加する人には発生しません。',
-      'step4Title': '会員として復習',
-      'step4Body': 'ログインした会員は、保存された会話を学習ルームで見直せます。',
-      'step5Title': '会話言語が同じなら直接通話',
+      'step3Title': '会話言語が同じなら直接通話',
+      'step4Title': '学習ルームで練習',
+      'step4Body': '通話のあと、学習ルームで会話をさまざまな方法で練習できます。',
       'findAccount': 'ログイン方法を忘れましたか？ アカウントを探す',
       'phoneSetup': '機種変更した場合は、アカウントを探す前に新しい端末でGoogleアカウントとカカオトークの設定を完了してください。',
       'microphone': 'マイクへのアクセスが必要です。',
@@ -237,17 +232,15 @@ class DuoBoardGuidePageCopy {
     'zh': {
       'back': '返回',
       'login': '登录',
-      'headline': '从Duo公告板\n加入会员邀请',
+      'headline': 'Duo 邀请板',
       'browse': '浏览Duo邀请',
       'step1Title': '浏览会员邀请',
       'step1Body': '会员会发布他们想聊的话题。',
       'step2Title': '申请加入',
       'step2Body': '选择感兴趣的话题，并向发布该话题的会员发送加入申请。',
-      'step3Title': '通过AI口译对话',
-      'step3Body': '对方接受后，双方都可以使用自己的语言。费用仅由发布邀请的会员承担，从公告板加入的人不会被收费。',
-      'step4Title': '会员复习',
-      'step4Body': '已登录会员可以在学习室中重新查看保存的对话。',
-      'step5Title': '聊天语言相同时直接通话',
+      'step3Title': '聊天语言相同时直接通话',
+      'step4Title': '在学习室练习',
+      'step4Body': '通话结束后，你可以在学习室用不同方式练习刚才的对话。',
       'findAccount': '忘记登录方式？查找账户',
       'phoneSetup': '如果更换了手机，请先在新手机上完成Google账户和KakaoTalk设置，再尝试查找账户。',
       'microphone': '需要麦克风权限。',
@@ -256,7 +249,7 @@ class DuoBoardGuidePageCopy {
     'es': {
       'back': 'Atrás',
       'login': 'Iniciar sesión',
-      'headline': 'Únete a un miembro\ndesde el tablón Duo',
+      'headline': 'Tablón de invitaciones de Duo',
       'browse': 'Ver invitaciones Duo',
       'step1Title': 'Explora invitaciones',
       'step1Body':
@@ -264,13 +257,9 @@ class DuoBoardGuidePageCopy {
       'step2Title': 'Solicita unirte',
       'step2Body':
           'Elige un tema y envía una solicitud al miembro que lo publicó.',
-      'step3Title': 'Habla con interpretación por IA',
-      'step3Body':
-          'Tras la aceptación, cada persona puede hablar su idioma. Paga el miembro que publicó la invitación; quien se une desde el tablón no paga.',
-      'step4Title': 'Repasa como miembro',
-      'step4Body':
-          'Los miembros con sesión iniciada pueden revisar la conversación guardada en la Sala de estudio.',
-      'step5Title': 'Llamada directa si coincide el idioma de conversación',
+      'step3Title': 'Llamada directa si coincide el idioma de conversación',
+      'step4Title': 'Practica en la sala de estudio',
+      'step4Body': 'Después de la llamada, puedes practicar la conversación de distintas maneras en la sala de estudio.',
       'findAccount': '¿Olvidaste cómo iniciaste sesión? Busca tu cuenta',
       'phoneSetup':
           'Si cambiaste de teléfono, configura tu cuenta de Google y KakaoTalk en el nuevo dispositivo antes de buscar tu cuenta.',
@@ -280,7 +269,7 @@ class DuoBoardGuidePageCopy {
     'fr': {
       'back': 'Retour',
       'login': 'Connexion',
-      'headline': 'Rejoignez un membre\ndepuis le tableau Duo',
+      'headline': 'Tableau des invitations Duo',
       'browse': 'Voir les invitations Duo',
       'step1Title': 'Parcourez les invitations',
       'step1Body':
@@ -288,13 +277,9 @@ class DuoBoardGuidePageCopy {
       'step2Title': 'Demandez à participer',
       'step2Body':
           'Choisissez un sujet et envoyez une demande au membre qui l’a publié.',
-      'step3Title': 'Discutez avec l’interprétation IA',
-      'step3Body':
-          'Après acceptation, chacun parle sa langue. Le membre ayant publié l’invitation est facturé ; la personne qui rejoint depuis le tableau ne l’est pas.',
-      'step4Title': 'Révisez en tant que membre',
-      'step4Body':
-          'Les membres connectés peuvent revoir la conversation enregistrée dans la salle d’étude.',
-      'step5Title': 'Appel direct si la langue de conversation est la même',
+      'step3Title': 'Appel direct si la langue de conversation est la même',
+      'step4Title': 'Entraînez-vous dans la salle d’étude',
+      'step4Body': 'Après l’appel, vous pouvez reprendre la conversation de plusieurs façons dans la salle d’étude.',
       'findAccount':
           'Vous avez oublié votre mode de connexion ? Trouver votre compte',
       'phoneSetup':
@@ -305,7 +290,7 @@ class DuoBoardGuidePageCopy {
     'de': {
       'back': 'Zurück',
       'login': 'Anmelden',
-      'headline': 'Tritt einem Mitglied\nüber das Duo-Board bei',
+      'headline': 'Duo-Einladungsboard',
       'browse': 'Duo-Einladungen ansehen',
       'step1Title': 'Einladungen durchsuchen',
       'step1Body':
@@ -313,13 +298,9 @@ class DuoBoardGuidePageCopy {
       'step2Title': 'Teilnahme anfragen',
       'step2Body':
           'Wähle ein Thema und sende dem Mitglied, das es veröffentlicht hat, eine Anfrage.',
-      'step3Title': 'Mit KI-Dolmetscher sprechen',
-      'step3Body':
-          'Nach der Annahme spricht jeder seine eigene Sprache. Bezahlt wird vom Mitglied, das die Einladung veröffentlicht hat; der Beitretende zahlt nichts.',
-      'step4Title': 'Als Mitglied wiederholen',
-      'step4Body':
-          'Angemeldete Mitglieder können das gespeicherte Gespräch im Lernraum erneut ansehen.',
-      'step5Title': 'Direktanruf bei gleicher Gesprächssprache',
+      'step3Title': 'Direktanruf bei gleicher Gesprächssprache',
+      'step4Title': 'Im Lernraum üben',
+      'step4Body': 'Nach dem Anruf kannst du das Gespräch im Lernraum auf verschiedene Weise üben.',
       'findAccount': 'Anmeldeart vergessen? Konto finden',
       'phoneSetup':
           'Richte nach einem Handywechsel zuerst dein Google-Konto und KakaoTalk auf dem neuen Gerät ein, bevor du dein Konto suchst.',
@@ -329,7 +310,7 @@ class DuoBoardGuidePageCopy {
     'hi': {
       'back': 'वापस',
       'login': 'लॉग इन',
-      'headline': 'Duo बोर्ड से\nकिसी सदस्य से जुड़ें',
+      'headline': 'Duo आमंत्रण बोर्ड',
       'browse': 'Duo आमंत्रण देखें',
       'step1Title': 'सदस्य आमंत्रण देखें',
       'step1Body':
@@ -337,13 +318,9 @@ class DuoBoardGuidePageCopy {
       'step2Title': 'जुड़ने का अनुरोध करें',
       'step2Body':
           'कोई विषय चुनें और उसे पोस्ट करने वाले सदस्य को अनुरोध भेजें।',
-      'step3Title': 'AI दुभाषिए के साथ बात करें',
-      'step3Body':
-          'स्वीकार होने पर दोनों अपनी भाषा में बोल सकते हैं। शुल्क आमंत्रण पोस्ट करने वाले सदस्य से लिया जाता है; बोर्ड से जुड़ने वाले से नहीं।',
-      'step4Title': 'सदस्य के रूप में दोहराएँ',
-      'step4Body':
-          'लॉग-इन सदस्य सहेजी गई बातचीत को स्टडी रूम में फिर देख सकते हैं।',
-      'step5Title': 'बातचीत की भाषा समान होने पर सीधी कॉल',
+      'step3Title': 'बातचीत की भाषा समान होने पर सीधी कॉल',
+      'step4Title': 'स्टडी रूम में अभ्यास करें',
+      'step4Body': 'कॉल के बाद, स्टडी रूम में उस बातचीत का अलग-अलग तरीकों से अभ्यास कर सकते हैं।',
       'findAccount': 'लॉग इन करने का तरीका भूल गए? अपना खाता खोजें',
       'phoneSetup':
           'फ़ोन बदलने पर खाता खोजने से पहले नए फ़ोन में Google खाता और KakaoTalk सेट करें।',
@@ -353,20 +330,16 @@ class DuoBoardGuidePageCopy {
     'ru': {
       'back': 'Назад',
       'login': 'Войти',
-      'headline': 'Присоединяйтесь\nчерез доску Duo',
+      'headline': 'Доска приглашений Duo',
       'browse': 'Открыть приглашения Duo',
       'step1Title': 'Просмотрите приглашения',
       'step1Body': 'Участники публикуют темы, которые хотят обсудить.',
       'step2Title': 'Отправьте запрос',
       'step2Body':
           'Выберите тему и отправьте запрос участнику, который её опубликовал.',
-      'step3Title': 'Общайтесь с ИИ-переводом',
-      'step3Body':
-          'После принятия каждый говорит на своём языке. Платит участник, разместивший приглашение; присоединившийся через доску не платит.',
-      'step4Title': 'Повторяйте как участник',
-      'step4Body':
-          'Вошедшие участники могут просмотреть сохранённый разговор в учебной комнате.',
-      'step5Title': 'Прямой звонок, если язык общения совпадает',
+      'step3Title': 'Прямой звонок, если язык общения совпадает',
+      'step4Title': 'Практикуйтесь в учебной комнате',
+      'step4Body': 'После звонка можнотренироваться по этому разговору разными способами в учебной комнате.',
       'findAccount': 'Забыли способ входа? Найти аккаунт',
       'phoneSetup':
           'После смены телефона настройте аккаунт Google и KakaoTalk на новом устройстве, прежде чем искать аккаунт.',
@@ -376,7 +349,7 @@ class DuoBoardGuidePageCopy {
     'pt': {
       'back': 'Voltar',
       'login': 'Entrar',
-      'headline': 'Participe com um membro\npelo mural Duo',
+      'headline': 'Mural de convites do Duo',
       'browse': 'Ver convites Duo',
       'step1Title': 'Explore os convites',
       'step1Body':
@@ -384,13 +357,9 @@ class DuoBoardGuidePageCopy {
       'step2Title': 'Peça para participar',
       'step2Body':
           'Escolha um assunto e envie um pedido ao membro que o publicou.',
-      'step3Title': 'Converse com interpretação por IA',
-      'step3Body':
-          'Após a aceitação, cada pessoa fala seu idioma. A cobrança é feita ao membro que publicou o convite; quem entra pelo mural não paga.',
-      'step4Title': 'Revise como membro',
-      'step4Body':
-          'Membros conectados podem rever a conversa salva na Sala de Estudos.',
-      'step5Title': 'Chamada direta quando o idioma da conversa é o mesmo',
+      'step3Title': 'Chamada direta quando o idioma da conversa é o mesmo',
+      'step4Title': 'Pratique na sala de estudo',
+      'step4Body': 'Depois da chamada, você pode praticar a conversa de várias formas na sala de estudo.',
       'findAccount': 'Esqueceu como entrou? Encontre sua conta',
       'phoneSetup':
           'Se trocou de telefone, configure sua Conta do Google e o KakaoTalk no novo aparelho antes de procurar sua conta.',
@@ -400,21 +369,17 @@ class DuoBoardGuidePageCopy {
     'it': {
       'back': 'Indietro',
       'login': 'Accedi',
-      'headline': 'Unisciti a un membro\ndalla bacheca Duo',
+      'headline': 'Bacheca degli inviti Duo',
       'browse': 'Vedi gli inviti Duo',
       'step1Title': 'Sfoglia gli inviti',
       'step1Body': 'I membri pubblicano gli argomenti di cui vogliono parlare.',
       'step2Title': 'Chiedi di partecipare',
       'step2Body':
           'Scegli un argomento e invia una richiesta al membro che lo ha pubblicato.',
-      'step3Title': 'Parla con l’interpretazione IA',
-      'step3Body':
-          'Dopo l’accettazione, ognuno parla la propria lingua. Paga il membro che ha pubblicato l’invito; chi entra dalla bacheca non paga.',
-      'step4Title': 'Ripassa come membro',
-      'step4Body':
-          'I membri che hanno effettuato l’accesso possono rivedere la conversazione salvata nella Sala studio.',
-      'step5Title':
+      'step3Title':
           'Chiamata diretta se la lingua della conversazione coincide',
+      'step4Title': 'Esercitati nella sala studio',
+      'step4Body': 'Dopo la chiamata, puoi esercitarti con la conversazione in diversi modi nella sala studio.',
       'findAccount':
           'Hai dimenticato come hai effettuato l’accesso? Trova il tuo account',
       'phoneSetup':
@@ -425,20 +390,16 @@ class DuoBoardGuidePageCopy {
     'nl': {
       'back': 'Terug',
       'login': 'Inloggen',
-      'headline': 'Praat met een lid\nvia het Duo-bord',
+      'headline': 'Duo-uitnodigingenbord',
       'browse': 'Duo-uitnodigingen bekijken',
       'step1Title': 'Bekijk uitnodigingen',
       'step1Body': 'Leden plaatsen onderwerpen waarover ze willen praten.',
       'step2Title': 'Vraag om deelname',
       'step2Body':
           'Kies een onderwerp en stuur een verzoek naar het lid dat het plaatste.',
-      'step3Title': 'Praat met AI-vertolking',
-      'step3Body':
-          'Na acceptatie spreekt ieder zijn eigen taal. Het lid dat de uitnodiging plaatste betaalt; wie via het bord deelneemt niet.',
-      'step4Title': 'Herhaal als lid',
-      'step4Body':
-          'Ingelogde leden kunnen het opgeslagen gesprek opnieuw bekijken in de studieruimte.',
-      'step5Title': 'Direct bellen als de gesprekstaal hetzelfde is',
+      'step3Title': 'Direct bellen als de gesprekstaal hetzelfde is',
+      'step4Title': 'Oefen in de studieruimte',
+      'step4Body': 'Na het gesprek kun je de conversatie op verschillende manieren oefenen in de studieruimte.',
       'findAccount': 'Vergeten hoe je inlogde? Zoek je account',
       'phoneSetup':
           'Stel na een telefoonwissel eerst je Google-account en KakaoTalk in op het nieuwe toestel voordat je je account zoekt.',

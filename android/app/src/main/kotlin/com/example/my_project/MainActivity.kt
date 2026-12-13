@@ -1,5 +1,7 @@
 package com.aienglishpractice.stealthvox
 
+import android.content.Intent
+
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
@@ -66,6 +68,25 @@ class MainActivity: FlutterActivity() {
     //   마이크를 두 번 열지 않기 위한 자리다 — 자세한 내용은 그 파일에 있다.
     private var duoMicTap: DuoWebrtcMicTap? = null
 
+    private var duoBoardChannel: MethodChannel? = null
+    private var pendingBoardIntent = false
+
+    private fun isDuoBoardIntent(candidate: Intent?): Boolean {
+        if (candidate?.action != Intent.ACTION_VIEW) return false
+        val uri = candidate.data ?: return false
+        return (uri.scheme == "https" && uri.authority == "stealthvox-app.web.app" &&
+                uri.path == "/duo-start/") ||
+            (uri.scheme == "stealthvox" && uri.authority == "duo-board" &&
+                uri.path.isNullOrEmpty())
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (!isDuoBoardIntent(intent)) return
+        pendingBoardIntent = true
+        duoBoardChannel?.invokeMethod("boardLinkAvailable", null)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(
@@ -78,6 +99,29 @@ class MainActivity: FlutterActivity() {
             }
         }
 
+        pendingBoardIntent = pendingBoardIntent || isDuoBoardIntent(intent)
+        duoBoardChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger, "stealthvox/duo_board_link"
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                if (call.method == "takeBoardLink") {
+                    result.success(pendingBoardIntent)
+                    pendingBoardIntent = false
+                } else {
+                    result.notImplemented()
+                }
+            }
+        }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger, "stealthvox/device_time_zone"
+        ).setMethodCallHandler { call, result ->
+            if (call.method == "getTimeZoneId") {
+                result.success(java.util.TimeZone.getDefault().id)
+            } else {
+                result.notImplemented()
+            }
+        }
 
         duoMicTap = DuoWebrtcMicTap(flutterEngine.dartExecutor.binaryMessenger)
             .also { it.register() }

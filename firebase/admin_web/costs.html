@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>API 비용 · StealthVox Admin</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bar"><strong>API 비용</strong><a href="index.html" class="muted">회원 관리</a><span id="who" class="muted"></span></header>
+  <main>
+    <section id="gate" class="card center" hidden>
+      <p>관리자 구글 계정으로 로그인하세요.</p><button id="signIn">Google로 로그인</button><p id="gateMsg" class="error"></p>
+    </section>
+    <section id="console" hidden>
+      <div class="inline"><button id="refresh">지금 갱신</button><button id="reload" class="ghost">다시 보기</button><span id="status" role="status"></span></div>
+      <p class="muted">매일 09:30(한국시간) 최근 30일 자동 갱신. 날짜는 UTC 기준으로, 한국시간 당일 09:00부터 다음 날 09:00까지입니다.</p>
+      <p>공급사에 보고된 <strong>지정 프로젝트 전체 비용</strong>입니다. 전체 회원·비회원의 앱 이용과 함께 같은 프로젝트의 운영·테스트 비용도 포함될 수 있습니다. 회원 잔액 차감액과는 다릅니다.</p>
+      <p class="muted">최근 비용은 공급사 반영 지연으로 바뀔 수 있습니다. 조회 실패는 0원으로 처리하지 않습니다. 통화가 다른 금액은 환산·합산하지 않으며, Google은 크레딧 차감 후 금액입니다. 세금·청구서 최종 금액과 차이가 날 수 있습니다.</p>
+      <div id="connections" class="card"></div>
+      <div class="card" style="margin-top:12px;overflow-x:auto">
+        <table><caption id="caption">최근 30일 · 공급사 보고 비용</caption>
+          <thead><tr><th>날짜(UTC)</th><th>OpenAI</th><th>Deepgram</th><th>Gemini</th><th>Google 음성합성</th><th>기타 Google</th><th>합계</th></tr></thead>
+          <tbody id="days"></tbody><tfoot id="totals"></tfoot>
+        </table>
+      </div>
+      <details class="card" style="margin-top:16px"><summary>비용 조회 연결 설정</summary>
+        <p>API 키는 서버 Secret Manager에만 저장됩니다. 빈 키 입력칸은 기존 키를 유지합니다. 앱에서 쓰는 키와 별도로 비용 조회 권한이 있는 키를 넣어 주세요.</p>
+        <form id="settings">
+          <p><label>OpenAI 프로젝트 ID <input id="openaiProjectId" placeholder="proj_…" autocomplete="off"></label></p>
+          <p><label>OpenAI 관리자 키 <input id="openaiKey" type="password" autocomplete="new-password" spellcheck="false" placeholder="새 키를 입력할 때만 작성"></label></p>
+          <p class="muted"><a href="https://platform.openai.com/settings/organization/admin-keys" target="_blank" rel="noopener noreferrer">OpenAI 관리자 키 발급</a> · 비용 조회 권한이 필요합니다. 프로젝트 ID는 OpenAI 프로젝트 설정에서 확인합니다.</p>
+          <p><label>Deepgram 프로젝트 ID <input id="deepgramProjectId" autocomplete="off"></label></p>
+          <p><label>Deepgram 비용 조회 키 <input id="deepgramKey" type="password" autocomplete="new-password" spellcheck="false" placeholder="billing:read 권한이 있는 키"></label></p>
+          <p class="muted"><a href="https://console.deepgram.com/" target="_blank" rel="noopener noreferrer">Deepgram 콘솔</a>에서 지정 프로젝트의 billing:read 권한을 가진 키를 발급합니다.</p>
+          <p><label>Google 표준 비용 내보내기 테이블 <input id="billingTable" style="width:min(700px,100%)" placeholder="project.dataset.gcp_billing_export_v1_…" autocomplete="off"></label></p>
+          <p><label>BigQuery 데이터셋 위치 <input id="billingLocation" placeholder="US 또는 asia-northeast3" autocomplete="off"></label></p>
+          <p class="muted"><a href="https://console.cloud.google.com/billing" target="_blank" rel="noopener noreferrer">Google Cloud 결제 → 결제 내보내기</a>에서 표준 사용 비용의 BigQuery 내보내기를 켜고 테이블 경로를 입력하세요. 상세 내보내기·리소스별 테이블은 지원하지 않습니다.</p>
+          <p class="muted">조회 계정: <code>stealth-vox-3p3rq3@appspot.gserviceaccount.com</code><br>이 계정에 결제 데이터셋의 BigQuery 데이터 뷰어와 조회 프로젝트의 BigQuery 작업 사용자가 필요합니다. 이 앱의 Google 프로젝트 비용만 표시합니다. 쿼리당 조회 상한은 1GiB입니다.</p>
+          <button id="save" type="submit">연결 설정 저장</button><span id="saveStatus" role="status"></span>
+        </form>
+      </details>
+    </section>
+  </main>
+  <script type="module" src="costs.js"></script>
+</body>
+</html>
