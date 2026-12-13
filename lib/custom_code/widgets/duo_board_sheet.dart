@@ -34,6 +34,7 @@ Future<DuoBoardClaim?> showDuoBoardSheet(
   DuoBoardComposeDraft? composeDraft,
   bool showInactivePosts = false,
   Future<bool> Function()? beforeGuestAction,
+  Future<bool> Function()? beforeGuestWrite,
 }) async {
   await DuoBoardService.ensureParticipantIdentity();
   if (!context.mounted) return null;
@@ -46,6 +47,7 @@ Future<DuoBoardClaim?> showDuoBoardSheet(
       composeDraft: composeDraft,
       showInactivePosts: showInactivePosts,
       beforeGuestAction: beforeGuestAction,
+      beforeGuestWrite: beforeGuestWrite,
     ),
   );
 }
@@ -60,6 +62,7 @@ Future<bool> showDuoBoardComposer(
   required String historyPath,
   required String mode,
   required String directLanguage,
+  Future<String?> Function()? beforePublish,
 }) async {
   final saved = await showModalBottomSheet<bool>(
     context: context,
@@ -70,6 +73,7 @@ Future<bool> showDuoBoardComposer(
       roomId: roomId,
       historyPath: historyPath,
       directLanguage: directLanguage,
+      beforePublish: beforePublish,
     ),
   );
   return saved == true;
@@ -389,11 +393,13 @@ class _DuoBoardComposer extends StatefulWidget {
     required this.roomId,
     required this.historyPath,
     required this.directLanguage,
+    this.beforePublish,
   });
 
   final String roomId;
   final String historyPath;
   final String directLanguage;
+  final Future<String?> Function()? beforePublish;
 
   @override
   State<_DuoBoardComposer> createState() => _DuoBoardComposerState();
@@ -424,6 +430,15 @@ class _DuoBoardComposerState extends State<_DuoBoardComposer> {
       error = null;
     });
     try {
+      final failure = await widget.beforePublish?.call();
+      if (!mounted) return;
+      if (failure != null) {
+        setState(() {
+          saving = false;
+          error = failure;
+        });
+        return;
+      }
       final schedule = pushSchedule;
       final hours = await duoBoardEnsurePushHours(
           context, schedule == null ? pushHours : 1);
@@ -554,11 +569,13 @@ class DuoBoardSheet extends StatefulWidget {
     this.composeDraft,
     this.showInactivePosts = false,
     this.beforeGuestAction,
+    this.beforeGuestWrite,
   });
 
   final DuoBoardComposeDraft? composeDraft;
   final bool showInactivePosts;
   final Future<bool> Function()? beforeGuestAction;
+  final Future<bool> Function()? beforeGuestWrite;
   @override
   State<DuoBoardSheet> createState() => _DuoBoardSheetState();
 }
@@ -592,15 +609,14 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
   }
 
   bool _showIntroWriteButton(bool hasOwnActivePost) =>
-      widget.beforeGuestAction != null &&
+      widget.beforeGuestWrite != null &&
       widget.composeDraft == null &&
       FirebaseAuth.instance.currentUser != null &&
       !hasOwnActivePost;
 
   bool _checkingGuestLanguages = false;
 
-  Future<bool> _checkGuestLanguages() async {
-    final check = widget.beforeGuestAction;
+  Future<bool> _checkGuestLanguages(Future<bool> Function()? check) async {
     if (check == null) {
       return true;
     }
@@ -614,7 +630,9 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
   }
 
   Future<void> _startGuestHost() async {
-    if (!await _checkGuestLanguages() || !mounted) return;
+    if (!await _checkGuestLanguages(widget.beforeGuestWrite) || !mounted) {
+      return;
+    }
     Navigator.pop(context, const DuoBoardClaim.startGuestHost());
   }
 
@@ -651,7 +669,7 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
 
   Future<void> _selectPost(String postId, String availability) async {
     if (_claiming != null ||
-        !await _checkGuestLanguages() ||
+        !await _checkGuestLanguages(widget.beforeGuestAction) ||
         !mounted ||
         _claiming != null) return;
     setState(() {

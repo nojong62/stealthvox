@@ -7135,6 +7135,30 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     await _handleAutoSaveAndExit('guest_host_cancelled');
   }
 
+  /// 인트로에서는 언어만 고르면 작성할 수 있다. 무료 시간은 게시할 때
+  /// 확인하며, 검사에 실패해도 작성한 주제는 그대로 남긴다.
+  Future<String?> _prepareGuestBoardPublish() async {
+    final user = FirebaseAuth.instance.currentUser;
+    final copy = TasteTrialCopy.forSystemLocale();
+    if (user == null) return copy['failed'];
+    if (!user.isAnonymous || TasteTrial.active) return null;
+    try {
+      final result = await TasteTrial.start();
+      if (result.deviceUsed) return copy['deviceUsed'];
+      if (result.remainingSeconds <= 0) return copy['noTime'];
+      final app = FFAppState();
+      app.remainingTime = result.remainingSeconds;
+      app.remainingTimeLoaded = true;
+      LobbyBrain.lastSyncedUid = user.uid;
+      BillingTicker.instance.remainingSecondsNotifier.value =
+          result.remainingSeconds;
+      return null;
+    } catch (error) {
+      debugPrint('[DuoBoard] publish taste check failed: ${error.runtimeType}');
+      return copy['failed'];
+    }
+  }
+
   /// 반환값: 비회원 게시판 경로에서 글이 올라갔는가. 다른 경로는 늘 false.
   Future<bool> _shareInviteCode(
       {String? forcedMode, bool guestBoard = false}) async {
@@ -7252,6 +7276,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           historyPath: _myHistoryRef!.path,
           mode: chosenMode,
           directLanguage: _myNative(),
+          beforePublish: _prepareGuestBoardPublish,
         );
         if (posted && mounted) {
           final schedule = duoBoardLastPostedPushSchedule;

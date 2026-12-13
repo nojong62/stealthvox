@@ -306,9 +306,11 @@ class _IntroMasterState extends State<IntroMaster>
     // Android 자동 백업이 과거 FFAppState 초대를 되살리는 경우보다 우선해야 한다.
     await AppsFlyerManager.recoverPlayInstallInvite();
     if (!mounted) return;
-    if (AppsFlyerManager.hasPendingDuoBoard) {
-      await _initAppsFlyer();
-      if (_openPendingDuoBoard()) return;
+    if (_openPendingDuoBoard()) {
+      // A Play or native board link is already resolved. Do not hold it up
+      // waiting for a second attribution provider.
+      unawaited(_initAppsFlyer());
+      return;
     }
 
     // 저장된 초대는 서버에 활성 방이 있을 때만 사용한다.
@@ -1189,7 +1191,7 @@ class _IntroMasterState extends State<IntroMaster>
   /// 대화 언어·배울 언어를 고른다. (대화 언어, 배울 언어) 또는 null(취소).
   static const _confirmedBoardLanguagesKey = 'duo_board_languages_confirmed';
 
-  Future<bool> _confirmBoardLanguages() async {
+  Future<bool> _confirmBoardLanguages({bool forWrite = false}) async {
     final app = FFAppState();
     String pair() => app.chatLangRaw + '|' + app.targetLang;
     final confirmed = _kTasteLanguages.contains(app.chatLangRaw) &&
@@ -1209,7 +1211,7 @@ class _IntroMasterState extends State<IntroMaster>
       await app.prefs.setString(_confirmedBoardLanguagesKey, pair());
     }
     if (!mounted) return false;
-    if (!needsTrial) return true;
+    if (forWrite || !needsTrial) return true;
     final copy = TasteTrialCopy.forSystemLocale();
     String? failure;
     try {
@@ -1683,6 +1685,7 @@ class _IntroMasterState extends State<IntroMaster>
         context,
         showInactivePosts: true,
         beforeGuestAction: _confirmBoardLanguages,
+        beforeGuestWrite: () => _confirmBoardLanguages(forWrite: true),
       );
     } finally {
       _duoBoardOpen = false;
