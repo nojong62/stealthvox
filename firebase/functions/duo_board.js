@@ -1153,6 +1153,21 @@ exports.expireInactiveDuoBoardPosts = functions.pubsub
           if (current.get('state') === 'reserved' || current.get('noResponseHiddenAt') != null) return null;
           if (current.get('pushStartsAt') != null && millis(current.get('pushUntil')) > Date.now()) return null;
 
+          if (current.get('discoverable') === true &&
+              current.get('state') !== 'reserved' &&
+              foreground.get(current.get('ownerUid')) === false &&
+              !isPushWindowOpen(current.data())) {
+            tx.update(candidate.ref, {
+              discoverable: false,
+              inactiveSince: admin.firestore.FieldValue.serverTimestamp(),
+              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            });
+            return 'staled';
+          }
+
+          if (current.get('state') === 'reserved' || current.get('noResponseHiddenAt') != null) return null;
+          if (current.get('pushStartsAt') != null && millis(current.get('pushUntil')) > Date.now()) return null;
+
           const inactiveSince = current.get('inactiveSince');
           if (current.get('discoverable') === true) return null;
           if (!inactiveSince) {
