@@ -1791,25 +1791,27 @@ class AppsFlyerManager {
       final String? referrer = await _installReferrerChannel
           .invokeMethod<String>('getInstallReferrer')
           .timeout(const Duration(seconds: 5), onTimeout: () => null);
-      if (referrer == null || referrer.isEmpty) return false;
-
-      final params = Uri.splitQueryString(referrer);
-      final destination = params['deep_link_value'];
-      if (destination != 'duo_chat' && destination != duoBoardLinkValue) return false;
-      final prefs = await SharedPreferences.getInstance();
-      if (prefs.getString(_consumedReferrerKey) == referrer) return false;
-
-      final applied = await handleDuoDeepLink(params, emitSignal: false);
-      if (!applied) return false;
-      await prefs.setString(_consumedReferrerKey, referrer);
-      debugPrint(
-        '[AppsFlyerManager] Play install referrer applied - roomId: ${params['deep_link_sub2']}',
-      );
-      return true;
+      return await applyPlayInstallInviteReferrer(referrer);
     } catch (e) {
       debugPrint('[AppsFlyerManager] install referrer error: $e');
       return false;
     }
+  }
+
+  @visibleForTesting
+  static Future<bool> applyPlayInstallInviteReferrer(String? referrer) async {
+    if (referrer == null || referrer.isEmpty) return false;
+    final params = Uri.splitQueryString(referrer);
+    final destination = params['deep_link_value'];
+    if (destination != 'duo_chat' && destination != duoBoardLinkValue) {
+      return false;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getString(_consumedReferrerKey) == referrer) return false;
+    if (!await handleDuoDeepLink(params, emitSignal: false)) return false;
+    await prefs.setString(_consumedReferrerKey, referrer);
+    debugPrint('[AppsFlyerManager] Play install referrer applied: $destination');
+    return true;
   }
 
   /// 저장/복원된 초대가 아직 서버에 존재하는 활성 방인지 확인한다.
