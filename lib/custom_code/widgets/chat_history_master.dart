@@ -52,6 +52,7 @@ import '/custom_code/services/deepgram_prewarm_session.dart'
 import '/custom_code/services/transcript_repair_guard.dart';
 import 'alt_style_popup.dart';
 import 'native_expression_popup.dart';
+import 'practice_partner_voice_dialog.dart';
 import '/custom_code/services/system_ui_language.dart';
 import '/custom_code/services/native_expression.dart';
 import '/custom_code/services/alt_style.dart';
@@ -346,6 +347,8 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
   // 🆕 [BOX-32] 역할 스왑 플래그 (true이면 HOST↔USER 동적 반전)
   bool _swapRoles = false;
   bool _preferOriginalVoice = false;
+  bool _partnerVoicePromptInProgress = false;
+  Future<void>? _originalVoiceGrantReady;
   Map<String, dynamic>? _originalVoiceGrant;
   StreamSubscription? _originalVoiceGrantSub;
   String? _originalVoiceOwner;
@@ -2690,11 +2693,41 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
   }
 
   // 📦 [BOX-30: 시작 화면 - 선택값 반영하여 진행]
-  void _confirmStart({required bool swap}) {
+  Future<void> _startWithPartnerVoice() async {
+    if (!_tutorAwaitingStart || _partnerVoicePromptInProgress) return;
+    final request = _practicePlaybackRequest;
+    bool canStart() =>
+        mounted &&
+        _phase == ShadowingPhase.turnPractice &&
+        _tutorAwaitingStart &&
+        _practicePlaybackRequest == request;
+    _partnerVoicePromptInProgress = true;
+    try {
+      final grantReady = _originalVoiceGrantReady;
+      if (grantReady != null && !_tutorLines.any(_canPlayOriginalLine)) {
+        // A cold start can show the practice before Firestore's first result.
+        // Don't wait on direct calls, which never attach a grant listener.
+        await grantReady.timeout(const Duration(seconds: 2), onTimeout: () {});
+      }
+      if (!mounted || !canStart()) return;
+      final original = await choosePracticePartnerVoice(
+        context,
+        available: _tutorLines.any(_canPlayOriginalLine),
+        playableUntil: _originalVoicePlaybackDeadline,
+      );
+      if (original == null || !canStart()) return;
+      _confirmStart(swap: false, preferOriginal: original);
+    } finally {
+      _partnerVoicePromptInProgress = false;
+    }
+  }
+
+  void _confirmStart({required bool swap, bool preferOriginal = false}) {
     _resumeHistoryFromUserAction();
     if (mounted) {
       setState(() {
-        if (swap) _preferOriginalVoice = false;
+        _preferOriginalVoice =
+            !swap && preferOriginal && _tutorLines.any(_canPlayOriginalLine);
         ++_practicePlaybackRequest;
         for (final line in _tutorLines) {
           line.remove('played_original_voice');
@@ -2859,6 +2892,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
   }
 
   Future<void> _loadOriginalVoiceGrant() async {
+    _originalVoiceGrantReady = null;
     final roomId = _originalVoiceRoomId;
     final user = FirebaseAuth.instance.currentUser;
     if (!duoOriginalVoiceSupported ||
@@ -2878,9 +2912,15 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
       ..clear()
       ..addAll(saved.clipIds);
     _scheduleOriginalVoiceExpiry();
+    final firstServerResult = Completer<void>();
+    _originalVoiceGrantReady = firstServerResult.future;
+    void finishGrantLookup() {
+      if (!firstServerResult.isCompleted) firstServerResult.complete();
+    }
     try {
       final grant = duoOriginalVoiceGrant(roomId);
       _originalVoiceGrantSub = grant.snapshots(includeMetadataChanges: true).listen((snap) {
+        if (!snap.metadata.isFromCache) finishGrantLookup();
         if (!mounted || !_canUseOriginalVoice) return;
         final data = snap.data();
         // An empty Firestore cache is not a revocation. An authoritative
@@ -2906,6 +2946,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
           _scheduleOriginalVoiceExpiry();
         }
       }, onError: (Object error) {
+        finishGrantLookup();
         if (error is FirebaseException && error.code == 'permission-denied') {
           if (_savedOriginalClips.isNotEmpty) _disableOriginalVoice();
         } else if (mounted) {
@@ -2913,10 +2954,12 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
         }
       });
     } on FirebaseException catch (error) {
+      finishGrantLookup();
       if (error.code == 'permission-denied' && _savedOriginalClips.isNotEmpty) {
         _disableOriginalVoice();
       }
     } on ArgumentError {
+      finishGrantLookup();
       // Ignore a malformed room reference from a legacy history document.
     }
   }
@@ -6641,58 +6684,6 @@ RULES — follow exactly:
     return ko ? 'AI 목소리' : 'AI voice';
   }
 
-  Widget _buildPracticeVoicePicker() {
-    final ko = Localizations.localeOf(context).languageCode == 'ko';
-    final theme = Theme.of(context);
-    final deadline = _originalVoicePlaybackDeadline;
-    final expiresOn = deadline == null
-        ? null
-        : MaterialLocalizations.of(context).formatCompactDate(deadline.toLocal());
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-      child: Column(
-        children: [
-          Text(ko ? '상대방 목소리' : 'Partner voice',
-              style: theme.textTheme.labelMedium?.copyWith(color: Colors.white70)),
-          const SizedBox(height: 4),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            runSpacing: 4,
-            children: [false, true].map((original) {
-              final selected = _preferOriginalVoice == original;
-              final foreground = selected ? Colors.amber : Colors.white70;
-              return ChoiceChip(
-                avatar: Icon(
-                  original ? Icons.record_voice_over : Icons.smart_toy_outlined,
-                  size: 18,
-                  color: foreground,
-                ),
-                showCheckmark: false,
-                label: Text(_practiceVoiceLabel(original)),
-                labelStyle: TextStyle(color: foreground),
-                backgroundColor: const Color(0xFF1C1C1E),
-                selectedColor: Colors.amber.withValues(alpha: 0.16),
-                side: BorderSide(color: selected ? Colors.amber : Colors.white24),
-                selected: selected,
-                onSelected: (enabled) {
-                  if (enabled) {
-                    setState(() => _preferOriginalVoice = original);
-                  }
-                },
-              );
-            }).toList(),
-          ),
-          if (expiresOn != null)
-            Text(
-              ko ? '원음 이용 기한 $expiresOn' : 'Original voice expires $expiresOn',
-              style: theme.textTheme.labelSmall?.copyWith(color: Colors.white70),
-            ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildTurnPracticeScreen() {
     final bool isAwaiting = _tutorAwaitingStart;
     final bool isComplete = currentIndex >= _tutorLines.length;
@@ -6730,7 +6721,7 @@ RULES — follow exactly:
                           child: GestureDetector(
                             behavior: HitTestBehavior.opaque,
                             onTap: isAwaiting
-                                ? () => _confirmStart(swap: false)
+                                ? _startWithPartnerVoice
                                 : (personChosen ? _onTutorUserIconTap : null),
                             child: AnimatedContainer(
                               duration: const Duration(milliseconds: 250),
@@ -6799,7 +6790,11 @@ RULES — follow exactly:
                           child: GestureDetector(
                             behavior: HitTestBehavior.opaque,
                             onTap: isAwaiting
-                                ? () => _confirmStart(swap: true)
+                                ? () {
+                                    if (!_partnerVoicePromptInProgress) {
+                                      _confirmStart(swap: true);
+                                    }
+                                  }
                                 : (aiChosen ? _onTutorUserIconTap : null),
                             child: AnimatedContainer(
                               duration: const Duration(milliseconds: 250),
@@ -6852,9 +6847,6 @@ RULES — follow exactly:
                 ],
               ),
             ),
-
-            if (isAwaiting && _tutorLines.any(_canPlayOriginalLine))
-              _buildPracticeVoicePicker(),
 
             // 진행 바
             LinearProgressIndicator(

@@ -25,6 +25,14 @@ void main() {
     expect(duoOriginalVoiceCaption(message, 'Korean', edited: false), isNull);
     expect(
       duoOriginalVoiceCaption(
+        {...message, 'duo_mode': 'direct'},
+        'English',
+        edited: false,
+      ),
+      isNull,
+    );
+    expect(
+      duoOriginalVoiceCaption(
         {...message, 'role': 'HOST'},
         'English',
         edited: false,
