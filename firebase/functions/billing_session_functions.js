@@ -147,6 +147,7 @@ function createBillingSessionFunctions({admin}) {
         roomId: text(data.roomId, 128),
         historyId: text(data.historyId, 128),
         callerIsMember: await callerIsMemberOf(request, db()),
+        callerIsAnonymous: isAnonymousToken(request.auth.token),
         deviceId: text(data.deviceId, 128),
         appVersion: text(data.appVersion, 32),
         resumeSessionId: text(data.resumeSessionId, 40),

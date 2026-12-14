@@ -4,6 +4,7 @@ const admin = require('firebase-admin');
 const { readBlocked } = require('./block_check');
 const { positiveRemainingTime } = require('./ai_access');
 const { hasTasteMarker } = require('./taste_trial');
+const trialQuota = require('./taste_trial_quota');
 const { validatePushSchedule, windowIsOpen, canRequestPost, millis } = require('./duo_push_window');
 
 const db = () => admin.firestore();
@@ -184,7 +185,9 @@ async function boardAccountHasTime(reader, store, uid, trialRequired) {
     reader === store ? store.doc('users/' + uid).get() : reader.get(store.doc('users/' + uid)),
     trialRequired ? hasTasteMarker(reader, store, uid) : true,
   ]);
-  return trial && positiveRemainingTime(user.data());
+  const data = user.data();
+  const buckets = trialRequired && trialQuota.readQuota(data && data[trialQuota.FIELD]);
+  return trial && (buckets ? buckets.talk > 0 : positiveRemainingTime(data));
 }
 
 async function boardPairTimeBlockReason(tx, store, {

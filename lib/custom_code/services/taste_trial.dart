@@ -55,6 +55,55 @@ class TasteTrial {
     return user != null && user.isAnonymous && uid.isNotEmpty && user.uid == uid;
   }
 
+  static String _quotaKey(String uid, String field) =>
+      'taste_trial_split_${uid}_$field';
+
+  static String? get _splitUid {
+    try {
+      if (!active) return null;
+      final uid = FirebaseAuth.instance.currentUser!.uid;
+      return FFAppState().prefs.getBool(_quotaKey(uid, 'enabled')) == true
+          ? uid
+          : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static bool get splitActive => _splitUid != null;
+
+  static String? bucketForMode(String mode) => switch (mode) {
+        'duo' || 'circle_talk' || 'scenario_talk' => 'talk',
+        'history' || 'history_keepers' || 'history_list' => 'study',
+        _ => null,
+      };
+
+  // Cache for local presentation only. The server authorizes all sessions.
+  static int? updateQuotaPresentation(String mode, int seconds) {
+    final uid = _splitUid;
+    final bucket = bucketForMode(mode);
+    if (uid == null || bucket == null) return null;
+    final remaining = seconds.clamp(0, 1800);
+    final prefs = FFAppState().prefs;
+    unawaited(prefs.setInt(_quotaKey(uid, bucket), remaining));
+    final other = bucket == 'study' ? 'talk' : 'study';
+    return remaining + (prefs.getInt(_quotaKey(uid, other)) ?? 0);
+  }
+
+  static String? quotaNotice(String reason) {
+    if (reason != 'trial_talk_used' && reason != 'trial_study_used') return null;
+    final korean = PlatformDispatcher.instance.locale.languageCode == 'ko';
+    if (FFAppState().remainingTime <= 0) {
+      return TasteTrialCopy.forSystemLocale()['noTime'];
+    }
+    if (reason == 'trial_talk_used') {
+      return korean ? '무료 통화 30분을 모두 썼어요. 남은 공부방 시간은 계속 쓸 수 있어요.'
+          : 'Your 30 minutes of free calls are used up. You can still use your Study Room time.';
+    }
+    return korean ? '무료 공부방 30분을 모두 썼어요. 남은 통화 시간은 계속 쓸 수 있어요.'
+        : 'Your 30 minutes in the Study Room are used up. You can still use your call time.';
+  }
+
   /// 익명으로 들어가 서버에서 1시간을 받는다(이미 받았으면 남은 시간).
   /// 기기 ID를 못 읽거나 서버가 거절하면 예외를 던진다.
   static Future<TasteStartResult> start() async {
@@ -72,6 +121,7 @@ class TasteTrial {
       region: 'asia-northeast3',
     ).httpsCallable('startTasteTrial').call(<String, dynamic>{
       'deviceId': deviceId,
+      'trialQuotaVersion': 1,
     });
     final data = Map<String, dynamic>.from(result.data as Map);
     final out = TasteStartResult(
@@ -81,6 +131,15 @@ class TasteTrial {
       deviceUsed: data['reason'] == 'device_used',
     );
     if (out.granted || out.resumed) FFAppState().tasteTrialUid = user.uid;
+    final split = data['trialQuota'];
+    if (split is Map && split['version'] == 1) {
+      final prefs = FFAppState().prefs;
+      for (final bucket in ['talk', 'study']) {
+        await prefs.setInt(_quotaKey(user.uid, bucket),
+            ((split[bucket] as num?)?.toInt() ?? 0).clamp(0, 1800));
+      }
+      await prefs.setBool(_quotaKey(user.uid, 'enabled'), true);
+    }
     debugPrint('[TASTE] start granted=${out.granted} resumed=${out.resumed} '
         'deviceUsed=${out.deviceUsed} remaining=${out.remainingSeconds}');
     return out;

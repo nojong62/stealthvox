@@ -45,8 +45,9 @@ class DuoBoardPromo {
   }
 }
 
-/// Intro에서 비회원 초대를 고른 뒤 StealthRoom → Duo 방까지 건네는 일회용 표.
-/// 라우트 인자를 늘리지 않으려고 둔다. 읽는 쪽이 [consume]으로 지운다.
+enum DuoBoardWriteOrigin { intro, lobby }
+
+/// 게시판의 글쓰기 요청을 StealthRoom에서 Duo 방으로 보내는 일회용 표.
 class DuoGuestHostLaunch {
   DuoGuestHostLaunch._();
   static String? _languagesConfirmedRoom;
@@ -58,12 +59,15 @@ class DuoGuestHostLaunch {
     if (confirmed) _languagesConfirmedRoom = null;
     return confirmed;
   }
-  static bool _pending = false;
-  static bool get pending => _pending;
-  static void request() => _pending = true;
-  static bool consume() {
-    final value = _pending;
-    _pending = false;
+  static DuoBoardWriteOrigin? _pendingOrigin;
+  static bool get pending => _pendingOrigin != null;
+  static void request({DuoBoardWriteOrigin origin = DuoBoardWriteOrigin.intro}) {
+    _pendingOrigin = origin;
+  }
+
+  static DuoBoardWriteOrigin? consume() {
+    final value = _pendingOrigin;
+    _pendingOrigin = null;
     return value;
   }
 

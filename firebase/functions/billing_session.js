@@ -21,6 +21,7 @@
 
 const crypto = require("crypto");
 const duo = require("./billing_duo");
+const trialQuota = require("./taste_trial_quota");
 
 // 정책이 확정되기 전의 시험값이다. 코드에 박아 두지 않고 설정(app_config/
 // billing_session)으로 덮어쓸 수 있다(billing_session_functions.js loadConfig).
@@ -68,6 +69,11 @@ function balanceOf(userData) {
   const value = userData && userData.remainingTime;
   return typeof value === "number" && Number.isFinite(value) && value > 0
     ? Math.floor(value) : 0;
+}
+
+function sessionBalance(user, bucket) {
+  const quota = trialQuota.readQuota(user && user[trialQuota.FIELD]);
+  return bucket && quota ? quota[bucket] : balanceOf(user);
 }
 
 const isLive = s => Boolean(s) && (s.status === "active" || s.status === "paused");
@@ -133,7 +139,7 @@ function topUp(s, balance, nowMs, cfg) {
  * 그래서 5초 만에 종료하거나 충전으로 예약이 다시 찬 경우 자격이 사라지지 않는다.
  */
 function armGraceIfExhausted({ s, filled, user, nowMs, cfg }) {
-  if (filled || s.rate <= 0 || s.graceUntilMs) return;
+  if (s.trialBucket || filled || s.rate <= 0 || s.graceUntilMs) return;
   const last = Number(user.lastGraceAtMs) || 0;
   if (nowMs - last < cfg.graceCooldownMs) return;
   s.graceUntilMs = s.leaseUntilMs + cfg.graceMs;
@@ -231,7 +237,7 @@ function expireLost({ tx, db, s, balance, serverTimestamp, cfg }) {
 async function startSession({
   db, uid, sessionId, requestId, mode, tier, roomId, historyId, deviceId,
   appVersion, resumeSessionId, resumeToken, nowMs, serverTimestamp, config,
-  callerIsMember,
+  callerIsMember, callerIsAnonymous,
 }) {
   const cfg = resolveConfig(config);
   const isDuo = mode === "duo";
@@ -242,8 +248,12 @@ async function startSession({
   return db.runTransaction(async tx => {
     const userSnap = await tx.get(ref);
     if (!userSnap.exists) return refuse("no_user");
-    const user = userSnap.data() || {};
-    let balance = balanceOf(user);
+    let user = userSnap.data() || {};
+    const split = callerIsAnonymous === true &&
+      trialQuota.readQuota(user[trialQuota.FIELD]);
+    const trialBucket = split ? trialQuota.bucketForMode(mode) : null;
+    if (split && !trialBucket) return refuse("unsupported_mode");
+    let balance = sessionBalance(user, trialBucket);
 
     const prevId = typeof user.activeBillingSessionId === "string"
       ? user.activeBillingSessionId : "";
@@ -261,7 +271,7 @@ async function startSession({
         tx, db, uid, roomId, callerIsMember, requestedTier: tier,
       });
       if (!duoPlan.ok) return refuse(duoPlan.reason);
-      if (duoPlan.rate === null) {
+      if (duoPlan.rate === null && !trialBucket) {
         // 내 몫이 없는 통화(무료·대신 내는 쪽이 따로 있음): 세션도 예약도 만들지 않는다.
         return {
           ok: true, billable: false, share: duoPlan.share, reason: duoPlan.reason,
@@ -270,6 +280,8 @@ async function startSession({
       }
       rate = duoPlan.rate;
     }
+    // Trial allowances count actual active seconds, irrespective of voice tier or payer.
+    if (trialBucket) rate = 1;
 
     if (prev && isLive(prev)) {
       const expired = nowMs > prev.deadlineMs;
@@ -284,7 +296,7 @@ async function startSession({
           prev.resumeTokenHash = hashToken(token);
           prev.reconnectedAtMs = nowMs;
           tx.set(sessionRef(db, prev.sessionId), prev);
-          return { ...publicState(prev, balance, nowMs), resumeToken: token, reconnected: true };
+          return { ...publicState(prev, sessionBalance(user, prev.trialBucket), nowMs), resumeToken: token, reconnected: true };
         }
         if (prev.status === "active") {
           return refuse("session_active", {
@@ -293,28 +305,34 @@ async function startSession({
         }
         // 정지 중인 세션은 정산·반환이 끝나 돈이 걸려 있지 않으므로 막지 않는다.
         balance = closeSession({
-          tx, db, s: prev, balance, nowMs, reason: "superseded",
+          tx, db, s: prev, balance: sessionBalance(user, prev.trialBucket), nowMs, reason: "superseded",
           refund: true, serverTimestamp, cfg,
         });
       } else {
+        const oldBalance = sessionBalance(user, prev.trialBucket);
         balance = prev.status === "paused"
           ? closeSession({
-            tx, db, s: prev, balance, nowMs, reason: "pause_timeout",
+            tx, db, s: prev, balance: oldBalance, nowMs, reason: "pause_timeout",
             refund: true, serverTimestamp, cfg,
           })
-          : expireLost({ tx, db, s: prev, balance, serverTimestamp, cfg });
+          : expireLost({ tx, db, s: prev, balance: oldBalance, serverTimestamp, cfg });
       }
+      const priorPatch = trialQuota.balancePatch(user, prev.trialBucket, balance);
+      tx.update(ref, priorPatch);
+      user = { ...user, ...priorPatch };
+      balance = sessionBalance(user, trialBucket);
       tx.set(sessionRef(db, prev.sessionId), prev);
     }
 
     if (balance < 1) {
-      tx.update(ref, { remainingTime: balance, activeBillingSessionId: "" });
+      tx.update(ref, { ...trialQuota.balancePatch(user, trialBucket, balance), activeBillingSessionId: "" });
       return refuse("insufficient_balance", { remainingTime: balance });
     }
 
     const token = newResumeToken();
     const s = {
       sessionId, uid, mode, rate,
+      ...(trialBucket ? { trialBucket } : {}),
       tier: (duoPlan ? duoPlan.tier : tier) === "basic" ? "basic" : "premium",
       share: duoPlan ? duoPlan.share : "",
       status: "active", startRequestId: requestId || "",
@@ -332,7 +350,7 @@ async function startSession({
     armGraceIfExhausted({ s, filled: filled.filled, user, nowMs, cfg });
     refreshDeadline(s, cfg);
     tx.set(sessionRef(db, sessionId), { ...s, createdAt: serverTimestamp() });
-    tx.update(ref, { remainingTime: balance, activeBillingSessionId: sessionId });
+    tx.update(ref, { ...trialQuota.balancePatch(user, trialBucket, balance), activeBillingSessionId: sessionId });
     return {
       ...publicState(s, balance, nowMs), resumeToken: token,
       ...(duoPlan ? { billable: true, share: duoPlan.share } : {}),
@@ -370,7 +388,7 @@ async function withSession(args, kind, handler) {
     const s = sSnap.data();
     if (s.uid !== uid) return refuse("no_session");
     const user = uSnap.data() || {};
-    let balance = balanceOf(user);
+    let balance = sessionBalance(user, s.trialBucket);
 
     if (!isLive(s)) return publicState(s, balance, nowMs);
 
@@ -390,7 +408,7 @@ async function withSession(args, kind, handler) {
         : expireLost({ tx, db, s, balance, serverTimestamp, cfg });
       if (ordered && Number.isInteger(seq)) s.lastSeq = seq;
       tx.set(sessionRef(db, sessionId), s);
-      tx.update(ref, { remainingTime: balance, activeBillingSessionId: "" });
+      tx.update(ref, { ...trialQuota.balancePatch(user, s.trialBucket, balance), activeBillingSessionId: "" });
       return publicState(s, balance, nowMs);
     }
 
@@ -402,7 +420,7 @@ async function withSession(args, kind, handler) {
       refreshDeadline(s, cfg);
       tx.set(sessionRef(db, sessionId), s);
     }
-    const update = { remainingTime: out.balance, ...(graceMark || {}), ...(out.userPatch || {}) };
+    const update = { ...trialQuota.balancePatch(user, s.trialBucket, out.balance), ...(graceMark || {}), ...(out.userPatch || {}) };
     if (out.clearPointer) update.activeBillingSessionId = "";
     tx.update(ref, update);
     return out.state;
@@ -420,7 +438,7 @@ function heartbeat(args) {
         tx, db, uid: s.uid, roomId: s.roomId, callerIsMember: args.callerIsMember,
         requestedTier: s.tier,
       });
-      needsRefresh = !plan.ok || plan.rate !== s.rate;
+      needsRefresh = !plan.ok || (!s.trialBucket && plan.rate !== s.rate);
     }
     const withHint = state => (needsRefresh ? { ...state, needsRefresh: true } : state);
     if (s.status !== "active") {
@@ -488,7 +506,7 @@ function refreshSession(args) {
       tx, db, uid: s.uid, roomId: s.roomId, callerIsMember: args.callerIsMember,
       requestedTier: s.tier,
     });
-    const gone = !plan.ok || plan.rate === null;
+    const gone = !plan.ok || (plan.rate === null && !s.trialBucket);
     if (gone) {
       balance = closeSession({
         tx, db, s, balance, nowMs, refund: true, serverTimestamp, cfg,
@@ -500,7 +518,7 @@ function refreshSession(args) {
       };
     }
     const share = { share: plan.share };
-    if (plan.rate === s.rate) {
+    if (s.trialBucket || plan.rate === s.rate) {
       if (s.share !== plan.share) {
         s.share = plan.share;
         return { state: { ...publicState(s, balance, nowMs), ...share }, balance };
@@ -629,7 +647,8 @@ async function expireSession({ db, sessionId, nowMs, serverTimestamp, config }) 
     if (!isLive(s) || !(nowMs > s.deadlineMs)) return { expired: false };
     const ref = userRef(db, s.uid);
     const uSnap = await tx.get(ref);
-    let balance = balanceOf(uSnap.exists ? uSnap.data() : null);
+    const user = uSnap.exists ? uSnap.data() : null;
+    let balance = sessionBalance(user, s.trialBucket);
     balance = s.status === "paused"
       ? closeSession({
         tx, db, s, balance, nowMs, reason: "pause_timeout",
@@ -638,7 +657,7 @@ async function expireSession({ db, sessionId, nowMs, serverTimestamp, config }) 
       : expireLost({ tx, db, s, balance, serverTimestamp, cfg });
     tx.set(sessionRef(db, sessionId), s);
     if (uSnap.exists) {
-      const update = { remainingTime: balance };
+      const update = trialQuota.balancePatch(user, s.trialBucket, balance);
       if (uSnap.data().activeBillingSessionId === sessionId) update.activeBillingSessionId = "";
       tx.update(ref, update);
     }

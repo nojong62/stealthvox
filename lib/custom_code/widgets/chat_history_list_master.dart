@@ -1,5 +1,6 @@
 import '/custom_code/services/secure_ai_gateway.dart';
 // Automatic FlutterFlow imports
+import '/custom_code/services/taste_trial.dart';
 import '/backend/backend.dart';
 import '/backend/schema/structs/index.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
@@ -432,7 +433,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
     _switchFilter('All');
     showBillingBlockedNotice(
       context,
-      message: _surfaceCopy[serverTerminationMessageKey(reason)],
+      message: TasteTrial.quotaNotice(reason) ?? _surfaceCopy[serverTerminationMessageKey(reason)],
       offerStore: false,
     );
   }

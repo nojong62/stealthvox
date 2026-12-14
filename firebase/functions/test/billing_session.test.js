@@ -669,3 +669,55 @@ test("usage logs keep the old meaning of session_id and the old mode names", asy
   assert.equal(db2.logs("u1")[0].session_id, "s1");
   assert.equal(db2.logs("u1")[0].mode, "circle_talk");
 });
+test("guest talk at basic tier stops at the real-time cap without consuming study", async () => {
+  const db = dbWith(1830, {tasteTrialQuota: {version: 1, talk: 30, study: 1800}});
+  const r = await start(db, {callerIsAnonymous: true, tier: "basic"});
+  assert.equal(r.leaseUntilMs, T0 + sec(30));
+  assert.equal(db.session("s1").rate, 1);
+  assert.equal(db.session("s1").graceUntilMs, 0);
+  const stop = await call(bs.heartbeat, db, T0 + sec(30), 1);
+  assert.equal(stop.status, "ended");
+  assert.equal(db.user("u1").remainingTime, 1800);
+  assert.deepEqual(db.user("u1").tasteTrialQuota, {version: 1, talk: 0, study: 1800});
+  const blocked = await start(db, {callerIsAnonymous: true, sessionId: "s2", requestId: "r2",
+    nowMs: T0 + sec(31)});
+  assert.equal(blocked.reason, "insufficient_balance");
+  const study = await start(db, {callerIsAnonymous: true, mode: "history", sessionId: "s3",
+    requestId: "r3", nowMs: T0 + sec(32)});
+  assert.equal(study.ok, true);
+  assert.equal(db.user("u1").tasteTrialQuota.talk, 0);
+});
+
+test("guest normal end returns unused study reservation only to study", async () => {
+  const db = dbWith(2000, {tasteTrialQuota: {version: 1, talk: 200, study: 1800}});
+  await start(db, {callerIsAnonymous: true, mode: "history", tier: "basic"});
+  await call(bs.endSession, db, T0 + sec(20), 1);
+  assert.deepEqual(db.user("u1").tasteTrialQuota, {version: 1, talk: 200, study: 1780});
+  assert.equal(db.user("u1").remainingTime, 1980);
+});
+
+test("a signed-in member never uses leftover trial buckets or trial rate", async () => {
+  const db = dbWith(5000, {tasteTrialQuota: {version: 1, talk: 0, study: 100}});
+  await start(db, {callerIsAnonymous: false, mode: "history", tier: "basic"});
+  assert.equal(db.session("s1").rate, 0.5);
+  assert.equal(db.session("s1").trialBucket, undefined);
+  assert.equal(db.user("u1").remainingTime, 4940);
+  assert.equal(db.user("u1").tasteTrialQuota.study, 100);
+});
+
+test("a split-quota direct Duo call reserves real seconds, not half-rate member seconds", async () => {
+  const db = dbWith(1810, {tasteTrialQuota: {version: 1, talk: 10, study: 1800}});
+  db.docs.set("duo_sessions/duo-test-room", {
+    hostUid: "u1", partnerUid: "u2", isPartnerJoined: true, mode: "direct",
+  });
+  db.docs.set("real_members/u2", {isRealMember: true});
+  const args = {callerIsAnonymous: true, callerIsMember: true, mode: "duo", roomId: "duo-test-room"};
+  const state = await start(db, args);
+  assert.equal(state.leaseUntilMs, T0 + sec(10));
+  assert.equal(db.session("s1").rate, 1);
+  const refresh = await call(bs.refreshSession, db, T0 + sec(4), 1, {callerIsMember: true});
+  assert.equal(refresh.rate, 1);
+  const exhausted = await call(bs.heartbeat, db, T0 + sec(10), 2, {callerIsMember: true});
+  assert.equal(exhausted.status, "ended");
+  assert.equal(db.user("u1").tasteTrialQuota.study, 1800);
+});

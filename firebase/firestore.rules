@@ -152,7 +152,8 @@ service cloud.firestore {
           'taste_trial_granted_at',
           // 서버 세션 장부 필드(billing_session.js). 앱이 쓰면 동시 세션·유예 제한을 우회한다.
           'activeBillingSessionId',
-          'lastGraceAtMs'
+          'lastGraceAtMs',
+          'tasteTrialQuota'
         ])
         && (
           !request.resource.data.keys().hasAny(['parentConsentPending'])
@@ -177,7 +178,8 @@ service cloud.firestore {
             'taste_trial_granted_at',
             // 서버 세션 장부 필드(billing_session.js). 앱이 쓰면 동시 세션·유예 제한을 우회한다.
             'activeBillingSessionId',
-            'lastGraceAtMs'
+            'lastGraceAtMs',
+            'tasteTrialQuota'
           ])
         && (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['parentConsentPending'])

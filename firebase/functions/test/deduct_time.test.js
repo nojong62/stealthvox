@@ -94,3 +94,14 @@ test("missing user returns zero without writes", async () => {
   assert.deepEqual(result, { duplicate: false, before: null, after: 0 });
   assert.equal(db.docs.size, 0);
 });
+
+test("an anonymous split guest cannot use the old shared-balance debit", async () => {
+  const original = {remainingTime: 1800, tasteTrialQuota: {version: 1, talk: 0, study: 1800}};
+  const db = new FakeDb({"users/user-1": original});
+  const refusal = await deductTimeIdempotently({...input(db), anonymousCaller: true});
+  assert.equal(refusal.requiresTrialSession, true);
+  assert.deepEqual(db.docs.get("users/user-1"), original);
+  const member = await deductTimeIdempotently({...input(db), anonymousCaller: false});
+  assert.equal(member.after, 1740);
+  assert.equal(db.docs.get("users/user-1").tasteTrialQuota.study, 1800);
+});

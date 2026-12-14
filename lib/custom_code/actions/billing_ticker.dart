@@ -19,6 +19,7 @@ import 'package:http/http.dart' as http;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '/custom_code/services/study_access.dart';
+import '/custom_code/services/taste_trial.dart';
 import '/custom_code/services/origin_surface_localization.dart';
 import '/custom_code/services/billing_session_client.dart';
 import '/custom_code/services/secure_ai_gateway.dart';
@@ -587,7 +588,7 @@ class BillingTicker with WidgetsBindingObserver {
   /// Duo 통화를 서버 세션으로 과금할 수 있는가(스위치 켜짐 + 로그인 + 체험 아님).
   /// 회원 여부는 화면이 따로 거른다(비회원은 몫이 없어 옛 경로로 둔다).
   bool get duoServerAvailable =>
-      BillingServerFlag.enabled &&
+      (BillingServerFlag.enabled || TasteTrial.splitActive) &&
       _currentUid() != null &&
       !StudyTrialSession.active;
 
@@ -637,7 +638,7 @@ class BillingTicker with WidgetsBindingObserver {
 
   /// 서버 방식을 쓸 조건: 스위치 켜짐 + 과금 대상(게스트·체험 아님) + 로그인.
   bool _shouldUseServer() =>
-      BillingServerFlag.enabled && !_billingSuppressed && _currentUid() != null;
+      (BillingServerFlag.enabled || TasteTrial.splitActive) && !_billingSuppressed && _currentUid() != null;
 
   /// 시험에서 로그인 계정·엔진·서버 보고 통로를 바꿔 끼운다(운영에서는 쓰지 않는다).
   @visibleForTesting
@@ -761,7 +762,9 @@ class BillingTicker with WidgetsBindingObserver {
   }
 
   void _onServerRemaining(int premiumSeconds) {
-    FFAppState().remainingTime = premiumSeconds;
+    FFAppState().remainingTime =
+        TasteTrial.updateQuotaPresentation(_engine?.mode ?? _sessionMode, premiumSeconds)
+            ?? premiumSeconds;
     remainingSecondsNotifier.value = premiumSeconds;
   }
 
@@ -773,6 +776,14 @@ class BillingTicker with WidgetsBindingObserver {
   }
 
   void _onServerExhausted(String reason) {
+    final mode = _engine?.mode ?? _sessionMode;
+    final trialTotal = TasteTrial.updateQuotaPresentation(mode, 0);
+    if (trialTotal != null) {
+      FFAppState().remainingTime = trialTotal;
+      remainingSecondsNotifier.value = trialTotal;
+      _onServerTerminated('trial_${TasteTrial.bucketForMode(mode)}_used');
+      return;
+    }
     _serverModeActive = false;
     _paused = true;
     // 서버가 "잔액 없음"을 확정했다. 화면에 남은 옛 값이 소진 판정을 되돌리지 않게 맞춘다.
@@ -886,6 +897,10 @@ class BillingTicker with WidgetsBindingObserver {
   /// 서버가 이 모드를 받지 않거나 엔진을 만들 수 없다. 세션이 없으므로 옛 방식으로
   /// 넘어가도 이중 과금이 없다.
   void _fallBackToLegacy() {
+    if (TasteTrial.splitActive) {
+      _onServerTerminated('start_failed');
+      return;
+    }
     _addBillingLog('[BILLING] server unavailable → legacy engine');
     _serverModeActive = false;
     _openSegment('server_fallback');

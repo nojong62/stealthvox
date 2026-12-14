@@ -42,6 +42,7 @@ import '/custom_code/services/system_ui_language.dart';
 import '/custom_code/services/duo_board_push_service.dart';
 import '/custom_code/services/duo_board_host_presence.dart';
 import 'duo_board_sheet.dart';
+import '/custom_code/services/duo_board_service.dart';
 import 'duo_web_match_entry.dart';
 
 import 'package:purchases_flutter/purchases_flutter.dart';
@@ -644,7 +645,7 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
             child: _buildSegment(
               label: 'Duo Board',
               highlighted: false,
-              onTap: _openDuoBoardAsGuest,
+              onTap: _openDuoBoard,
             ),
           ),
           const SizedBox(width: 5),
@@ -1411,21 +1412,46 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _openDuoBoardAsGuest() async {
-    final claim = await showDuoBoardSheet(
-      context,
-      showInactivePosts: true,
-    );
-    // 비회원 초대 버튼은 익명에게만 보이므로 로비(회원)에는 올 일이 없다.
-    if (!mounted || claim == null || claim.startGuestHost) return;
-    await DuoBoardHostPresence.instance.prepareForIncomingInvite(claim.roomId);
-    if (!mounted) return;
-    FFAppState().isGuestSession = true;
-    FFAppState().inviterUid = claim.ownerUid;
-    FFAppState().duoRoomId = claim.roomId;
-    FFAppState().pendingInviteType = 'duo';
-    FFAppState().update(() {});
-    if (mounted) context.pushReplacementNamed('StealthRoom');
+  bool _duoBoardOpen = false;
+
+  Future<void> _openDuoBoard() async {
+    if (_duoBoardOpen) return;
+    _duoBoardOpen = true;
+    try {
+      while (mounted) {
+        final claim = await showDuoBoardSheet(
+          context,
+          showInactivePosts: true,
+          // Lobby already owns the language settings. The server checks
+          // everyone's remaining time when publishing an invitation.
+          beforeGuestWrite: () async => true,
+        );
+        if (!mounted || claim == null) return;
+        final app = FFAppState();
+        if (claim.startGuestHost) {
+          DuoGuestHostLaunch.request(origin: DuoBoardWriteOrigin.lobby);
+          app.isGuestSession = false;
+          app.inviterUid = '';
+          app.duoRoomId = '';
+          app.pendingInviteType = '';
+          app.update(() {});
+          final fromComposer = await context.pushNamed<bool>('StealthRoom');
+          if (!mounted || fromComposer != true) return;
+          continue;
+        }
+        await DuoBoardHostPresence.instance.prepareForIncomingInvite(claim.roomId);
+        if (!mounted) return;
+        app.isGuestSession = true;
+        app.inviterUid = claim.ownerUid;
+        app.duoRoomId = claim.roomId;
+        app.pendingInviteType = 'duo';
+        app.update(() {});
+        context.pushReplacementNamed('StealthRoom');
+        return;
+      }
+    } finally {
+      _duoBoardOpen = false;
+    }
   }
 
   /// 로비 본문 한 벌. 세로가 짧을 때 통째로 스크롤에 담기 위해 갈라 뒀다.

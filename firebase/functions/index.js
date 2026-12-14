@@ -434,8 +434,12 @@ exports.deductRemainingTime = functions.https.onCall(async (data, context) => {
     uid,
     seconds,
     requestId,
+    anonymousCaller: context.auth.token?.firebase?.sign_in_provider === "anonymous",
     serverTimestamp: () => admin.firestore.FieldValue.serverTimestamp(),
   });
+  if (result.requiresTrialSession) {
+    throw new functions.https.HttpsError("failed-precondition", "Use a mode-specific trial session.");
+  }
 
   functions.logger.info("deductRemainingTime", {
     uid: uid,

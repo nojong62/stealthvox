@@ -23,8 +23,11 @@ class IntroFaqCopy {
   /// [질문, 답] 순서. 화면에 이 순서대로 펼쳐 쓴다.
   final List<List<String>> items;
 
-  static IntroFaqCopy forSystemLocale() {
-    final code = PlatformDispatcher.instance.locale.languageCode.toLowerCase();
+  static IntroFaqCopy forSystemLocale() =>
+      forLanguageCode(PlatformDispatcher.instance.locale.languageCode);
+
+  static IntroFaqCopy forLanguageCode(String languageCode) {
+    final code = languageCode.toLowerCase();
     final copy = _copies[code] ?? _copies['en']!;
     final voiceHelp =
         DuoOriginalVoiceHelp.forLanguage(systemUiLanguageNameForCode(code));
@@ -58,7 +61,7 @@ class IntroFaqCopy {
       ],
       [
         'Can I talk with a friend who speaks another language?',
-        'Invite them with Duo. You can each speak your own language, and the AI interprets. If you both use the same language, the call switches to a direct call where you can hear each other’s voices. If you’re both members, you each pay your own fees. If your friend isn’t a member, the inviting member pays for both.',
+        'Invite them with Duo. You can each speak your own language, and the AI interprets. If you both use the same language, the call switches to a direct call where you can hear each other’s voices. Membership doesn’t affect how time is deducted: if both people have time left, they split the cost equally. If only one person has time left, the full cost is deducted from that person’s balance.',
       ],
       [
         'Build a foundation in everyday language with Duo direct calls.',
@@ -100,7 +103,7 @@ class IntroFaqCopy {
       ],
       [
         '다른 언어를 쓰는 친구와도 대화할 수 있나요?',
-        'Duo로 친구를 초대하면 각자 자기 언어로 말하고 AI가 통역합니다. 두 사람의 대화 언어가 같으면 서로의 목소리를 직접 듣는 직접 통화로 바뀝니다. 요금은 회원끼리면 각자 내고, 상대가 비회원이면 초대한 회원이 함께 냅니다.',
+        'Duo로 친구를 초대하면 각자 자기 언어로 말하고 AI가 통역합니다. 두 사람의 대화 언어가 같으면 서로의 목소리를 직접 듣는 직접 통화로 바뀝니다. 회원 여부와 상관없이, 두 사람 모두 잔여시간이 있으면 통화 요금이 각자의 잔여시간에서 절반씩 차감됩니다. 한 사람만 잔여시간이 있으면 그 사람의 잔여시간에서 전부 차감됩니다.',
       ],
       [
         'Duo 직접 통화로 나만의 생활 외국어 기초를 만드세요.',
@@ -142,7 +145,7 @@ class IntroFaqCopy {
       ],
       [
         '違う言語を話す友だちとも会話できますか？',
-        'Duo で友だちを招待すると、それぞれ自分の言語で話し、AI が通訳します。二人が同じ言語で会話する場合は、お互いの声を直接聞ける通話に切り替わります。二人とも会員なら、それぞれ自分の分を支払います。相手が非会員なら、招待した会員が二人分を支払います。',
+        'Duo で友だちを招待すると、それぞれ自分の言語で話し、AI が通訳します。二人が同じ言語で会話する場合は、お互いの声を直接聞ける通話に切り替わります。会員かどうかに関係なく、二人とも利用時間が残っていれば、通話分はそれぞれの残り時間から半分ずつ差し引かれます。一人だけに残り時間がある場合は、その人の残り時間から通話分のすべてが差し引かれます。',
       ],
       [
         'Duoの直接通話で、自分らしい日常会話の基礎を作りましょう。',
@@ -184,7 +187,7 @@ class IntroFaqCopy {
       ],
       [
         '能和说其他语言的朋友对话吗？',
-        '用 Duo 邀请朋友后，你们可以各自说自己的语言，由 AI 口译。如果两人使用相同的语言交谈，就会切换为能直接听到彼此声音的通话。如果两人都是会员，各自支付自己的费用；如果对方不是会员，则由邀请方会员支付两人费用。',
+        '用 Duo 邀请朋友后，你们可以各自说自己的语言，由 AI 口译。如果两人使用相同的语言交谈，就会切换为能直接听到彼此声音的通话。扣除时长与是否为会员无关：如果双方都有剩余时长，则各扣一半；如果只有一方有剩余时长，则全部从该方扣除。',
       ],
       [
         '通过 Duo 直接通话，打下属于自己的日常外语基础。',
@@ -226,7 +229,7 @@ class IntroFaqCopy {
       ],
       [
         '¿Puedo hablar con un amigo que habla otro idioma?',
-        'Invítalo con Duo. Cada uno habla su propio idioma y la IA interpreta. Si habláis el mismo idioma, la llamada cambia a una llamada directa en la que podéis oíros. Si ambos sois miembros, cada uno paga lo suyo. Si tu amigo no es miembro, el miembro que lo invitó paga por los dos.',
+        'Invítalo con Duo. Cada uno habla su propio idioma y la IA interpreta. Si habláis el mismo idioma, la llamada cambia a una llamada directa en la que podéis oíros. La deducción de tiempo no depende de si sois miembros. Si a ambos os queda tiempo, se descuenta la mitad del coste de la llamada del saldo de cada uno. Si solo a uno le queda tiempo, se descuenta todo de su saldo.',
       ],
       [
         'Crea tus propias bases para desenvolverte en el día a día con las llamadas directas de Duo.',
@@ -268,7 +271,7 @@ class IntroFaqCopy {
       ],
       [
         'Puis-je parler avec un ami qui parle une autre langue ?',
-        'Invitez-le avec Duo. Chacun parle sa propre langue et l’IA interprète. Si vous utilisez la même langue pour discuter, l’appel passe en appel direct et vous pouvez entendre vos voix respectives. Si vous êtes tous les deux membres, chacun paie sa part. Si votre ami n’est pas membre, le membre qui l’a invité paie pour vous deux.',
+        'Invitez-le avec Duo. Chacun parle sa propre langue et l’IA interprète. Si vous utilisez la même langue pour discuter, l’appel passe en appel direct et vous pouvez entendre vos voix respectives. Le temps est décompté de la même façon pour les membres et les non-membres. Si vous avez tous les deux du temps restant, la moitié du coût de l’appel est déduite du solde de chacun. Si une seule personne a du temps restant, la totalité est déduite de son solde.',
       ],
       [
         'Posez les bases de votre langue du quotidien avec les appels directs Duo.',
@@ -310,7 +313,7 @@ class IntroFaqCopy {
       ],
       [
         'Kann ich mit einem Freund sprechen, der eine andere Sprache spricht?',
-        'Lade ihn mit Duo ein. Jeder spricht seine eigene Sprache, die KI dolmetscht. Sprecht ihr dieselbe Sprache, wechselt der Anruf zu einem Direktanruf, bei dem ihr euch gegenseitig hört. Seid ihr beide Mitglieder, zahlt jeder selbst. Ist dein Freund kein Mitglied, zahlt das einladende Mitglied für euch beide.',
+        'Lade ihn mit Duo ein. Jeder spricht seine eigene Sprache, die KI dolmetscht. Sprecht ihr dieselbe Sprache, wechselt der Anruf zu einem Direktanruf, bei dem ihr euch gegenseitig hört. Ob ihr Mitglieder seid, spielt keine Rolle. Habt ihr beide noch Zeitguthaben, wird die Hälfte der Gesprächskosten vom jeweiligen Guthaben abgezogen. Hat nur eine Person noch Zeitguthaben, wird der gesamte Betrag von ihrem Guthaben abgezogen.',
       ],
       [
         'Leg mit Duo-Direktanrufen den Grundstein für deine eigene Alltagssprache.',
@@ -352,7 +355,7 @@ class IntroFaqCopy {
       ],
       [
         'क्या दूसरी भाषा बोलने वाले दोस्त से बात कर सकते हैं?',
-        'Duo से दोस्त को आमंत्रित करें। आप दोनों अपनी-अपनी भाषा में बोल सकते हैं और AI अनुवाद करता है। अगर आप दोनों एक ही भाषा में बात करते हैं, तो कॉल सीधे कॉल में बदल जाती है, जिसमें आप एक-दूसरे की आवाज़ सुन सकते हैं। अगर आप दोनों सदस्य हैं, तो हर कोई अपना शुल्क देता है। अगर आपका दोस्त सदस्य नहीं है, तो आमंत्रित करने वाला सदस्य दोनों का शुल्क देता है।',
+        'Duo से दोस्त को आमंत्रित करें। आप दोनों अपनी-अपनी भाषा में बोल सकते हैं और AI अनुवाद करता है। अगर आप दोनों एक ही भाषा में बात करते हैं, तो कॉल सीधे कॉल में बदल जाती है, जिसमें आप एक-दूसरे की आवाज़ सुन सकते हैं। समय की कटौती सदस्यता पर निर्भर नहीं करती। अगर दोनों के पास समय बचा है, तो कॉल का आधा शुल्क हर व्यक्ति के बचे हुए समय से कटता है। अगर सिर्फ़ एक के पास समय बचा है, तो पूरा शुल्क उसी के बचे हुए समय से कटता है।',
       ],
       [
         'Duo डायरेक्ट कॉल के साथ रोज़मर्रा की भाषा में अपनी मज़बूत नींव बनाइए।',
@@ -394,7 +397,7 @@ class IntroFaqCopy {
       ],
       [
         'Можно ли говорить с другом, который говорит на другом языке?',
-        'Пригласите его через Duo. Каждый говорит на своём языке, а ИИ переводит. Если вы оба общаетесь на одном языке, звонок переключается на прямой, и вы слышите голоса друг друга. Если вы оба участники, каждый платит за себя. Если друг не участник, пригласивший его участник платит за двоих.',
+        'Пригласите его через Duo. Каждый говорит на своём языке, а ИИ переводит. Если вы оба общаетесь на одном языке, звонок переключается на прямой, и вы слышите голоса друг друга. Списание времени не зависит от того, являются ли собеседники участниками. Если время осталось у обоих, стоимость звонка в минутах делится пополам. Если время осталось только у одного, вся стоимость списывается с его остатка.',
       ],
       [
         'Заложите основу для повседневного общения на иностранном языке с помощью прямых звонков Duo.',
@@ -436,7 +439,7 @@ class IntroFaqCopy {
       ],
       [
         'Posso conversar com um amigo que fala outro idioma?',
-        'Convide-o pelo Duo. Cada um fala o próprio idioma e a IA interpreta. Se vocês conversarem no mesmo idioma, a chamada muda para uma chamada direta, em que podem ouvir a voz um do outro. Se ambos forem membros, cada um paga o próprio uso. Se a outra pessoa não for membro, o membro que a convidou paga pelos dois.',
+        'Convide-o pelo Duo. Cada um fala o próprio idioma e a IA interpreta. Se vocês conversarem no mesmo idioma, a chamada muda para uma chamada direta, em que podem ouvir a voz um do outro. O tempo descontado não depende de vocês serem membros. Se os dois ainda tiverem tempo, metade do custo da chamada será descontada do saldo de cada um. Se só uma pessoa tiver tempo, o custo total será descontado do saldo dela.',
       ],
       [
         'Crie uma base para se comunicar no dia a dia com as chamadas diretas do Duo.',
@@ -478,7 +481,7 @@ class IntroFaqCopy {
       ],
       [
         'Posso parlare con un amico che parla un’altra lingua?',
-        'Invitalo con Duo. Ognuno parla la propria lingua e l’IA fa da interprete. Se parlate la stessa lingua, la chiamata passa a una chiamata diretta in cui potete sentirvi. Se siete entrambi membri, ognuno paga per sé. Se l’altra persona non è membro, il membro che l’ha invitata paga per entrambi.',
+        'Invitalo con Duo. Ognuno parla la propria lingua e l’IA fa da interprete. Se parlate la stessa lingua, la chiamata passa a una chiamata diretta in cui potete sentirvi. La detrazione del tempo non dipende dal fatto che siate membri. Se entrambi avete tempo residuo, metà del costo della chiamata viene detratta dal saldo di ciascuno. Se solo una persona ha tempo residuo, l’intero costo viene detratto dal suo saldo.',
       ],
       [
         'Crea le basi per parlare ogni giorno con le chiamate dirette di Duo.',
@@ -520,7 +523,7 @@ class IntroFaqCopy {
       ],
       [
         'Kan ik praten met een vriend die een andere taal spreekt?',
-        'Nodig die uit met Duo. Ieder spreekt de eigen taal en de AI tolkt. Spreken jullie tijdens het gesprek dezelfde taal, dan schakelt het gesprek over op een direct gesprek waarin je elkaars stem hoort. Zijn jullie allebei lid, dan betaalt ieder voor zichzelf. Is de ander geen lid, dan betaalt het uitnodigende lid voor jullie allebei.',
+        'Nodig die uit met Duo. Ieder spreekt de eigen taal en de AI tolkt. Spreken jullie tijdens het gesprek dezelfde taal, dan schakelt het gesprek over op een direct gesprek waarin je elkaars stem hoort. Of jullie lid zijn, maakt niet uit. Hebben jullie allebei nog tijd over, dan wordt bij ieder de helft van de gesprekskosten van het tijdtegoed afgetrokken. Heeft maar één persoon tijd over, dan wordt het hele bedrag van diens tijdtegoed afgetrokken.',
       ],
       [
         'Leg met directe Duo-gesprekken de basis voor je eigen dagelijkse taalgebruik.',

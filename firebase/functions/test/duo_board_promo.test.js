@@ -120,3 +120,17 @@ test("published balance gates every account combination equally", async () => {
     assert.equal(await reason(), "host_no_time");
   }
 });
+
+test("study allowance is never available for a guest Duo board request", async () => {
+  const docs = {
+    "users/a": {remainingTime: 1800, tasteTrialQuota: {version: 1, talk: 0, study: 1800}},
+    "users/b": {remainingTime: 60},
+    "taste_trial_users/a": {},
+  };
+  const pair = {requesterUid: "a", ownerUid: "b", requesterTrialRequired: true, ownerTrialRequired: false};
+  const get = key => ({exists: Object.hasOwn(docs, key), data: () => docs[key]});
+  const reason = () => _test.boardPairTimeBlockReason({get}, {doc: key => key}, pair);
+  assert.equal(await reason(), "requester_no_time");
+  docs["users/a"].tasteTrialQuota.talk = 1;
+  assert.equal(await reason(), null);
+});

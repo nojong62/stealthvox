@@ -2381,8 +2381,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         unawaited(_restoreBoardHostRoom());
         return;
       }
-      if (_amIHost && DuoGuestHostLaunch.consume()) {
-        unawaited(_startGuestHostInvite());
+      final boardWrite = _amIHost ? DuoGuestHostLaunch.consume() : null;
+      if (boardWrite != null) {
+        unawaited(_startGuestHostInvite(boardWrite));
         return;
       }
       final String? pendingRoomId = _resolveGuestRoomId();
@@ -7115,13 +7116,25 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   /// 📣 [PROMO] 비회원이 Intro 게시판에서 "비회원으로 초대 올리기"를 눌러
   /// 들어온 자리. 방식 선택·초대 방법 선택을 건너뛰고 만능 통역 방을 연 뒤
   /// 곧장 주제 입력 창을 띄운다. 올리지 않고 닫으면 Intro로 돌아간다.
-  Future<void> _startGuestHostInvite() async {
-    // 비회원은 로비에서 언어를 고른 적이 없을 수 있다. 게스트와 같은 규칙으로
-    // 폰 언어를 대화 언어로 잡는다.
-    _normalizeGuestLangs();
+  Future<void> _startGuestHostInvite(DuoBoardWriteOrigin origin) async {
+    final fromLobby = origin == DuoBoardWriteOrigin.lobby;
+    if (!fromLobby) _normalizeGuestLangs();
     final posted = await _shareInviteCode(
         forcedMode: kDuoModeInterpreter, guestBoard: true);
     if (!mounted) return;
+    if (fromLobby) {
+      await _finalizeDuoSession(
+          posted ? 'guest_host_posted' : 'guest_host_cancelled');
+      if (!mounted || _exitForDeferredDuoInvite()) return;
+      // The Lobby page is still on the stack. Return to its board instead
+      // of leaving the user on the Duo mode-selection screen.
+      if (Navigator.canPop(context)) {
+        context.pop(true);
+      } else {
+        context.goNamed('Lobby');
+      }
+      return;
+    }
     if (posted) {
       // 올린 뒤에는 방에서 기다리지 않는다. 방과 글은 그대로 두고(게시 중인
       // 방은 정리에서 지우지 않는다) 게시판 첫 화면으로 돌아간다. 요청을

@@ -1,5 +1,6 @@
 import '/custom_code/services/secure_ai_gateway.dart';
 // Automatic FlutterFlow imports
+import '/custom_code/services/taste_trial.dart';
 import '/backend/backend.dart';
 import '/backend/schema/structs/index.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
@@ -357,10 +358,17 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
         StealthRoomMaster.exitCurrentMode?.call();
       }
       if (!mounted) return;
+      // A trial Duo exit can push the Study Room while saving. Do not dismiss
+      // the newly opened route as if it were an overlay over the old call.
+      if (reason == 'trial_talk_used') {
+        final notice = TasteTrial.quotaNotice(reason);
+        if (notice != null) TasteTrial.showNotice(context, notice);
+        return;
+      }
       dismissRoutesAbove(context);
       showBillingBlockedNotice(
         context,
-        message: _surfaceCopy[serverTerminationMessageKey(reason)],
+        message: TasteTrial.quotaNotice(reason) ?? _surfaceCopy[serverTerminationMessageKey(reason)],
         offerStore: false,
       );
     } finally {

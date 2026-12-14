@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const trialQuota = require("./taste_trial_quota");
 
 function deductionDocumentId(uid, requestId) {
   return crypto.createHash("sha256")
@@ -16,6 +17,7 @@ async function deductTimeIdempotently({
   seconds,
   requestId,
   serverTimestamp,
+  anonymousCaller = false,
 }) {
   const userRef = db.doc(`users/${uid}`);
   const markerRef = requestId
@@ -25,7 +27,11 @@ async function deductTimeIdempotently({
   return db.runTransaction(async tx => {
     const markerSnap = markerRef ? await tx.get(markerRef) : null;
     const userSnap = await tx.get(userRef);
-    const current = userSnap.exists ? userSnap.data().remainingTime : null;
+    const data = userSnap.exists ? userSnap.data() : {};
+    const current = data.remainingTime ?? null;
+    if (anonymousCaller && trialQuota.readQuota(data[trialQuota.FIELD])) {
+      return {requiresTrialSession: true, duplicate: false, before: null, after: 0};
+    }
 
     if (markerSnap && markerSnap.exists) {
       return {

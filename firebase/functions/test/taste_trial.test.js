@@ -6,7 +6,7 @@ const {
 
 // 트랜잭션까지 흉내 내는 아주 작은 가짜 Firestore.
 function fakeDb(docs = {}) {
-  const ref = (path) => ({path});
+  const ref = (path) => ({path, get: async () => ({exists: docs[path] !== undefined, data: () => docs[path]})});
   return {
     docs,
     doc: ref,
@@ -108,4 +108,33 @@ test("time is never taken from an account that signed up", async () => {
   const r = await grantTasteTrial({db, uid: "b", deviceKey: KEY, serverTimestamp: ts});
   assert.equal(r.reason, "device_used");
   assert.equal(db.docs["users/a"].remainingTime, 3600);
+});
+test("split grant is opt-in, resumes without topping up and moves both buckets", async () => {
+  const db = fakeDb({});
+  const args = {db, deviceKey: KEY, serverTimestamp: ts, splitEnabled: true, splitCapable: true};
+  const first = await grantTasteTrial({...args, uid: "a"});
+  assert.deepEqual(first.trialQuota, {version: 1, talk: 1800, study: 1800});
+  db.docs["users/a"].tasteTrialQuota.talk = 0;
+  db.docs["users/a"].remainingTime = 1800;
+  const same = await grantTasteTrial({...args, uid: "a"});
+  assert.equal(same.granted, false);
+  assert.equal(same.trialQuota.talk, 0);
+  const olderClient = await grantTasteTrial({...args, uid: "a", splitCapable: false});
+  assert.equal(olderClient.reason, "update_required");
+  const moved = await grantTasteTrial({...args, uid: "b"});
+  assert.deepEqual(moved.trialQuota, {version: 1, talk: 0, study: 1800});
+  assert.equal(db.docs["users/a"].remainingTime, 0);
+  assert.equal(db.docs["users/a"].tasteTrialQuota.study, 0);
+  assert.equal(db.docs["users/b"].remainingTime, 1800);
+  assert.equal(db.docs[`signup_bonus_devices/${KEY}`].uid, "b");
+});
+
+test("enabling split for a previously used phone never restores consumed minutes", async () => {
+  const db = fakeDb({});
+  const args = {db, uid: "a", deviceKey: KEY, serverTimestamp: ts};
+  await grantTasteTrial(args);
+  db.docs["users/a"].remainingTime = 500;
+  const migrated = await grantTasteTrial({...args, splitEnabled: true, splitCapable: true});
+  assert.deepEqual(migrated.trialQuota, {version: 1, talk: 0, study: 500});
+  assert.equal(migrated.remainingTime, 500);
 });
