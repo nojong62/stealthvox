@@ -122,6 +122,7 @@ class TasteTrial {
     ).httpsCallable('startTasteTrial').call(<String, dynamic>{
       'deviceId': deviceId,
       'trialQuotaVersion': 1,
+      'trialSplitNewOnlyVersion': 1,
     });
     final data = Map<String, dynamic>.from(result.data as Map);
     final out = TasteStartResult(
