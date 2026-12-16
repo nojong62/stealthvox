@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>비회원 무료 체험 · StealthVox Admin</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bar">
+    <a href="index.html">회원 관리</a>
+    <strong>비회원 무료 체험</strong>
+    <span id="who" class="muted"></span>
+    <button id="signOut" class="ghost" hidden>로그아웃</button>
+  </header>
+  <main>
+    <section id="gate" class="card center" hidden>
+      <p>관리자 구글 계정으로 로그인하세요.</p>
+      <button id="signIn">Google로 로그인</button>
+      <p id="gateMsg" class="error" role="alert"></p>
+    </section>
+    <section id="console" hidden>
+      <form id="range" class="inline">
+        <label>시작일 <input id="startDate" type="date" required></label>
+        <label>종료일 <input id="endDate" type="date" required></label>
+        <button id="run" type="submit">조회</button>
+      </form>
+      <p class="muted">한국 표준시 · 최초 체험 시작일 기준 · 최대 31일</p>
+      <p id="status" role="status" aria-live="polite"></p>
+      <div id="results" hidden>
+        <div class="card" style="overflow-x:auto">
+          <table>
+            <caption>날짜별 체험 시작 건수 (기기당 한 번)</caption>
+            <thead><tr><th scope="col">날짜</th><th scope="col">시작 건수</th></tr></thead>
+            <tbody id="daily"></tbody>
+          </table>
+        </div>
+        <div class="card" style="overflow-x:auto;margin-top:12px">
+          <table>
+            <caption>체험별 시간</caption>
+            <thead><tr><th scope="col">시작 시각</th><th scope="col">상태</th><th scope="col">총 사용</th><th scope="col">총 잔여</th><th scope="col">통화 잔여</th><th scope="col">공부방 잔여</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </div>
+      <p class="muted">기존 통합 체험은 총 사용·잔여만 표시합니다. 분리형도 통합형에서 전환됐을 수 있어, 통화·공부방은 각각의 현재 잔여만 표시합니다. 가입 전환이나 사용 중인 세션은 시간이 확정되지 않아 표시하지 않습니다.</p>
+    </section>
+  </main>
+  <script type="module" src="trials.js"></script>
+</body>
+</html>

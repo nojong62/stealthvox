@@ -116,6 +116,7 @@ exports.adminSetTestAccount = adminOps.adminSetTestAccount;
 exports.adminAdjustTime = adminOps.adminAdjustTime;
 exports.adminSetBlocked = adminOps.adminSetBlocked;
 exports.adminSetHold = adminOps.adminSetHold;
+exports.adminListTasteTrials = require("./admin_taste_trials").createAdminTasteTrials(admin);
 
 // 공부방 체험 (인트로 버튼). firebase/functions/study_trial.js
 const studyTrial = require("./study_trial").createStudyTrial({admin});
