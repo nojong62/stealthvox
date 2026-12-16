@@ -129,12 +129,16 @@ test("split grant is opt-in, resumes without topping up and moves both buckets",
   assert.equal(db.docs[`signup_bonus_devices/${KEY}`].uid, "b");
 });
 
-test("enabling split for a previously used phone never restores consumed minutes", async () => {
+test("enabling split keeps existing guest time shared on resume and account transfer", async () => {
   const db = fakeDb({});
   const args = {db, uid: "a", deviceKey: KEY, serverTimestamp: ts};
   await grantTasteTrial(args);
   db.docs["users/a"].remainingTime = 500;
-  const migrated = await grantTasteTrial({...args, splitEnabled: true, splitCapable: true});
-  assert.deepEqual(migrated.trialQuota, {version: 1, talk: 0, study: 500});
-  assert.equal(migrated.remainingTime, 500);
+  const resumed = await grantTasteTrial({...args, splitEnabled: true, splitCapable: true});
+  assert.deepEqual(resumed, {granted: false, resumed: true, remainingTime: 500});
+  assert.equal(db.docs["users/a"].tasteTrialQuota, undefined);
+  const moved = await grantTasteTrial({...args, uid: "b", splitEnabled: true, splitCapable: true});
+  assert.deepEqual(moved, {granted: false, resumed: true, remainingTime: 500});
+  assert.equal(db.docs["users/b"].tasteTrialQuota, undefined);
+  assert.equal(db.docs["users/a"].remainingTime, 0);
 });

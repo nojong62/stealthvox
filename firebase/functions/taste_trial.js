@@ -52,11 +52,7 @@ async function grantTasteTrial({db, uid, deviceKey, serverTimestamp, splitEnable
     const unsupported = {granted: false, resumed: false, remainingTime: 0, reason: "update_required"};
     if (markerSnap.exists) {
       if (existingQuota && !splitCapable) return unsupported;
-      let allowance = existingQuota;
-      if (!allowance && splitEnabled && splitCapable && !existingUser.activeBillingSessionId) {
-        allowance = quota.migrateQuota(current);
-        tx.set(userRef, {[quota.FIELD]: allowance, remainingTime: quota.quotaTotal(allowance)}, {merge: true});
-      }
+      const allowance = existingQuota;
       return {
         granted: false, resumed: true,
         remainingTime: allowance ? quota.quotaTotal(allowance) : current,
@@ -82,8 +78,7 @@ async function grantTasteTrial({db, uid, deviceKey, serverTimestamp, splitEnable
       if (old.activeBillingSessionId) {
         return {granted: false, resumed: false, remainingTime: 0, reason: "trial_session_active"};
       }
-      const allowance = oldQuota || (splitEnabled && splitCapable
-        ? quota.migrateQuota(balanceOf(old)) : null);
+      const allowance = oldQuota;
       const updated = allowance ? quota.quotaTotal(allowance)
         : current + Math.max(0, balanceOf(old));
       tx.set(oldRef, {
@@ -172,8 +167,10 @@ function createTasteTrial({admin}) {
         throw new HttpsError("permission-denied", "This account is restricted.");
       }
       const store = db();
-      const splitCapable = (request.data || {}).trialQuotaVersion === quota.VERSION;
-      const setting = splitCapable ? await store.doc("app_config/taste_trial").get() : null;
+      const data = request.data || {};
+      const splitCapable = data.trialQuotaVersion === quota.VERSION;
+      const splitNewOnly = splitCapable && data.trialSplitNewOnlyVersion === 1;
+      const setting = splitNewOnly ? await store.doc("app_config/taste_trial").get() : null;
       const splitEnabled = Boolean(setting && setting.exists &&
         setting.data().splitQuotaEnabled === true);
       const result = await grantTasteTrial({db: store, uid, deviceKey, serverTimestamp,
