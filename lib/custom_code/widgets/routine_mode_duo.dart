@@ -1,3 +1,5 @@
+import '/custom_code/services/ai_duo_reply_transport.dart';
+import '/custom_code/services/openai_connection_pool.dart';
 import '/custom_code/services/taste_trial.dart';
 import '/custom_code/services/secure_ai_gateway.dart';
 // Automatic FlutterFlow imports
@@ -13,6 +15,13 @@ import 'package:flutter/material.dart';
 // DO NOT REMOVE OR MODIFY THE CODE ABOVE!
 
 import 'dart:async';
+import '/custom_code/services/ai_board_invite.dart';
+import '/custom_code/services/ai_duo_interpreter_turns.dart';
+import '/custom_code/services/ai_duo_voice_level.dart';
+import '/custom_code/services/ai_duo_barge_in.dart';
+import '/custom_code/services/ai_duo_listening_copy.dart';
+import '/custom_code/services/ai_duo_study_policy.dart';
+import '/custom_code/services/guest_funnel.dart';
 import '/custom_code/services/duo_exit_history.dart';
 import 'dart:convert';
 import 'dart:developer' as developer;
@@ -20,6 +29,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:record/record.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
@@ -99,6 +109,8 @@ import '/custom_code/services/duo_guest_handoff.dart';
 import 'duo_guest_study_page.dart';
 import 'duo_board_sheet.dart';
 import '/custom_code/services/duo_board_host_presence.dart';
+import '/custom_code/services/duo_board_human_preference.dart';
+import '/custom_code/services/duo_board_preference.dart';
 import '/custom_code/services/duo_board_service.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import '/custom_code/services/duo_history_handoff_ticket.dart';
@@ -798,7 +810,9 @@ class RoutineModeDuo extends StatefulWidget {
     this.roomId,
     this.hostRoomId,
     this.hostHistoryPath,
+    this.aiBoardSession,
   });
+  final AiBoardSession? aiBoardSession;
   final double? width;
   final double? height;
   final String? roomId;
@@ -820,6 +834,38 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   // ============================================================================
   String _openAiKey = "";
   bool _isConversationActive = false;
+  final List<AiDuoContextLine> _aiDuoContext = [];
+  // Text that both sides actually heard; never archive microphones or TTS.
+  final List<AiDuoContextLine> _aiDuoStudyLines = [];
+  String? _aiDuoStudyOwner;
+  bool _aiDuoBeganAsTrial = false;
+  var _aiDuoStarted = false;
+  Timer? _aiDuoLimit;
+  bool _aiDuoTurnBusy = false;
+  String? _aiDuoPendingSpeech;
+  String? _aiDuoCarryoverSpeech;
+  bool _aiDuoReplyWasInterrupted = false;
+  bool _aiDuoReplyUnavailable = false;
+  bool _aiDuoReadyForSpeech = false;
+  static const _qaDuoPcmEnabled =
+      foundation.kDebugMode && bool.fromEnvironment('SV_INTERNAL_DUO_PCM_QA');
+  Timer? _qaDuoPcmTimer;
+  bool _qaDuoPcmFeeding = false;
+
+  bool _aiDuoBargingIn = false;
+  bool _aiDuoPlaybackLive = false;
+  bool _aiDuoTtsPriming = false;
+  bool _aiDuoYieldedToSpeech = false;
+  int _aiDuoInputSerial = 0;
+  final _aiDuoBargeIn = AiDuoBargeIn();
+
+  void Function()? _aiDuoActualPlayback;
+  DateTime? _aiDuoQuietSpeechAt;
+  final Map<String, double> _aiDuoBufferedVoiceLevels = {};
+  bool get _isAiDuo => widget.aiBoardSession != null;
+  bool get _aiDuoActive =>
+      mounted && !_isExiting && widget.aiBoardSession?.expired == false &&
+      _myUid.isNotEmpty && FirebaseAuth.instance.currentUser?.uid == _myUid;
 
   // ── 🆕 [직접 대화] 모드 상태 ─────────────────────────────────────────────
   // 기본값은 **직접 대화**다. 초대 팝업이 이 값으로 열리므로, 호스트가 아무것도
@@ -1079,7 +1125,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       _interpRetryTimer == null &&
       _hasConversationPartner &&
       !_isExiting &&
-      _useInterpWebrtc &&
+      (_useInterpWebrtc || _isAiDuo) &&
       !_interpCaptureLive &&
       !_interpStarting;
 
@@ -2075,6 +2121,10 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   /// 대답하니 **정확히 그 순간에 겹친다.** 게스트 발화 두 건이 그렇게 사라졌고
   /// (`started=2 ended=1`), 호스트에는 한 글자도 안 갔다.
   void _closeInterpGate(String reason) {
+    if (_qaDuoPcmEnabled && !_isAiDuo && reason == 'tts_playing') {
+      _lgDuo('[QA-DUO-PCM]', 'receiver_pcm_begin_utc_ms=${DateTime.now().millisecondsSinceEpoch}');
+    }
+    if (_isAiDuo && reason == 'tts_playing') _aiDuoActualPlayback?.call();
     _interpGateReopenTimer?.cancel();
     _interpGateReopenTimer = null;
     final stt = _interpStt;
@@ -2248,6 +2298,29 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   /// 마무리하면서 읽은 값. 화면 이동 쪽이 이어서 쓴다 — 마무리가 끝난 뒤에는
   /// `FFAppState`가 달라져 있을 수 있어, 그때 다시 읽으면 다른 길로 간다.
   bool _exitWasInviteGuest = false;
+
+  String? _humanPreferenceRoom;
+  DuoBoardHumanPreference? _humanPreference;
+  DuoBoardHumanPreference? _humanBoardPreference() {
+    final room = _duoSessionRef?.id;
+    if (_amIHost || room == null) return null;
+    if (_humanPreferenceRoom != room) {
+      _humanPreferenceRoom = room;
+      _humanPreference = null;
+    }
+    return _humanPreference ??= DuoBoardHumanPreference.claim(room);
+  }
+
+  void _noteHumanBoardSpeech() {
+    final preference = _humanBoardPreference();
+    if (preference != null && preference.markAcceptedLocalSpeech()) {
+      DuoBoardPreference.record(
+        event: 'first_speech', kind: 'human',
+        language: preference.language, topic: 'unspecified',
+      );
+    }
+  }
+
   Timer? _guestBackgroundExitTimer;
   DateTime? _guestBackgroundedAt;
   bool _activeCallNetworkProbed = false;
@@ -2374,16 +2447,36 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       reason: _amIHost ? 'duo_host' : 'duo_guest',
     );
     BillingTicker.instance.balanceGraceActive.addListener(_onGuestBalanceGrace);
+    if (_qaDuoPcmEnabled && !_isAiDuo) {
+      _qaDuoPcmTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+        if (!_amIHost && _interpReady && !_qaDuoPcmFeeding) {
+          unawaited(_runQaDuoPcmFixture());
+        }
+      });
+    }
 
+    final aiSession = widget.aiBoardSession;
+    if (aiSession != null) {
+      _duoMode = kDuoModeInterpreter;
+      _resolvedDuoMode = kDuoModeInterpreter;
+      _interpTransport = kDuoInterpTransportFirestore;
+      _isPartnerOnline = true;
+      _isConversationActive = true;
+      _invitePulse.stop();
+      _aiDuoLimit = Timer(aiSession.remaining, () {
+        if (mounted) unawaited(_handleAutoSaveAndExit('ai_duo_limit'));
+      });
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if ((widget.hostRoomId ?? '').isNotEmpty) {
         DuoGuestHostLaunch.consume();
         unawaited(_restoreBoardHostRoom());
         return;
       }
-      final boardWrite = _amIHost ? DuoGuestHostLaunch.consume() : null;
+      final boardWrite = _amIHost ? DuoGuestHostLaunch.consumeWithSource() : null;
       if (boardWrite != null) {
-        unawaited(_startGuestHostInvite(boardWrite));
+        unawaited(_startGuestHostInvite(boardWrite.$1, boardWrite.$2));
         return;
       }
       final String? pendingRoomId = _resolveGuestRoomId();
@@ -2405,6 +2498,284 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         unawaited(_loadInvitedMode(pendingRoomId));
       }
     });
+  }
+
+
+  Future<void> _prepareAiDuo() async {
+    if (!_aiDuoActive || _openAiKey.isEmpty || _aiDuoStarted) return;
+    _aiDuoStarted = true;
+    final caller = FirebaseAuth.instance.currentUser;
+    _aiDuoBeganAsTrial = caller?.isAnonymous == true && TasteTrial.active;
+    if (caller != null && (!caller.isAnonymous || _aiDuoBeganAsTrial)) {
+      _aiDuoStudyOwner = caller.uid;
+    }
+    await _startInterpreterCapture('ai_duo');
+  }
+
+  Future<String?> _requestAiDuoReply({
+    required String slot,
+    required String topic,
+    required String partnerLanguage,
+    required String message,
+    required List<AiDuoContextLine> context,
+    required bool Function() isCurrent,
+  }) async {
+    final messages = [
+      {
+        'role': 'system',
+        'content': buildAiDuoSystemPrompt(
+          slot: slot, replyLanguage: partnerLanguage, topic: topic,
+        ),
+      },
+      ...context.map((line) => {
+        'role': line.fromAi ? 'assistant' : 'user',
+        'content': line.text,
+      }),
+      {'role': 'user', 'content': message},
+    ];
+    // Same persistent HTTP connection and SSE used by Circle Talk.
+    final client = OpenAiConnectionPool.instance.client;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      if (!isCurrent()) return null;
+      final fallback = attempt == 1;
+      final stopwatch = Stopwatch()..start();
+      final budget = Duration(milliseconds: fallback ? 3500 : 5400);
+      final request = http.Request(
+        'POST', SecureAiGateway.openAiUri('/v1/chat/completions'),
+      )..headers.addAll({
+          'Authorization': 'Bearer $_openAiKey',
+          'Content-Type': 'application/json; charset=utf-8',
+        });
+      request.body = jsonEncode({
+        if (fallback) ...{'model': 'gpt-4o-mini', 'max_tokens': 100}
+        else ...{...kDuoLiveTranslationModelOptions, 'max_completion_tokens': 256},
+        'stream': true,
+        'messages': messages,
+      });
+      var abandoned = false;
+      try {
+        final response = await client.send(request).then((response) {
+          if (abandoned) unawaited(response.stream.listen((_) {}).cancel());
+          return response;
+        }).timeout(budget);
+        _lgDuo('[AI-DUO]', 'reply_sse_status=${response.statusCode} attempt=$attempt');
+        if (response.statusCode == 200) {
+          final reply = await readAiDuoReplyStream(
+            response.stream, isCurrent: isCurrent, budget: budget - stopwatch.elapsed,
+          );
+          if (reply != null || !isCurrent()) return reply;
+        } else {
+          await response.stream.listen((_) {}).cancel();
+          if (response.statusCode != 408 && response.statusCode != 429 &&
+              response.statusCode < 500) return null;
+        }
+      } on TimeoutException {
+        abandoned = true;
+        _lgDuo('[AI-DUO]', 'reply_sse_timeout attempt=$attempt');
+      } on http.ClientException {
+        abandoned = true;
+        _lgDuo('[AI-DUO]', 'reply_sse_transport_error attempt=$attempt');
+      }
+    }
+    return null;
+  }
+
+  void _rememberAiDuoLine(String text, {required bool fromAi}) {
+    _aiDuoContext.add(AiDuoContextLine(text, fromAi: fromAi));
+    if (_aiDuoContext.length > 8) _aiDuoContext.removeAt(0);
+  }
+
+  Future<void> _processAiDuoSpeech(String original) async {
+    final session = widget.aiBoardSession!;
+    if (!_aiDuoActive || !_aiDuoReadyForSpeech) return;
+    if (_aiDuoTurnBusy) {
+      _aiDuoPendingSpeech = joinAiDuoSpeech(_aiDuoPendingSpeech, original);
+      _lgDuo('[AI-DUO]', 'next_turn_queued');
+      return;
+    }
+    setState(() {
+      _aiDuoTurnBusy = true;
+      _aiDuoQuietSpeechAt = null;
+      _aiDuoReplyUnavailable = false;
+    });
+    final sw = Stopwatch()..start();
+    var heard = joinAiDuoSpeech(_aiDuoCarryoverSpeech, original);
+    _aiDuoCarryoverSpeech = null;
+    _aiDuoReplyWasInterrupted = false;
+    final first = session.acceptFirstVoice(recognized: true, typed: false);
+    if (first) _lgDuo('[AI-DUO]', 'first_microphone_utterance_accepted');
+    try {
+      await Future<void>.delayed(const Duration(milliseconds: 320));
+      final listening = Stopwatch()..start();
+      while (_aiDuoActive && _interpMicPhase == InterpMicPhase.speaking &&
+          listening.elapsed < const Duration(seconds: 5)) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      if (!_aiDuoActive) return;
+      if (_interpMicPhase == InterpMicPhase.speaking) {
+        _aiDuoCarryoverSpeech = heard;
+        return;
+      }
+      if (_aiDuoPendingSpeech != null) {
+        heard = joinAiDuoSpeech(heard, _aiDuoPendingSpeech!);
+        _aiDuoPendingSpeech = null;
+      }
+      final inputSerial = _aiDuoInputSerial;
+      final reply = await _requestAiDuoReply(
+        slot: session.invite.slot,
+        topic: session.invite.title,
+        partnerLanguage: _myListenLang(),
+        message: heard,
+        context: List<AiDuoContextLine>.unmodifiable(_aiDuoContext),
+        isCurrent: () => _aiDuoActive && _aiDuoInputSerial == inputSerial &&
+            _interpMicPhase != InterpMicPhase.speaking &&
+            _aiDuoPendingSpeech == null,
+      );
+      if (!_aiDuoActive) return;
+      if (_aiDuoInputSerial != inputSerial && _aiDuoPendingSpeech == null) {
+        final handoff = Stopwatch()..start();
+        while (_aiDuoActive && _aiDuoPendingSpeech == null &&
+            handoff.elapsed < const Duration(milliseconds: 950)) {
+          await Future<void>.delayed(const Duration(milliseconds: 80));
+        }
+      }
+      if (!_aiDuoActive) return;
+      if (_aiDuoPendingSpeech != null || _interpMicPhase == InterpMicPhase.speaking) {
+        _aiDuoCarryoverSpeech = heard;
+        _lgDuo('[AI-DUO]', 'reply_deferred_for_active_human_turn');
+        return;
+      }
+      if (reply == null) {
+        setState(() => _aiDuoReplyUnavailable = true);
+        _lgDuo('[AI-DUO]', 'reply_missing');
+        return;
+      }
+      _rememberGenerated(reply);
+      var played = false;
+      await _speakPartner(reply, onPlaybackStart: () {
+        played = true;
+        session.noteReplyPlayback();
+        _lgDuo('[AI-DUO]', 'reply_audio_started elapsed_ms=${sw.elapsedMilliseconds}');
+      });
+      if (!_aiDuoActive) return;
+      if (!played) {
+        if (_aiDuoYieldedToSpeech) {
+          _aiDuoCarryoverSpeech = heard;
+        } else {
+          setState(() => _aiDuoReplyUnavailable = true);
+        }
+        return;
+      }
+      _rememberAiDuoLine(heard, fromAi: false);
+      if (!_aiDuoReplyWasInterrupted) {
+        _rememberAiDuoLine(reply, fromAi: true);
+        if (_aiDuoStudyOwner != null && _aiDuoStudyLines.length < 480) {
+          _aiDuoStudyLines.addAll([
+            AiDuoContextLine(heard, fromAi: false),
+            AiDuoContextLine(reply, fromAi: true),
+          ]);
+        }
+      }
+    } catch (error) {
+      if (_aiDuoActive) setState(() => _aiDuoReplyUnavailable = true);
+      _lgDuo('[AI-DUO]', 'turn_failed type=${error.runtimeType}');
+    } finally {
+      if (mounted && !_isExiting) {
+        setState(() => _aiDuoTurnBusy = false);
+      } else {
+        _aiDuoTurnBusy = false;
+      }
+      _setInterpPartnerPhase(InterpPartnerPhase.idle);
+      final pending = _aiDuoPendingSpeech;
+      _aiDuoPendingSpeech = null;
+      if (pending != null && _aiDuoActive) {
+        unawaited(_processAiDuoSpeech(pending));
+      }
+    }
+  }
+
+  Future<void> _saveAiDuoPractice() async {
+    final caller = FirebaseAuth.instance.currentUser;
+    if (caller == null || _aiDuoStudyLines.isEmpty) return;
+    final uid = caller.uid;
+    final retention = aiDuoStudyRetention(
+      callOwner: _aiDuoStudyOwner,
+      currentOwner: uid,
+      isAnonymous: caller.isAnonymous,
+      beganAsTrial: _aiDuoBeganAsTrial,
+    );
+    if (retention == null) return;
+    final db = FirebaseFirestore.instance;
+    final history = db.collection('users').doc(uid).collection('chat_history').doc();
+    final batch = db.batch();
+    final ended = DateTime.now();
+    final lines = List<AiDuoContextLine>.of(_aiDuoStudyLines);
+    batch.set(history, {
+      'created_at': FieldValue.serverTimestamp(),
+      'last_active': FieldValue.serverTimestamp(),
+      'last_message_time': FieldValue.serverTimestamp(),
+      'last_message': lines.last.text,
+      'room_name': 'Duo Connect Mode',
+      'is_pinned': false,
+      'msg_count': lines.length,
+      'native_lang': _myNative(),
+      'target_lang': _myTarget(),
+      'practice_partner_kind': 'ai',
+      if (retention == AiDuoStudyRetention.trial)
+        TasteTrial.duoEndedAtField: FieldValue.serverTimestamp(),
+      ...historyDraftSeed(),
+    });
+    for (var index = 0; index < lines.length; index++) {
+      final line = lines[index];
+      batch.set(history.collection('messages').doc(), {
+        'role': line.fromAi ? 'SYSTEM' : 'HOST',
+        'original_text': line.text,
+        'translated_text': '',
+        'created_at': Timestamp.fromDate(ended.add(Duration(microseconds: index))),
+        'source_lang': line.fromAi ? _myListenLang() : _myNative(),
+        'speaker_role': line.fromAi ? 'PARTNER' : 'HOST',
+        'speaker_seq': index,
+      });
+    }
+    await batch.commit();
+    _myHistoryRef = history;
+    _historyMessageCount = lines.length;
+    _lgDuo('[AI-DUO]', 'practice_saved type=${retention.name} lines=${lines.length}');
+  }
+
+  Future<void> _finishAiDuo(AiBoardSession session) async {
+    _isExiting = true;
+    _isConversationActive = false;
+    _aiDuoLimit?.cancel();
+    _aiDuoContext.clear();
+    _aiDuoPendingSpeech = null;
+    _aiDuoCarryoverSpeech = null;
+    _aiDuoPlaybackLive = false;
+    _aiDuoBargeIn.start();
+    _aiDuoActualPlayback = null;
+    _closeInterpGate('ai_duo_exit');
+    ++_interpGeneration;
+    final stt = _interpStt;
+    _interpStt = null;
+    _interpTts?.stopAll(reason: 'ai_duo_exit');
+    _stopDuoBilling();
+
+    Future<void> bounded(String step, Future<Object?> Function() run) async {
+      try {
+        await run().timeout(const Duration(seconds: 4));
+      } catch (error) {
+        _lgDuo('[AI-DUO]', 'close_step=$step type=${error.runtimeType}');
+      }
+    }
+
+    await Future.wait<void>([
+      bounded('microphone', () async { await _stopInterpreterCapture('ai_duo_exit'); return null; }),
+      bounded('transcription', () async { await stt?.dispose(); return null; }),
+      bounded('billing', () async { await BillingTicker.instance.endSession(); return null; }),
+      bounded('admission', () => AiBoardInvites.finish(session)),
+      bounded('practice', () async { await _saveAiDuoPractice(); return null; }),
+    ]);
+    _aiDuoStudyLines.clear();
   }
 
   Future<void> _restoreBoardHostRoom() async {
@@ -2471,6 +2842,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
   @override
   void dispose() {
+    _aiDuoLimit?.cancel();
+    _qaDuoPcmTimer?.cancel();
     DuoBrain.clearContext();
     if (StealthRoomMaster.saveAndExitCurrentMode == _handleAutoSaveAndExit) {
       StealthRoomMaster.saveAndExitCurrentMode = null;
@@ -2528,6 +2901,12 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_isAiDuo) {
+      if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+        unawaited(_handleAutoSaveAndExit('ai_duo_background'));
+      }
+      return;
+    }
     if (!FFAppState().isGuestSession) return;
 
     if (state == AppLifecycleState.paused ||
@@ -2641,6 +3020,10 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         //   특정 설치본을 가리키므로, 운영 배포에서 무조건 남길 값은 아니다.
         //   WebRTC 검증이 끝나면 진단 게이트 뒤로 넣거나 지운다.
         //   실패해도 통화와 무관하므로 조용히 넘어간다.
+        if (_isAiDuo) {
+          unawaited(_prepareAiDuo());
+          return;
+        }
         unawaited(_logInstallationId());
         // 🧊 [DUO-ICE] TURN 자격증명을 통화 버튼 전에 미리 받아 둔다. 서버가 한동안 놀면 첫
         //   호출이 4~6초 걸려, 통화 시작 때 부르면 그만큼 연결이 늦거나 TURN 없이 붙는다.
@@ -3660,6 +4043,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       //   세기를 못 잰 발화(null)는 통과시킨다 — 모르는 것으로 사람 말을
       //   버리지 않는다.
       final double? rmsDbfs = _utteranceRms?.rmsDbfsOf(itemId);
+
       // 🔉 [LEVEL-SCOPE] 2초를 넘긴 발화에는 세기 게이트를 대지 않는다.
       //   2026-09-16 실기기에서 이 게이트가 버린 것은 전부 2.1초 이상의
       //   사람 말이었고(게스트 3/3, 호스트 2/7), 환청은 하나도 없었다.
@@ -3800,6 +4184,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     // 💾 [ORIGIN-PCM] **여기서는 담지 않는다.** 소리는 게이트 앞
     //   (`onUtteranceClosed`)에서 이미 담았다 — 실시간 판정이 버린 발화의
     //   소리까지 남겨야 통화 후 재전사가 원본을 근거로 삼을 수 있다.
+    // A debug text injection has no PCM-backed STT result.
+    if (pcmResult != null) _noteHumanBoardSpeech();
     final int seq = ++_directSeq;
     final DateTime spokenAt = _directSpeechStartedAt ?? DateTime.now();
     _directSpeechStartedAt = null;
@@ -4107,6 +4493,14 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       );
       socket.onSpeechStarted = () {
         if (generation != _interpGeneration) return;
+        if (_isAiDuo && !_aiDuoPlaybackLive && (_interpStt?.audioGateOpen ?? false)) {
+          _aiDuoInputSerial++;
+          if (_aiDuoTtsPriming) {
+            _aiDuoYieldedToSpeech = true;
+            _interpTts?.stopAll(reason: 'ai_duo_wait_for_user');
+            _lgDuo('[AI-DUO]', 'pending_playback_yielded_to_human');
+          }
+        }
         _interpSpeechStartedAt = DateTime.now();
         _utteranceRms?.beginUtterance();
         // 🎧 서버의 speech_started는 왕복을 거쳐 **소리보다 늦게** 온다.
@@ -4125,7 +4519,16 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         final DuoCapturedUtterance? spoken =
             _interpSocketPcm?.commitSpeech(itemId);
         if (spoken != null) {
-          _stashDuoPcm(DuoSttResult(
+          if (_isAiDuo && itemId.isNotEmpty) {
+            final actual = aiDuoStrongestSpeechDbfs(spoken.pcm, spoken.sampleRate);
+            if (actual != null) {
+              _aiDuoBufferedVoiceLevels[itemId] = actual;
+              if (_aiDuoBufferedVoiceLevels.length > 12) {
+                _aiDuoBufferedVoiceLevels.remove(_aiDuoBufferedVoiceLevels.keys.first);
+              }
+            }
+          }
+          if (!_isAiDuo) _stashDuoPcm(DuoSttResult(
             utteranceId: spoken.utteranceId,
             // 글자는 아직 없다. 창고는 소리만 본다.
             text: '',
@@ -4136,7 +4539,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           ));
           // 🌐 [INTERP-ORIGIN] 판정이 아직이면 이 소리를 들고 있는다. 이제
           //   소켓 갈래에도 되들을 소리가 생겼다.
-          if (kDuoInterpOriginCheck &&
+          if (!_isAiDuo && kDuoInterpOriginCheck &&
               !OriginLanguageSession.instance.settled) {
             _interpOriginProbe = spoken;
             _interpOriginProbeUttId = spoken.utteranceId;
@@ -4606,7 +5009,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       _interpAutoStartAttempted = false;
       return;
     }
-    if (!await _audioRecorder.hasPermission()) {
+    final aiMicGranted = !_isAiDuo || (await Permission.microphone.request()).isGranted;
+    if (!mounted || _isExiting) return;
+    if (!aiMicGranted || !await _audioRecorder.hasPermission()) {
       _lgDuo('⚠️ [INTERP-LIVE]', 'start_blocked reason=no_mic_permission');
       if (mounted) setState(() => _interpStartFailed = true);
       _setInterpMicPhase(InterpMicPhase.ended);
@@ -4625,7 +5030,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     _setInterpMicPhase(InterpMicPhase.preparing);
     BillingTicker.instance.resumeFromActivity('duo_mic_start');
     try {
-      await (_originalVoiceConsent ??= _askOriginalVoiceConsent());
+      if (!_isAiDuo) {
+        await (_originalVoiceConsent ??= _askOriginalVoiceConsent());
+      }
       if (!mounted || _isExiting) return;
       final bool sttReady = await _ensureInterpreterStt();
       if (!sttReady) {
@@ -4683,6 +5090,18 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       // 마지막 줄에서 연다. 이 줄이 곧 화면이 밝아지는 순간이다.
       _openInterpGate('capture_started');
       _noteInterpStartSucceeded();
+      if (_isAiDuo && !_billingStarted) {
+        final billing = BillingTicker.instance;
+        billing.setSessionIdentifiers();
+        billing.setRate(billingRateFor(VoiceTierSession.active));
+        billing.logMode('duo');
+        billing.start();
+        billing.resume();
+        resetBillingIdle();
+        _billingStarted = true;
+        _aiDuoReadyForSpeech = true;
+        _lgDuo('[AI-DUO]', 'waiting_for_human_first_turn');
+      }
       _lgDuo(
           '[INTERP-LIVE]',
           'capture_started reason=$reason gen=$generation role=$_myRole '
@@ -4900,7 +5319,70 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   /// **두 마이크 경로가 공유한다** — `record`(기존)든 WebRTC 탭(새것)이든
   /// 조각이 도착한 뒤의 처리는 한 글자도 달라선 안 된다. 그래야 실기기에서
   /// 견줄 때 "마이크만 바뀌었다"가 참이 된다.
-  void _feedInterpreterPcm(Uint8List bytes, int generation) {
+  void _interruptAiDuoPlayback(Uint8List onset, int generation) {
+    if (!_aiDuoActive || _aiDuoBargingIn || !_aiDuoPlaybackLive) return;
+    _aiDuoBargingIn = true;
+    _aiDuoReplyWasInterrupted = true;
+    _aiDuoPlaybackLive = false;
+    _interpTts?.stopAll(reason: 'ai_duo_human_interrupt');
+    _setInterpPartnerPhase(InterpPartnerPhase.idle);
+    _lgDuo('[AI-DUO]', 'playback_interrupted_by_microphone');
+    unawaited(Future<void>.delayed(const Duration(milliseconds: 140), () {
+      if (generation == _interpGeneration && _aiDuoActive) {
+        _interpGateReopenTimer?.cancel();
+        _openInterpGate('ai_duo_barge_in');
+        if (_interpStt?.audioGateOpen == true) {
+          _interpStt?.appendAudio(onset);
+        }
+      }
+      _aiDuoBargingIn = false;
+    }));
+  }
+
+  Future<void> _runQaDuoPcmFixture() async {
+    if (!_qaDuoPcmEnabled || _isAiDuo || _amIHost || !_interpReady || _qaDuoPcmFeeding) return;
+    _qaDuoPcmFeeding = true;
+    try {
+      final folder = await getApplicationDocumentsDirectory();
+      final file = File('${folder.path}/sv_qa_duo_guest_24k.pcm');
+      if (!await file.exists()) return;
+      final size = await file.length();
+      if (size < 960 || size > 480000 || size.isOdd) {
+        await file.delete();
+        return;
+      }
+      final fixture = await file.readAsBytes();
+      await file.delete();
+      final generation = _interpGeneration;
+      if (!_interpReady || _isExiting) return;
+      const tick = Duration(milliseconds: 40);
+      const frameBytes = kStealthVoxSttSampleRate * 2 * 40 ~/ 1000;
+      _lgDuo('[QA-DUO-PCM]', 'guest_fixture_begin_utc_ms=${DateTime.now().millisecondsSinceEpoch}');
+      final clock = Stopwatch()..start();
+      var index = 0;
+      for (var i = 0; i < fixture.length; i += frameBytes) {
+        if (!mounted || _isExiting || generation != _interpGeneration) return;
+        final end = math.min(fixture.length, i + frameBytes);
+        _feedInterpreterPcm(Uint8List.sublistView(fixture, i, end), generation, qaFixture: true);
+        final remaining = (++index * tick.inMilliseconds) - clock.elapsedMilliseconds;
+        if (remaining > 0) await Future<void>.delayed(Duration(milliseconds: remaining));
+      }
+      _lgDuo('[QA-DUO-PCM]', 'guest_fixture_end_utc_ms=${DateTime.now().millisecondsSinceEpoch}');
+      final silence = Uint8List(frameBytes);
+      for (var i = 0; i < 48; i++) {
+        if (!mounted || _isExiting || generation != _interpGeneration) return;
+        _feedInterpreterPcm(silence, generation, qaFixture: true);
+        await Future<void>.delayed(tick);
+      }
+    } catch (error) {
+      _lgDuo('[QA-DUO-PCM]', 'fixture_failed type=${error.runtimeType}');
+    } finally {
+      _qaDuoPcmFeeding = false;
+    }
+  }
+
+  void _feedInterpreterPcm(Uint8List bytes, int generation, {bool qaFixture = false}) {
+    if (_qaDuoPcmEnabled && _qaDuoPcmFeeding && !qaFixture) return;
     if (bytes.isEmpty || generation != _interpGeneration) return;
     final stt = _interpStt;
     // 🎙️ [SOCKET-PCM] **문보다 앞에 선다.** 소켓 갈래는 PCM을 앱에 안 남기므로
@@ -4924,6 +5406,10 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       stt.appendAudio(bytes);
     } else {
       _aecProbe.addDuringTts(bytes);
+      if (_isAiDuo && _aiDuoPlaybackLive && !_aiDuoBargingIn) {
+        final onset = _aiDuoBargeIn.observeMic(bytes);
+        if (onset != null) _interruptAiDuoPlayback(onset, generation);
+      }
     }
   }
 
@@ -4963,7 +5449,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     _interpCapture = null;
     if (capture != null) {
       await capture.stop();
-      BillingTicker.instance.resumeFromActivity('duo_mic_stop');
+      if (!_isAiDuo) BillingTicker.instance.resumeFromActivity('duo_mic_stop');
       _lgDuo('[INTERP-STT]', 'mic_closed reason=$reason');
     }
     // 📢 [PARTNER-ECHO] 앞 통화에서 상대가 낸 문장이 다음 통화까지 남으면
@@ -5076,7 +5562,13 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     final session = _interpStt;
     final int? voicedMs = session?.utteranceVoicedMsOf(itemId);
     final String voicedSrc = session?.utteranceVoicedSourceOf(itemId) ?? 'none';
-    final double? rmsDbfs = _utteranceRms?.rmsDbfsOf(itemId);
+    final liveRms = _utteranceRms?.rmsDbfsOf(itemId);
+    final bufferedRms = _isAiDuo ? _aiDuoBufferedVoiceLevels.remove(itemId) : null;
+    final double? rmsDbfs = bufferedRms != null && (liveRms == null || bufferedRms > liveRms)
+        ? bufferedRms : liveRms;
+    if (_isAiDuo && bufferedRms != null) {
+      _lgDuo('[AI-DUO]', 'voice_level live=${_fmtDb(liveRms)} buffered=${_fmtDb(bufferedRms)}');
+    }
     // 받아들이든 버리든 숫자를 남긴다. **전사문은 싣지 않는다** — 문턱을
     // 다시 잡을 근거는 이 숫자뿐이고, 숫자만으로 충분하다.
     _lgDuo(
@@ -5118,6 +5610,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     //   세기를 못 잰 발화(null)는 통과시킨다 — 모르는 것으로 사람 말을
     //   버리지 않는다.
     if (belowLevelGate(rmsDbfs, minDbfs: kDuoMinUtteranceRmsDbfs)) {
+      if (_isAiDuo && mounted) setState(() => _aiDuoQuietSpeechAt = DateTime.now());
       _lgDuo(
           '[INTERP-DROP]',
           'reason=${DuoDropReason.lowLevel} item=$itemId '
@@ -5193,6 +5686,11 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       if (_incomingQueue.isNotEmpty) _drainIncoming();
       return;
     }
+    _noteHumanBoardSpeech();
+    if (_isAiDuo) {
+      await _processAiDuoSpeech(trimmed);
+      return;
+    }
     await _processRelayPipeline(trimmed, pcmKey: itemId);
   }
 
@@ -5212,6 +5710,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   Future<void> _speakPartner(
     String text, {
     void Function()? onPlaybackStart,
+    bool useDefaultAiVoice = false,
   }) async {
     final String spoken = text.trim();
     if (spoken.isEmpty || _openAiKey.isEmpty) return;
@@ -5230,13 +5729,37 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     lat?.firstTtsChunkCommitted ??= DateTime.now();
     lat?.firstTtsRequestStart ??= DateTime.now();
     if (lat != null) lat.ttsChunks++;
+    final ai = widget.aiBoardSession;
+    final replyLanguage = _myListenLang();
+    // The session pins the character's Chirp 3 HD voice. The requested speech
+    // language is independent and always follows the caller's selection.
+    final usePresetVoice = ai != null && !useDefaultAiVoice;
+    var aiPlaybackBegan = false;
+    if (ai != null) {
+      _aiDuoYieldedToSpeech = false;
+      if (_interpMicPhase == InterpMicPhase.speaking) {
+        _aiDuoYieldedToSpeech = true;
+        return;
+      }
+      _aiDuoTtsPriming = true;
+      _aiDuoActualPlayback = () {
+        if (aiPlaybackBegan || !_aiDuoActive) return;
+        aiPlaybackBegan = true;
+        _aiDuoTtsPriming = false;
+        _aiDuoBargeIn.start();
+        _aiDuoPlaybackLive = true;
+        onPlaybackStart?.call();
+      };
+    }
     final utterance = adapter.speak(TtsRequest(
+      aiInviteSessionId: usePresetVoice ? ai.sessionId : null,
+      aiInviteVoice: usePresetVoice ? ai.invite.voice : null,
       text: spoken,
       voiceId: kInterpreterPartnerTtsVoice,
       speakerType: TtsSpeakerType.system,
       turnId: 'duo-partner-${++_interpTtsTurnSeq}',
       generationId: _interpGeneration,
-      language: _myListenLang(),
+      language: replyLanguage,
       playbackCategory: 'duo_partner',
       // 🎚️ [INTERP-PREROLL] 0.75초 → 0.5초. 모든 턴에 붙는 고정 비용이라
       //   여기를 줄이는 것이 체감에 가장 곧다. 값은 새로 지어낸 것이 아니라
@@ -5246,7 +5769,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     unawaited(utterance.firstAudio.then((_) {
       lat?.firstTtsAudioReady ??= DateTime.now();
       lat?.playbackStart ??= DateTime.now();
-      onPlaybackStart?.call();
+      if (ai == null) onPlaybackStart?.call();
     }).catchError((Object _) {}));
     try {
       await utterance.done.timeout(const Duration(seconds: 30));
@@ -5261,6 +5784,15 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     // 재생이 어떻게 끝났든(정상·타임아웃·실패) 게이트는 반드시 다시 열린다.
     // 여기서 빠지면 마이크가 영원히 닫힌 채 화면만 밝아 보인다.
     _scheduleInterpGateReopen('tts_finished');
+    if (ai != null) {
+      _aiDuoActualPlayback = null;
+      _aiDuoPlaybackLive = false;
+      _aiDuoTtsPriming = false;
+      if (!aiPlaybackBegan && !_aiDuoYieldedToSpeech && usePresetVoice && _aiDuoActive) {
+        _lgDuo('[AI-DUO]', 'preset_voice_failed_trying_duo_voice');
+        await _speakPartner(spoken, onPlaybackStart: onPlaybackStart, useDefaultAiVoice: true);
+      }
+    }
   }
 
   /// 🌊 [INTERP-STREAM] 번역을 흘려 받으며 구절이 완성되는 대로 읽는다.
@@ -5824,6 +6356,10 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     //   되돌리려면 이 인자 한 줄을 지우면 된다.
     final sink = DuoInterpPcmPlayer(
       onLog: (tag, msg) => _lgDuo('[INTERP-TTS]$tag', msg),
+      // AI invites do not open a WebRTC audio session. Let Android route
+      // media to the speaker or the currently selected accessory.
+      useSystemMediaRoute: _isAiDuo,
+      onPlaybackPcm: _isAiDuo ? _aiDuoBargeIn.noteFarEnd : null,
     );
     _interpPcmSink = sink;
     final adapter = TtsAdapter(
@@ -6676,6 +7212,27 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           ? _surfaceCopy['interpRetrying']
           : _surfaceCopy['interpMicFailed'];
     }
+    if (_isAiDuo) {
+      final ko = View.of(context).platformDispatcher.locale.languageCode == 'ko';
+      if (_interpPartnerPhase == InterpPartnerPhase.playing) {
+        return ko ? 'AI 말하는 중' : 'AI is speaking';
+      }
+      if (_aiDuoTurnBusy) return ko ? '말을 들었어요 · 답변 준비 중' : 'Heard you · Preparing a reply';
+      if (_aiDuoReplyUnavailable) {
+        return ko ? 'AI가 답하지 못했어요 · 다시 말해 주세요' : 'AI could not reply · Please try again';
+      }
+      final quietAt = _aiDuoQuietSpeechAt;
+      if (_interpReady && quietAt != null &&
+          DateTime.now().difference(quietAt) < const Duration(seconds: 15)) {
+        return ko ? '휴대폰 가까이에서 다시 말해 주세요' : 'Try speaking closer to the phone';
+      }
+      if (_interpReady) {
+        if (widget.aiBoardSession?.hadVoice == false) {
+          return ko ? 'AI \ub300\ud654 \u00b7 \uba3c\uc800 \ub9d0\ud574 \ubcf4\uc138\uc694' : 'AI call \u00b7 You speak first';
+        }
+        return ko ? '듣고 있어요' : 'Listening';
+      }
+    }
     if (_interpPartnerPhase == InterpPartnerPhase.playing) {
       return _surfaceCopy['interpRelaying'];
     }
@@ -6851,6 +7408,12 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           kMessagePcmKeyField: pcmKey.trim(),
       });
       _historyMessageCount++;
+      // Validated incoming transcript, not local transcript or UI/system copy.
+      if (role == 'SYSTEM' && seq != null &&
+          (speakerRole == 'HOST' || (partnerOriginText?.trim().isNotEmpty ?? false)) &&
+          original.trim().isNotEmpty) {
+        _humanBoardPreference()?.markSavedRemoteSpeech();
+      }
       // 나갈 때 만들 한 줄 요약의 재료. 화면에 쓰지 않으므로 그리지 않는다.
       // 저장에 성공한 줄만 담아 실제 히스토리와 어긋나지 않게 한다.
       _rememberSummaryLine(role, defer ? original : target);
@@ -7116,11 +7679,15 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   /// 📣 [PROMO] 비회원이 Intro 게시판에서 "비회원으로 초대 올리기"를 눌러
   /// 들어온 자리. 방식 선택·초대 방법 선택을 건너뛰고 만능 통역 방을 연 뒤
   /// 곧장 주제 입력 창을 띄운다. 올리지 않고 닫으면 Intro로 돌아간다.
-  Future<void> _startGuestHostInvite(DuoBoardWriteOrigin origin) async {
+  Future<void> _startGuestHostInvite(
+    DuoBoardWriteOrigin origin,
+    GuestFunnelSource funnelSource,
+  ) async {
     final fromLobby = origin == DuoBoardWriteOrigin.lobby;
     if (!fromLobby) _normalizeGuestLangs();
     final posted = await _shareInviteCode(
-        forcedMode: kDuoModeInterpreter, guestBoard: true);
+        forcedMode: kDuoModeInterpreter, guestBoard: true,
+        funnelSource: funnelSource);
     if (!mounted) return;
     if (fromLobby) {
       await _finalizeDuoSession(
@@ -7150,13 +7717,13 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
   /// 인트로에서는 언어만 고르면 작성할 수 있다. 무료 시간은 게시할 때
   /// 확인하며, 검사에 실패해도 작성한 주제는 그대로 남긴다.
-  Future<String?> _prepareGuestBoardPublish() async {
+  Future<String?> _prepareGuestBoardPublish(GuestFunnelSource source) async {
     final user = FirebaseAuth.instance.currentUser;
     final copy = TasteTrialCopy.forSystemLocale();
     if (user == null) return copy['failed'];
     if (!user.isAnonymous || TasteTrial.active) return null;
     try {
-      final result = await TasteTrial.start();
+      final result = await TasteTrial.start(funnelSource: source);
       if (result.deviceUsed) return copy['deviceUsed'];
       if (result.remainingSeconds <= 0) return copy['noTime'];
       final app = FFAppState();
@@ -7174,7 +7741,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
   /// 반환값: 비회원 게시판 경로에서 글이 올라갔는가. 다른 경로는 늘 false.
   Future<bool> _shareInviteCode(
-      {String? forcedMode, bool guestBoard = false}) async {
+      {String? forcedMode, bool guestBoard = false,
+      GuestFunnelSource funnelSource = GuestFunnelSource.inApp}) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return false;
     // 🆕 [모드 결정권] 대화 방식은 **초대를 만드는 호스트가 세션당 한 번** 정한다.
@@ -7289,7 +7857,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           historyPath: _myHistoryRef!.path,
           mode: chosenMode,
           directLanguage: _myNative(),
-          beforePublish: _prepareGuestBoardPublish,
+          beforePublish: () => _prepareGuestBoardPublish(funnelSource),
         );
         if (posted && mounted) {
           final schedule = duoBoardLastPostedPushSchedule;
@@ -7298,7 +7866,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
             accent: const Color(0xFFFBBF24),
             title: inviteCopy['guestPostedTitle'],
             detail: schedule != null
-                ? duoBoardPushSlotText(context, schedule)
+                ? duoBoardPushSlotText(schedule)
                 : duoBoardLastPostedPushHours > 0
                     ? DuoBuddyCopy.forSystemLocale().fill(
                         'guestPostedPush', {'n': '$duoBoardLastPostedPushHours'})
@@ -8110,6 +8678,11 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       _sessionFinalization ??= _performFinalizeDuoSession(reason);
 
   Future<void> _performFinalizeDuoSession(String reason) async {
+    final ai = widget.aiBoardSession;
+    if (ai != null) {
+      await _finishAiDuo(ai);
+      return;
+    }
     final finalizeStartedAt = DateTime.now();
     _lgDuo('[DUO-EXIT]', 'finalize reason=$reason');
     if (_isExiting) return;
@@ -8322,6 +8895,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           return history.update({
             'last_message_time': FieldValue.serverTimestamp(),
             'last_active': FieldValue.serverTimestamp(),
+            if (TasteTrial.active)
+              TasteTrial.duoEndedAtField: FieldValue.serverTimestamp(),
           });
         },
         onFailure: (error) => _lgDuo(
@@ -8417,10 +8992,17 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     );
     // 정리 전에 판단한다. 정리가 몇 초 걸리는 사이에 시계가 더 간다.
     _releasePartnerPays();
+    final preference = _humanBoardPreference();
     await _finalizeDuoSession(reason);
+    if (preference != null && preference.markNormalCompletion(reason)) {
+      DuoBoardPreference.record(
+        event: 'session_complete', kind: 'human',
+        language: preference.language, topic: 'unspecified',
+      );
+    }
     // Restore the member's own board post after an incoming call ends.
     try {
-      await DuoBoardHostPresence.instance.resumePausedPostAfterIncomingInvite();
+      if (!_isAiDuo) await DuoBoardHostPresence.instance.resumePausedPostAfterIncomingInvite();
     } catch (error) {
       _lgDuo('[DUO-EXIT]', 'board_resume_failed type=${error.runtimeType}');
     }
@@ -8436,7 +9018,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     if (TasteTrial.active) {
       _clearFinishedDuoInvite();
       if (hasLines) {
-        final choice = await TasteTrial.askExitChoice(context);
+        final choice = await TasteTrial.askExitChoice(context, allowLater: true);
         if (!mounted || _exitForDeferredDuoInvite()) return;
         if (choice == TasteExitChoice.quit) {
           await finalizeDuoHistoryBestEffort(
@@ -8445,7 +9027,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
               '[DUO-EXIT]', 'taste_history_delete_failed type=${error.runtimeType}',
             ),
           );
-        } else {
+        } else if (choice == TasteExitChoice.studyRoom) {
           context.pushNamed(
             'ChatDetail',
             queryParameters: {
@@ -9353,6 +9935,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
   Widget _buildPartnerIndicator() {
     if (!_hasConversationPartner) return const SizedBox.shrink();
+    if (_isAiDuo) return const SizedBox.shrink();
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -9437,7 +10020,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
               const SizedBox(width: 4),
               _buildPartnerIndicator(),
               // 🚩 신고는 상대가 있을 때만. 초대 버튼이 사라진 자리를 쓴다.
-              if (_hasConversationPartner && !_isExiting)
+              if (_hasConversationPartner && !_isExiting && !_isAiDuo)
                 IconButton(
                   icon: const Icon(Icons.outlined_flag_rounded,
                       color: Color(0xFFFCA5A5), size: 22),
@@ -9457,7 +10040,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           //   **`pushNamed`다 — 통화를 끊지 않는다.** 이 화면은 아래에 그대로
           //   살아 있고, 마이크도 릴레이도 돌아간다. 뒤로 나오면 하던 통화가
           //   그 자리에 있다. `goNamed`로 갈아치우면 통화가 끊긴다.
-          _buildStudyRoomPill(),
+          if (!_isAiDuo) _buildStudyRoomPill(),
           const Spacer(),
           // 글자 크기·원어 보기 버튼은 없다. 두 방식 다 화면에 글자를 띄우지
           // 않으므로 조절할 대상 자체가 없다.

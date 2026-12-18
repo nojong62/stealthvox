@@ -34,6 +34,9 @@ import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:flutter/rendering.dart'; // RenderAbstractViewport (읽기 스크롤)
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import '/custom_code/services/practice_speech_endpoint.dart';
+import '/custom_code/services/practice_turn_preparation.dart';
 import 'routine_mode_scenario_talk.dart' show TtsCache;
 import '/custom_code/actions/billing_ticker.dart';
 import '/custom_code/actions/billing_idle_mixin.dart';
@@ -381,23 +384,61 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
 
   bool _isAutoRecording = false;
   Timer? _silenceTimer;
-  int _silenceCounter = 0;
-  int _autoVadElapsedTicks = 0;
   bool _autoVadPollBusy = false;
+  (int, int)? _practicePrefetchedPartner;
+  static const _roleDiagnosticsEnabled =
+      bool.fromEnvironment('ROLE_PRACTICE_DIAGNOSTICS');
+  final _roleDiagClock = Stopwatch();
+  final _roleDiagEvents = <String>[];
+  int? _roleDiagLastVoiceMs;
+
+  void _roleDiag(String event, {int? value}) {
+    if (!_roleDiagnosticsEnabled) return;
+    final row = '${_roleDiagClock.elapsedMilliseconds}ms turn=${currentIndex + 1}'
+        ' $event${value == null ? "" : " ms=$value"}';
+    if (_roleDiagEvents.length == 80) _roleDiagEvents.removeAt(0);
+    _roleDiagEvents.add(row);
+    debugPrint('[RolePracticeDiag] $row');
+  }
+
+  Future<void> _copyRoleDiag() async {
+    final ko = Localizations.localeOf(context).languageCode == 'ko';
+    if (_roleDiagEvents.isEmpty) {
+      _showRoomEntryToast(ko ? '먼저 한 줄을 연습해 주세요.' : 'Practice a line first.');
+      return;
+    }
+    try {
+      await Clipboard.setData(ClipboardData(
+        text: ['StealthVox 285 | Role Practice Timing | no audio or text',
+          ..._roleDiagEvents].join('\n'),
+      ));
+      if (mounted) _showRoomEntryToast(ko ? '진단 로그를 복사했어요.' : 'Diagnostics copied.');
+    } catch (_) {
+      if (mounted) _showRoomEntryToast(ko ? '복사하지 못했어요.' : 'Could not copy diagnostics.');
+    }
+  }
   bool _hasSpoken = false;
 
   // The phone mic is used when Bluetooth SCO management is disabled. The old
   // -25 dBFS threshold could miss normal speech when the phone was farther away.
-  static const double _turnPracticeSpeechDbfs = -40.0;
-  static const int _turnPracticeSilenceTicks = 15; // 1.5 seconds
-  static const int _turnPracticeNoSpeechTicks = 100; // 10 seconds
-  static const int _turnPracticeMaxTicks = 300; // 30-second safety stop
 
   /// 못 만든 이유. null이면 실패한 적이 없다. 카드에 그대로 뜬다.
   String? _mySpeechError;
   // 다시 읽어 달라는 힌트
   bool _showRetryHint = false;
-  int _turnPracticeRetryCount = 0;
+  bool _practiceMicStarting = false;
+  bool _practiceRetrying = false;
+
+  bool _samePracticeTurn(int index, int request) =>
+      mounted &&
+      isPracticeMode &&
+      !isPaused &&
+      _phase == ShadowingPhase.turnPractice &&
+      !_tutorAwaitingStart &&
+      currentIndex == index &&
+      index < _tutorLines.length &&
+      _practicePlaybackRequest == request &&
+      !_isAiTurn(_tutorLines[index]);
 
   // 🆕 [P2-INDICATOR] AI 청크 발화 중 여부 (인디케이터 빛남용)
   bool _aiChunkPlaying = false;
@@ -2703,16 +2744,38 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
         _practicePlaybackRequest == request;
     _partnerVoicePromptInProgress = true;
     try {
+      final candidates = <String, Map<String, dynamic>>{
+        for (final line in _tutorLines)
+          if (_lineRepresentsAi(line) && line[kDuoOriginalVoiceId] is String)
+            line[kDuoOriginalVoiceId] as String: line,
+      };
       final grantReady = _originalVoiceGrantReady;
-      if (grantReady != null && !_tutorLines.any(_canPlayOriginalLine)) {
-        // A cold start can show the practice before Firestore's first result.
-        // Don't wait on direct calls, which never attach a grant listener.
+      if (candidates.isNotEmpty && grantReady != null &&
+          !candidates.values.any(_canPlayOriginalLine)) {
         await grantReady.timeout(const Duration(seconds: 2), onTimeout: () {});
       }
-      if (!mounted || !canStart()) return;
+      if (!canStart()) return;
+      Map<String, dynamic>? confirmed;
+      final available = await hasReadablePracticeOriginal(
+        candidates.values.where(_canPlayOriginalLine),
+        isCurrent: () => canStart() && _canUseOriginalVoice,
+        verifyMedia: (line) async {
+          if (!_canPlayOriginalLine(line)) return false;
+          final packed = await _getOriginalClip(line[kDuoOriginalVoiceId] as String);
+          if (packed == null || !canStart() || !_canPlayOriginalLine(line)) {
+            return false;
+          }
+          if (!await isDuoOriginalVoiceDecodable(packed) ||
+              !canStart() || !_canPlayOriginalLine(line)) return false;
+          confirmed = line;
+          return true;
+        },
+      );
+      if (!canStart()) return;
+      final confirmedLine = confirmed;
       final original = await choosePracticePartnerVoice(
         context,
-        available: _tutorLines.any(_canPlayOriginalLine),
+        available: available && confirmedLine != null && _canPlayOriginalLine(confirmedLine),
         playableUntil: _originalVoicePlaybackDeadline,
       );
       if (original == null || !canStart()) return;
@@ -2748,6 +2811,11 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
     _resumeHistoryFromUserAction();
     if (!mounted || _tutorLines.isEmpty) return;
     currentIndex = 0;
+    if (_roleDiagnosticsEnabled) {
+      _roleDiagEvents.clear();
+      _roleDiagClock..reset()..start();
+      _roleDiag('practice_start');
+    }
     // currentIndex는 화면이 읽는 값이라 여기서 한 번 다시 그린다.
     if (mounted) setState(() {});
     // 목록을 controller로 먼저 맨 위에 되돌린다. 끝까지 내려간 상태에서는
@@ -2770,7 +2838,6 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
       if (mounted) {
         setState(() {
           currentIndex = next;
-          _turnPracticeRetryCount = 0;
           _showRetryHint = false;
         });
         // 🆕 [BOX-34] 완료: 자동 종료 대신 완료 화면 표시
@@ -2782,7 +2849,6 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
     if (mounted)
       setState(() {
         currentIndex = next;
-        _turnPracticeRetryCount = 0;
         _showRetryHint = false;
       });
     WidgetsBinding.instance
@@ -2803,6 +2869,33 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
           _startAutoVADRecording();
         }
       });
+    }
+  }
+
+  Future<void> _prefetchNextPracticePartner(int index, int request) async {
+    if (!_samePracticeTurn(index, request)) return;
+    final next = nextPracticePartnerLine(
+      _tutorLines, index,
+      isPartner: _isAiTurn,
+      hasText: (line) => (line['text'] as String).trim().isNotEmpty,
+    );
+    if (next == null) return;
+    final line = _tutorLines[next];
+    final key = (request, next);
+    if (_practicePrefetchedPartner == key ||
+        (_preferOriginalVoice && _canPlayOriginalLine(line))) return;
+    _practicePrefetchedPartner = key;
+    _roleDiag('ai_prefetch_start');
+    try {
+      final audio = await _getOrFetchPracticeTTS(
+        (line['text'] as String).trim(), _practiceVoiceForLine(line), gemini: true,
+      );
+      if (_samePracticeTurn(index, request)) {
+        _roleDiag(audio == null ? 'ai_prefetch_unavailable' : 'ai_prefetch_ready');
+      }
+    } catch (_) {
+      // Prefetch must not interrupt recording or advance the turn.
+      if (_samePracticeTurn(index, request)) _roleDiag('ai_prefetch_unavailable');
     }
   }
 
@@ -2828,6 +2921,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
     if (mounted) setState(() => _tutorAiSpeaking = true); // 🆕 [BOX-31]
     _resumeHistoryFromUserAction();
     try {
+      _roleDiag('partner_prepare');
       final original = await _practiceOriginalVoice(line);
       if (!current()) {
         unawaited(releaseDuoOriginalVoiceFile(original));
@@ -2838,6 +2932,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
           _practiceOriginalPlaybackFile = original;
           setState(() => line['played_original_voice'] = true);
           await audioPlayer.play(DeviceFileSource(original.path));
+          if (current()) _roleDiag('original_play_started');
           return;
         } catch (_) {
           _releasePracticeOriginalVoice();
@@ -2852,7 +2947,9 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
       if (audio != null) {
         line['ai_audio_bytes'] = audio;
         await audioPlayer.play(BytesSource(audio));
+        if (current()) _roleDiag('ai_play_started');
       } else {
+        _roleDiag('ai_audio_unavailable');
         setState(() => _tutorAiSpeaking = false);
         _nextTurn();
       }
@@ -3126,24 +3223,23 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
   }
 
   Future<void> _startAutoVADRecording() async {
-    if (!mounted || !isPracticeMode || isPaused || _isAutoRecording) return;
-    // 🎫 녹음은 곧 전사(STT) 요청이다.
-    if (!_paidStudySilentlyAllowed('practice_recording')) return;
-    final hasPermission = await appAudioRecorder.hasPermission();
-    if (!hasPermission) return;
-    if (mounted)
-      setState(() {
-        _isAutoRecording = true;
-        if (_phase == ShadowingPhase.turnPractice)
-          _tutorUserRecording = true; // 🆕 [BOX-31]
-      });
-    _hasSpoken = false;
-    _silenceCounter = 0;
-    _autoVadElapsedTicks = 0;
-    _autoVadPollBusy = false;
-    debugPrint('[turnPracticeVAD] my_turn_start index=$currentIndex');
+    final index = currentIndex;
+    final request = _practicePlaybackRequest;
+    if (!_samePracticeTurn(index, request) ||
+        _isAutoRecording || _practiceMicStarting || _practiceRetrying) return;
+    if (!_guardPaidStudy()) return;
+    _roleDiag('mic_start_requested');
+    _practiceMicStarting = true;
     try {
+      final hasPermission = await appAudioRecorder.hasPermission();
+      if (!_samePracticeTurn(index, request)) return;
+      if (!hasPermission) {
+        _roleDiag('mic_permission_denied');
+        _showRoomEntryToast(_surfaceCopy['p3MicRequired']);
+        return;
+      }
       final dir = await getTemporaryDirectory();
+      if (!_samePracticeTurn(index, request)) return;
       final path =
           '${dir.path}/turn_${currentIndex}_${DateTime.now().millisecondsSinceEpoch}.m4a';
       await appAudioRecorder.start(
@@ -3154,10 +3250,25 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
             numChannels: 1),
         path: path,
       );
+      if (!_samePracticeTurn(index, request)) {
+        _discardPracticeAudio(await appAudioRecorder.stop());
+        return;
+      }
+      setState(() {
+        _isAutoRecording = true;
+        _tutorUserRecording = true;
+      });
+      _roleDiagLastVoiceMs = null;
+      _roleDiag('mic_started');
+      _hasSpoken = false;
+      final endpoint = PracticeSpeechEndpoint();
+      final recordingClock = Stopwatch()..start();
+      _autoVadPollBusy = false;
+      debugPrint('[turnPracticeVAD] my_turn_start index=$index');
       _silenceTimer?.cancel();
       _silenceTimer =
           Timer.periodic(const Duration(milliseconds: 100), (timer) async {
-        if (!mounted || !isPracticeMode || !_isAutoRecording) {
+        if (!_samePracticeTurn(index, request) || !_isAutoRecording) {
           timer.cancel();
           return;
         }
@@ -3191,26 +3302,31 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
             return;
           }
 
-          _autoVadElapsedTicks++;
           final amp = await appAudioRecorder.getAmplitude();
-          if (amp.current > _turnPracticeSpeechDbfs) {
-            _hasSpoken = true;
-            _silenceCounter = 0;
-          } else {
-            _silenceCounter++;
+          if (!_samePracticeTurn(index, request) || !_isAutoRecording) return;
+          final outcome = endpoint.add(recordingClock.elapsedMilliseconds, amp.current);
+          if (endpoint.hasSpoken && !_hasSpoken) {
+            _roleDiag('voice_detected');
+            unawaited(_prefetchNextPracticePartner(index, request));
           }
-
-          final reachedSilence =
-              _hasSpoken && _silenceCounter >= _turnPracticeSilenceTicks;
-          final reachedMax =
-              _hasSpoken && _autoVadElapsedTicks >= _turnPracticeMaxTicks;
-          final noSpeech =
-              !_hasSpoken && _autoVadElapsedTicks >= _turnPracticeNoSpeechTicks;
+          _hasSpoken = endpoint.hasSpoken;
+          if (_roleDiagnosticsEnabled && amp.current > -40) {
+            _roleDiagLastVoiceMs = _roleDiagClock.elapsedMilliseconds;
+          }
+          final reachedSilence = outcome == PracticeEndpoint.quiet;
+          final reachedMax = outcome == PracticeEndpoint.safetyLimit;
+          final noSpeech = outcome == PracticeEndpoint.noSpeech;
           if (reachedSilence || reachedMax) {
             timer.cancel();
-            await _stopAutoVADRecordingAndProcess();
+            final last = _roleDiagLastVoiceMs;
+            _roleDiag(reachedSilence ? 'vad_silence' : 'vad_max',
+              value: last == null ? null : _roleDiagClock.elapsedMilliseconds - last);
+            await _stopAutoVADRecordingAndProcess(
+              boostForStt: endpoint.shouldBoostForRecognition,
+            );
           } else if (noSpeech) {
             timer.cancel();
+            _roleDiag('vad_no_speech');
             await _restartAutoVADRecording();
           }
         } catch (e) {
@@ -3221,17 +3337,28 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
         }
       });
     } catch (e) {
-      debugPrint("[startAutoVADRecording] $e");
-      if (mounted) setState(() => _isAutoRecording = false);
+      _roleDiag('mic_start_error');
+      debugPrint('[startAutoVADRecording] ${e.runtimeType}');
+      if (_samePracticeTurn(index, request)) {
+        setState(() {
+          _isAutoRecording = false;
+          _tutorUserRecording = false;
+        });
+        _showRoomEntryToast(_surfaceCopy['p3RecordFailed']);
+      }
+    } finally {
+      _practiceMicStarting = false;
     }
   }
 
-  Future<void> _stopAutoVADRecordingAndProcess() async {
+  Future<void> _stopAutoVADRecordingAndProcess({bool boostForStt = false}) async {
     _silenceTimer?.cancel();
     String? path;
     try {
       path = await appAudioRecorder.stop();
+      _roleDiag(path == null ? 'mic_stop_no_file' : 'mic_stopped');
     } catch (e) {
+      _roleDiag('mic_stop_error');
       debugPrint('[turnPracticeVAD] stop failed: $e');
     }
     BillingTicker.instance.resumeFromActivity('history_practice_stt_result');
@@ -3241,26 +3368,50 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
         _tutorUserRecording = false; // 🆕 [BOX-31]
       });
     if (path != null && mounted && isPracticeMode && !isPaused) {
-      await _processAutoVADRecording(path);
+      await _processAutoVADRecording(path, boostForStt: boostForStt);
     } else {
       if (mounted && isPracticeMode && !isPaused) _startAutoVADRecording();
     }
   }
 
+  void _discardPracticeAudio(String? path) {
+    if (path != null && path.isNotEmpty) File(path).delete().ignore();
+  }
+
   Future<void> _restartAutoVADRecording() async {
+    final index = currentIndex;
+    final request = _practicePlaybackRequest;
     try {
-      await appAudioRecorder.stop();
+      _discardPracticeAudio(await appAudioRecorder.stop());
     } catch (e) {
-      debugPrint('[turnPracticeVAD] restart stop failed: $e');
+      debugPrint('[turnPracticeVAD] restart stop failed: ${e.runtimeType}');
     }
-    if (mounted) {
-      setState(() {
-        _isAutoRecording = false;
-        _tutorUserRecording = false;
-      });
-    }
-    if (mounted && isPracticeMode && !isPaused) {
-      await _startAutoVADRecording();
+    if (!_samePracticeTurn(index, request)) return;
+    setState(() {
+      _isAutoRecording = false;
+      _tutorUserRecording = false;
+    });
+    await _retrySamePracticeTurn(index, request);
+  }
+
+  Future<void> _retrySamePracticeTurn(int index, int request,
+      {String? notice}) async {
+    if (!_samePracticeTurn(index, request) || _practiceRetrying) return;
+    _practiceRetrying = true;
+    setState(() => _showRetryHint = notice == null);
+    if (notice != null) _showRoomEntryToast(notice);
+    try {
+      if (notice == null) {
+        await _playRetryPrompt(index, request);
+      } else {
+        await Future<void>.delayed(const Duration(milliseconds: 700));
+      }
+    } finally {
+      _practiceRetrying = false;
+      if (_samePracticeTurn(index, request)) {
+        setState(() => _showRetryHint = false);
+        unawaited(_startAutoVADRecording());
+      }
     }
   }
 
@@ -3299,13 +3450,16 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
       });
   }
 
-  Future<void> _playRetryPrompt() async {
-    const prompt = '끝까지 다시 읽어 주세요';
+  Future<void> _playRetryPrompt(int index, int request) async {
+    final prompt = Localizations.localeOf(context).languageCode == 'ko'
+        ? '다시 말해 주세요'
+        : 'Please try saying that again';
     try {
       Uint8List? audio = _apiKey.isNotEmpty
           ? await _getOrFetchPracticeTTS(prompt, _historyPracticeAiVoice)
+              .timeout(const Duration(seconds: 2), onTimeout: () => null)
           : null;
-      if (audio == null || !mounted || !isPracticeMode) return;
+      if (audio == null || !_samePracticeTurn(index, request)) return;
       final player = AudioPlayer();
       final completer = Completer<void>();
       late StreamSubscription sub;
@@ -3326,79 +3480,71 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
     }
   }
 
-  Future<void> _processAutoVADRecording(String path) async {
-    if (!mounted || !isPracticeMode || currentIndex >= _tutorLines.length)
+  Future<void> _processAutoVADRecording(String path, {bool boostForStt = false}) async {
+    final index = currentIndex;
+    final turnRequest = _practicePlaybackRequest;
+    if (!_samePracticeTurn(index, turnRequest) || !_guardPaidStudy()) {
+      _discardPracticeAudio(path);
       return;
-    if (!_paidStudySilentlyAllowed('practice_stt')) return;
-    final targetText = (_tutorLines[currentIndex]['text'] as String).trim();
+    }
+    final line = _tutorLines[index];
+    final targetText = (line['text'] as String).trim();
+    final boosted = boostForStt ? await _boostedPracticeRecording(path) : null;
+    if (!_samePracticeTurn(index, turnRequest) || !_guardPaidStudy()) {
+      _discardPracticeAudio(path);
+      return;
+    }
+    if (boosted != null) _roleDiag('stt_level_adjusted');
+    _roleDiag('stt_start');
+    String? transcript;
     try {
-      final uri = SecureAiGateway.openAiUri('/v1/audio/transcriptions');
-      final request = http.MultipartRequest('POST', uri);
-      request.headers['Authorization'] = 'Bearer $_apiKey';
-      // 앱의 다른 파일 전사 경로와 같은 현행 모델을 사용한다.
-      // whisper-1은 2027-02-26 종료 예정이며, 이 호출은 JSON의 text만
-      // 소비하므로 gpt-transcribe로 응답 계약을 바꾸지 않고 이전할 수 있다.
-      request.fields['model'] = OpenAiTranscribeService.model;
-      // 역할교환은 배울 언어로 읽는다. 'en' 고정이면 한국어를 영어로 알아들으려 한다.
-      request.fields['language'] = deepgramLanguageCode(_sessionTargetLangName());
-      request.fields['prompt'] = targetText;
-      request.files.add(await http.MultipartFile.fromPath('file', path));
-      final streamed =
-          await request.send().timeout(const Duration(seconds: 10));
-      final body = await streamed.stream.bytesToString();
-      if (!mounted || !isPracticeMode) return;
-      if (streamed.statusCode == 200) {
-        final transcript = (jsonDecode(body)['text'] as String? ?? '').trim();
-        BillingTicker.instance
-            .resumeFromActivity('history_practice_stt_result');
-        // [READ-THROUGH] 전체를 끝까지 읽었는지 판정 (글자 체계별 규칙은 practice_match.dart)
-        final bool pass = practiceReadThroughPass(
-            targetText: targetText, transcript: transcript);
-        if (pass) {
-          _turnPracticeRetryCount = 0;
-          // 🆕 [BOX-34] 유저 녹음 경로 캐시
-          if (currentIndex < _tutorLines.length) {
-            _tutorLines[currentIndex]['user_record_path'] = path;
-          }
-          _nextTurn();
-        } else {
-          _turnPracticeRetryCount++;
-          final exceeded = _turnPracticeRetryCount >= 3;
-          if (_phase == ShadowingPhase.turnPractice && mounted) {
-            setState(() => _showRetryHint = true);
-            await _playRetryPrompt();
-            await Future.delayed(const Duration(milliseconds: 1200));
-            if (mounted) setState(() => _showRetryHint = false);
-          }
-          if (!mounted || !isPracticeMode || isPaused) return;
-          if (exceeded) {
-            _turnPracticeRetryCount = 0;
-            _nextTurn();
-          } else {
-            _startAutoVADRecording();
-          }
+      transcript = await (() async {
+        final uri = SecureAiGateway.openAiUri('/v1/audio/transcriptions');
+        final request = http.MultipartRequest('POST', uri);
+        request.headers['Authorization'] = 'Bearer $_apiKey';
+        request.fields['model'] = OpenAiTranscribeService.model;
+        request.fields['language'] = deepgramLanguageCode(_sessionTargetLangName());
+        request.fields['prompt'] = targetText;
+        request.files.add(boosted == null
+            ? await http.MultipartFile.fromPath('file', path)
+            : http.MultipartFile.fromBytes('file', boosted, filename: 'practice.wav'));
+        if (!_samePracticeTurn(index, turnRequest)) return null;
+        final response = await request.send();
+        final body = await response.stream.bytesToString();
+        if (response.statusCode != 200) {
+          _roleDiag('stt_http_${response.statusCode}');
+          debugPrint('[turnPracticeSTT] HTTP ${response.statusCode}');
+          return null;
         }
-      } else {
-        _acceptPracticeRecordingWithoutTranscript(
-          path,
-          'STT HTTP ${streamed.statusCode}: $body',
-        );
-      }
+        return (jsonDecode(body)['text'] as String? ?? '').trim();
+      })().timeout(const Duration(seconds: 10));
     } catch (e) {
-      debugPrint("[processAutoVADRecording] $e");
-      _acceptPracticeRecordingWithoutTranscript(path, 'STT failed: $e');
+      _roleDiag(e is TimeoutException ? 'stt_timeout' : 'stt_error');
+      debugPrint('[turnPracticeSTT] ${e.runtimeType}');
     }
-  }
-
-  /// Conversation flow wins over scoring when DNS/network/STT is unavailable.
-  void _acceptPracticeRecordingWithoutTranscript(String path, String reason) {
-    debugPrint('[turnPracticeSTT] $reason; continuing without transcript');
-    if (!mounted || !isPracticeMode || isPaused) return;
-    _turnPracticeRetryCount = 0;
-    if (currentIndex < _tutorLines.length) {
-      _tutorLines[currentIndex]['user_record_path'] = path;
+    if (!_samePracticeTurn(index, turnRequest)) {
+      _discardPracticeAudio(path);
+      return;
     }
-    _nextTurn();
+    if (transcript != null &&
+        practiceReadThroughPass(targetText: targetText, transcript: transcript)) {
+      BillingTicker.instance.resumeFromActivity('history_practice_stt_result');
+      _roleDiag('read_pass');
+      line['user_record_path'] = path;
+      _nextTurn();
+      return;
+    }
+    _roleDiag(transcript == null ? 'stt_unavailable' :
+        (transcript.isEmpty ? 'stt_empty' : 'read_not_matched'));
+    _discardPracticeAudio(path);
+    await _retrySamePracticeTurn(
+      index, turnRequest,
+      notice: transcript == null
+          ? (Localizations.localeOf(context).languageCode == 'ko'
+              ? '음성 인식에 연결하지 못했어요. 다시 듣겠습니다.'
+              : 'Speech recognition was unavailable. Listening again.')
+          : null,
+    );
   }
 
   void _exitShadowing() {
@@ -3861,7 +4007,13 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
       return audio;
     }();
     _openAiTtsInFlight[requestKey] = future;
-    future.whenComplete(() => _openAiTtsInFlight.remove(requestKey));
+    void clearInFlight() {
+      if (identical(_openAiTtsInFlight[requestKey], future)) {
+        _openAiTtsInFlight.remove(requestKey);
+      }
+    }
+    unawaited(future.then<void>((_) => clearInFlight(),
+      onError: (Object _, StackTrace __) => clearInFlight()));
     return future;
   }
 
@@ -6078,10 +6230,8 @@ RULES — follow exactly:
     final shown = _nativeExprShown.putIfAbsent(doc.id, () => <String>[]);
     final future = fetchNativeExpression(
       apiKey: _apiKey,
-      line: translated,
-      originalLine: original,
+      line: translated.trim().isEmpty ? original : translated,
       targetLang: _sessionTargetLangName(),
-      nativeLang: _sessionNativeLangName(),
       // 설명(뜻·쓰임)은 대화 언어가 아니라 폰 시스템 언어로 쓴다.
       explainLang: systemUiLanguageName(),
       avoid: List<String>.of(shown),
@@ -6504,7 +6654,8 @@ RULES — follow exactly:
 
   // 📦 [BOX-33: 유저 재녹음 핸들러]
   void _onTutorUserIconTap() {
-    if (_tutorAwaitingStart || currentIndex >= _tutorLines.length) return;
+    if (_tutorAwaitingStart || _practiceMicStarting || _practiceRetrying ||
+        !_isAutoRecording || currentIndex >= _tutorLines.length) return;
     final line = _tutorLines[currentIndex];
     if (_isAiTurn(line)) {
       return;
@@ -6521,6 +6672,17 @@ RULES — follow exactly:
   }
 
   // 📦 [BOX-34: 완료 후 전체 통합 재생]
+  Future<Uint8List?> _boostedPracticeRecording(String path) async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+    try {
+      return await const MethodChannel('stealthvox/practice_replay')
+          .invokeMethod<Uint8List>('boostRecording', {'path': path})
+          .timeout(const Duration(seconds: 2));
+    } catch (_) {
+      return null; // The original recording is always playable as fallback.
+    }
+  }
+
   Future<void> _startTurnPracticeFullback() async {
     if (_tutorPlayingFullback) {
       audioPlayer.stop();
@@ -6598,20 +6760,31 @@ RULES — follow exactly:
           final recordPath = line['user_record_path'] as String?;
           if (recordPath != null && recordPath.isNotEmpty) {
             if (!mounted || !_tutorPlayingFullback) break;
+            final boosted = await _boostedPracticeRecording(recordPath);
+            if (!mounted || !_tutorPlayingFullback) break;
             final completer = Completer<void>();
             final userPlayer = AudioPlayer();
+            _tutorAudioPlayer = userPlayer;
             StreamSubscription? sub;
             sub = userPlayer.onPlayerComplete.listen((_) {
               if (!completer.isCompleted) completer.complete();
               sub?.cancel();
             });
             try {
-              await userPlayer.play(DeviceFileSource(recordPath));
+              try {
+                await userPlayer.play(boosted == null
+                    ? DeviceFileSource(recordPath)
+                    : BytesSource(boosted));
+              } catch (_) {
+                if (boosted == null || !mounted || !_tutorPlayingFullback) rethrow;
+                await userPlayer.play(DeviceFileSource(recordPath));
+              }
               await completer.future
                   .timeout(const Duration(seconds: 30), onTimeout: () {});
             } finally {
               sub?.cancel();
               await userPlayer.dispose();
+              if (identical(_tutorAudioPlayer, userPlayer)) _tutorAudioPlayer = null;
             }
           }
         }
@@ -6704,6 +6877,13 @@ RULES — follow exactly:
                     tooltip: _surfaceCopy['chooseStudyAgain'],
                     onPressed: _backToStudySelect,
                   ),
+                  if (_roleDiagnosticsEnabled)
+                    IconButton(
+                      icon: const Icon(Icons.copy_rounded, color: Colors.white70),
+                      tooltip: Localizations.localeOf(context).languageCode == 'ko'
+                          ? '진단 로그 복사' : 'Copy diagnostics',
+                      onPressed: _copyRoleDiag,
+                    ),
                   Expanded(
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,

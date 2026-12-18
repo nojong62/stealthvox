@@ -73,6 +73,41 @@ void main() {
   final String native = _read(_native);
   final String flatNative = _flat(native);
 
+  test('AI playback uses Android media, human interpretation uses call audio',
+      () async {
+    final fake = _FakeChannel();
+    fake.install();
+    addTearDown(fake.remove);
+    final ai = DuoInterpPcmPlayer(channel: fake.channel, useSystemMediaRoute: true);
+    final human = DuoInterpPcmPlayer(channel: fake.channel);
+    await ai.begin(sampleRate: 24000, volume: 1);
+    await ai.abort();
+    await human.begin(sampleRate: 24000, volume: 1);
+    await human.abort();
+    expect(
+      fake.calls.where((call) => call.method == 'start').map(
+            (call) => (call.arguments as Map)['playbackMode'],
+          ),
+      ['duoAiMedia', 'voiceCommTrackOnly'],
+    );
+    expect(duo, contains('useSystemMediaRoute: _isAiDuo'));
+  });
+
+  test('AI Duo uses the media route without taking the recorder audio focus', () {
+    expect(native, contains('PLAYBACK_DUO_AI_MEDIA = "duoAiMedia"'));
+    expect(
+      flatNative,
+      contains('if (mode == PLAYBACK_MEDIA || mode == PLAYBACK_DUO_AI_MEDIA) { AudioAttributes.USAGE_MEDIA'),
+    );
+    final start = native.indexOf('private fun startPcmStream');
+    final end = native.indexOf('private fun appendPcm(', start);
+    final block = native.substring(start, end);
+    expect(RegExp(r'requestAudioFocus\(').allMatches(block), hasLength(2));
+    expect(block, contains('if (mode == PLAYBACK_VOICE_CALL_MANAGED) {'));
+    expect(block, contains('} else if (mode == PLAYBACK_MEDIA) {'));
+    expect(block, isNot(contains('else if (mode == PLAYBACK_DUO_AI_MEDIA')));
+  });
+
   // ── ① 주입 경계 ────────────────────────────────────────────────
   group('① 주입 경계 — 기본값은 예전 그대로', () {
     test('TtsAdapter는 계약을 받고, 안 주면 flutter_sound 재생기다', () {
@@ -135,7 +170,7 @@ void main() {
     test('trackOnly는 usage만 통화용이다', () {
       expect(
           flatNative,
-          contains('if (mode == PLAYBACK_MEDIA) { AudioAttributes.USAGE_MEDIA '
+          contains('if (mode == PLAYBACK_MEDIA || mode == PLAYBACK_DUO_AI_MEDIA) { AudioAttributes.USAGE_MEDIA '
               '} else { AudioAttributes.USAGE_VOICE_COMMUNICATION'));
     });
 

@@ -183,6 +183,8 @@ class TtsRequest {
     required this.turnId,
     required this.generationId,
     this.language,
+    this.aiInviteVoice,
+    this.aiInviteSessionId,
     this.speakingInstruction,
     this.saveToHistory = false,
     this.historyVoiceKey,
@@ -201,6 +203,8 @@ class TtsRequest {
   /// [text]의 언어(코드 'en' 또는 이름 'English'). Gateway가 이 값으로
   /// Chirp 3 HD 로케일을 고른다 — 로마자 언어는 글자만으로 가를 수 없다.
   final String? language;
+  final String? aiInviteVoice;
+  final String? aiInviteSessionId;
   final String? speakingInstruction;
   final bool saveToHistory;
 
@@ -887,15 +891,21 @@ class TtsAdapter {
       'Authorization': 'Bearer $apiKey',
       'Content-Type': 'application/json',
     });
-    httpRequest.body = jsonEncode(
-      TtsModelPolicy.conversation.speechPayload(
+    httpRequest.body = jsonEncode({
+      ...TtsModelPolicy.conversation.speechPayload(
         input: request.text,
         voice: voice,
         responseFormat: TtsAdapterConfig.outputFormat,
         instructions: request.speakingInstruction,
         language: request.language,
       ),
-    );
+      if (request.aiInviteVoice != null && request.aiInviteSessionId != null)
+        'aiInviteVoice': request.aiInviteVoice,
+      if (request.aiInviteVoice != null && request.aiInviteSessionId != null)
+        'aiInviteSessionId': request.aiInviteSessionId,
+      if (request.aiInviteVoice != null && request.aiInviteSessionId != null)
+        'aiInviteEngine': 'chirp',
+    });
     return httpRequest;
   }
 

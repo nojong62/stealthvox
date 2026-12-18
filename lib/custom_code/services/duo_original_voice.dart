@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'duo_playback_level.dart';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_storage/firebase_storage.dart';
@@ -201,9 +203,17 @@ Future<Uint8List?> readDuoOriginalVoice(
       .timeout(const Duration(seconds: 4));
 }
 
+Future<bool> isDuoOriginalVoiceDecodable(Uint8List packed) async {
+  try {
+    return (await compute(_decodeClip, packed)).isNotEmpty;
+  } catch (_) {
+    return false;
+  }
+}
+
 Future<File> prepareDuoOriginalVoiceFile(
     String historyId, Uint8List packed) async {
-  final wav = await compute(_decodeClip, packed);
+  final wav = await compute(_decodeClipForPlayback, packed);
   final directory = await _voicePlaybackDirectory(historyId);
   await directory.create(recursive: true);
   final temporary = await directory.createTemp();
@@ -383,7 +393,18 @@ String? duoOriginalVoiceCaption(
   return origin;
 }
 
-Uint8List _decodeClip(Uint8List packed) {
+Uint8List _decodeClipForPlayback(Uint8List packed) {
+  final pcm = _unpackDuoVoice(packed);
+  return pcm16ToWav(
+    levelSavedDuoVoice(pcm, sampleRate: kStealthVoxSttSampleRate),
+    sampleRate: kStealthVoxSttSampleRate,
+  );
+}
+
+Uint8List _decodeClip(Uint8List packed) =>
+    pcm16ToWav(_unpackDuoVoice(packed), sampleRate: kStealthVoxSttSampleRate);
+
+Uint8List _unpackDuoVoice(Uint8List packed) {
   final destination = _BoundedPcmSink();
   final decoder = gzip.decoder.startChunkedConversion(destination);
   decoder.add(packed);
@@ -391,7 +412,7 @@ Uint8List _decodeClip(Uint8List packed) {
   final pcm = destination.bytes.takeBytes();
   if (pcm.isEmpty || pcm.length.isOdd)
     throw const FormatException('Invalid PCM');
-  return pcm16ToWav(pcm, sampleRate: kStealthVoxSttSampleRate);
+  return pcm;
 }
 
 class _BoundedPcmSink implements Sink<List<int>> {

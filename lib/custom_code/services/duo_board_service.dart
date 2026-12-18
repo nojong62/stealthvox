@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'guest_funnel.dart';
+import 'ai_board_invite.dart';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -9,15 +11,30 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show DateTimeRange;
 
 class DuoBoardClaim {
-  const DuoBoardClaim({required this.roomId, required this.ownerUid})
-      : startGuestHost = false;
+  const DuoBoardClaim({required this.roomId, required this.ownerUid,
+    this.humanInviteLanguage})
+      : startGuestHost = false, aiSession = null, openLogin = false;
 
   /// 게시판에서 "비회원으로 초대 올리기"를 고른 결과. 들어갈 방은 아직 없다.
   const DuoBoardClaim.startGuestHost()
       : roomId = '',
         ownerUid = '',
-        startGuestHost = true;
+        startGuestHost = true,
+          openLogin = false,
+        humanInviteLanguage = null,
+        aiSession = null;
 
+  const DuoBoardClaim.startAi(this.aiSession)
+      : roomId = '', ownerUid = '', startGuestHost = false,
+          humanInviteLanguage = null, openLogin = false;
+
+  const DuoBoardClaim.toLogin()
+      : roomId = '', ownerUid = '', startGuestHost = false,
+        humanInviteLanguage = null, openLogin = true, aiSession = null;
+
+  final bool openLogin;
+  final AiBoardSession? aiSession;
+  final String? humanInviteLanguage;
   final String roomId;
   final String ownerUid;
   final bool startGuestHost;
@@ -59,15 +76,20 @@ class DuoGuestHostLaunch {
     if (confirmed) _languagesConfirmedRoom = null;
     return confirmed;
   }
-  static DuoBoardWriteOrigin? _pendingOrigin;
-  static bool get pending => _pendingOrigin != null;
-  static void request({DuoBoardWriteOrigin origin = DuoBoardWriteOrigin.intro}) {
-    _pendingOrigin = origin;
+  static (DuoBoardWriteOrigin, GuestFunnelSource)? _pending;
+  static bool get pending => _pending != null;
+  static void request({
+    DuoBoardWriteOrigin origin = DuoBoardWriteOrigin.intro,
+    GuestFunnelSource funnelSource = GuestFunnelSource.inApp,
+  }) {
+    _pending = (origin, funnelSource);
   }
 
-  static DuoBoardWriteOrigin? consume() {
-    final value = _pendingOrigin;
-    _pendingOrigin = null;
+  static DuoBoardWriteOrigin? consume() => consumeWithSource()?.$1;
+
+  static (DuoBoardWriteOrigin, GuestFunnelSource)? consumeWithSource() {
+    final value = _pending;
+    _pending = null;
     return value;
   }
 
@@ -222,7 +244,7 @@ class DuoBoardService {
       'mode': mode,
       'directLanguage': directLanguage,
       'availability': availability,
-      'pushHours': pushHours,
+      'pushHours': pushSchedule == null ? pushHours : 0,
       if (pushSchedule != null) ...{
         'pushStartsAtMillis': pushSchedule.start.millisecondsSinceEpoch,
         'pushEndsAtMillis': pushSchedule.end.millisecondsSinceEpoch,

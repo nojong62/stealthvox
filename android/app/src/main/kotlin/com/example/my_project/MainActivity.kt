@@ -29,6 +29,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 //                         건드리지 않는다 — 통역 중에는 WebRTC가 이미 그것들을
 //                         쥐고 있고, 발화마다 뺏었다 돌려주면 통화가 흔들린다.
 private const val PLAYBACK_MEDIA = "media"
+private const val PLAYBACK_DUO_AI_MEDIA = "duoAiMedia"
 private const val PLAYBACK_VOICE_CALL_MANAGED = "voiceCallManaged"
 private const val PLAYBACK_VOICE_COMM_TRACK_ONLY = "voiceCommTrackOnly"
 
@@ -36,6 +37,8 @@ class MainActivity: FlutterActivity() {
     private val installReferrerChannel = "stealthvox/install_referrer"
     private val realtimePcmChannel = "stealthvox/realtime_pcm"
     private val pcmExecutor = Executors.newSingleThreadExecutor()
+    private val practiceReplayExecutor = Executors.newSingleThreadExecutor()
+    private val practiceReplayBusy = AtomicBoolean(false)
 
     @Volatile
     private var pcmGeneration = 0
@@ -89,6 +92,30 @@ class MainActivity: FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger, "stealthvox/practice_replay"
+        ).setMethodCallHandler { call, result ->
+            if (call.method != "boostRecording") {
+                result.notImplemented()
+            } else {
+                val path = call.argument<String>("path")
+                if (path == null || !practiceReplayBusy.compareAndSet(false, true)) {
+                    result.success(null)
+                } else {
+                    practiceReplayExecutor.execute {
+                        val audio = try {
+                            PracticeReplayDecoder.boostedCopy(cacheDir, path)
+                        } catch (_: Exception) {
+                            null
+                        } finally {
+                            practiceReplayBusy.set(false)
+                        }
+                        runOnUiThread { result.success(audio) }
+                    }
+                }
+            }
+        }
+
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger, "stealthvox/duo_voice_storage"
         ).setMethodCallHandler { call, result ->
@@ -271,7 +298,7 @@ class MainActivity: FlutterActivity() {
                     .setAudioAttributes(
                         AudioAttributes.Builder()
                             .setUsage(
-                                if (mode == PLAYBACK_MEDIA) {
+                                if (mode == PLAYBACK_MEDIA || mode == PLAYBACK_DUO_AI_MEDIA) {
                                     AudioAttributes.USAGE_MEDIA
                                 } else {
                                     AudioAttributes.USAGE_VOICE_COMMUNICATION
@@ -334,6 +361,9 @@ class MainActivity: FlutterActivity() {
                         AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
                     )
                 } else if (mode == PLAYBACK_MEDIA) {
+                    // Only standalone media owns playback focus. AI Duo keeps
+                    // the ongoing recorder's focus so its microphone never
+                    // pauses on its own reply; the Dart echo gate still applies.
                     val manager =
                         getSystemService(Context.AUDIO_SERVICE) as AudioManager
                     audioManager = manager
@@ -521,6 +551,7 @@ class MainActivity: FlutterActivity() {
     }
 
     override fun onDestroy() {
+        practiceReplayExecutor.shutdownNow()
         stopPcmStream()
         duoMicTap?.stop()
         duoMicTap = null
