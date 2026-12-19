@@ -1389,7 +1389,22 @@ class DuoBoardInviteCard extends StatelessWidget {
                 style: const TextStyle(color: Colors.white70, fontSize: 13)),
             if (mine) ...[
               const SizedBox(height: 4),
-              _BoardCallAvailability(text: timeText, canCall: canCallNow),
+              Row(
+                children: [
+                  Expanded(
+                    child: _BoardCallAvailability(
+                      text: timeText,
+                      canCall: canCallNow,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: copy['deletePost'],
+                    onPressed: onDelete,
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    color: const Color(0xFFFCA5A5),
+                  ),
+                ],
+              ),
             ],
             if (mine && noResponse)
               Padding(
@@ -1400,15 +1415,8 @@ class DuoBoardInviteCard extends StatelessWidget {
                       const TextStyle(color: Color(0xFFFBBF24), fontSize: 11),
                 ),
               ),
-            const SizedBox(height: 8),
-            if (mine)
-              IconButton(
-                tooltip: copy['deletePost'],
-                onPressed: onDelete,
-                icon: const Icon(Icons.delete_outline_rounded),
-                color: const Color(0xFFFCA5A5),
-              )
-            else
+            if (!mine) ...[
+              const SizedBox(height: 8),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton(
@@ -1427,6 +1435,7 @@ class DuoBoardInviteCard extends StatelessWidget {
                       : Text(requestText, textAlign: TextAlign.center),
                 ),
               ),
+            ],
           ],
         ),
       ),

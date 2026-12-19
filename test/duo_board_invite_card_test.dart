@@ -21,6 +21,7 @@ void main() {
     bool future = false,
     DateTime? clock,
     VoidCallback? request,
+    VoidCallback? delete,
   }) async {
     await tester.pumpWidget(MaterialApp(
       builder: (context, child) => MediaQuery(
@@ -46,7 +47,7 @@ void main() {
               mine: mine,
               available: available,
               onRequest: request,
-              onDelete: mine ? () {} : null,
+              onDelete: mine ? delete ?? () {} : null,
             )),
       )),
     ));
@@ -65,6 +66,25 @@ void main() {
     expect(calls, 0);
     await tester.tap(find.text('Request a call now'));
     expect(calls, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('owner can delete from the right of the availability row',
+      (tester) async {
+    var deletes = 0;
+    await showCard(
+      tester,
+      mine: true,
+      available: true,
+      delete: () => deletes++,
+    );
+    final status = tester.getCenter(find.text('Available now'));
+    final delete = find.byIcon(Icons.delete_outline_rounded);
+    final icon = tester.getCenter(delete);
+    expect(icon.dx, greaterThan(status.dx));
+    expect(icon.dy, closeTo(status.dy, 1));
+    await tester.tap(delete);
+    expect(deletes, 1);
     expect(tester.takeException(), isNull);
   });
 
