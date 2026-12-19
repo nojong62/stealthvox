@@ -4,6 +4,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stealth_vox/custom_code/widgets/duo_board_sheet.dart';
 
 void main() {
+  test('an overnight reservation includes the date of both endpoints', () {
+    final slot = DateTimeRange(
+      start: DateTime(2027, 1, 2, 23, 5),
+      end: DateTime(2027, 1, 3, 0, 20),
+    );
+    expect(duoBoardPushSlotText(slot), startsWith('1/2 23:05~1/3 00:20'));
+  });
+
   final now = DateTime(2027, 1, 2, 10);
   const topic = 'The friend who is always five minutes away';
   Future<void> showCard(
@@ -11,7 +19,9 @@ void main() {
     required bool mine,
     required bool available,
     bool future = false,
+    DateTime? clock,
     VoidCallback? request,
+    VoidCallback? delete,
   }) async {
     await tester.pumpWidget(MaterialApp(
       builder: (context, child) => MediaQuery(
@@ -33,11 +43,11 @@ void main() {
                   'pushUntil': Timestamp.fromDate(DateTime(2027, 1, 3, 11)),
                 },
               },
-              now: now,
+              now: clock ?? now,
               mine: mine,
               available: available,
               onRequest: request,
-              onDelete: mine ? () {} : null,
+              onDelete: mine ? delete ?? () {} : null,
             )),
       )),
     ));
@@ -59,24 +69,62 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('owner can delete from the right of the availability row',
+      (tester) async {
+    var deletes = 0;
+    await showCard(
+      tester,
+      mine: true,
+      available: true,
+      delete: () => deletes++,
+    );
+    final status = tester.getCenter(find.text('Available now'));
+    final delete = find.byIcon(Icons.delete_outline_rounded);
+    final icon = tester.getCenter(delete);
+    expect(icon.dx, greaterThan(status.dx));
+    expect(icon.dy, closeTo(status.dy, 1));
+    await tester.tap(delete);
+    expect(deletes, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reservation is callable from its start until its end',
+      (tester) async {
+    for (final (clock, enabled) in [
+      (DateTime(2027, 1, 3, 9, 59), false),
+      (DateTime(2027, 1, 3, 10), true),
+      (DateTime(2027, 1, 3, 11), false),
+    ]) {
+      await showCard(tester, mine: false, available: true, future: true,
+          clock: clock, request: () {});
+      expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed != null,
+          enabled);
+    }
+  });
+
   testWidgets('future invitation hides its schedule from visitors',
       (tester) async {
-    await showCard(tester, mine: false, available: false, future: true);
+    await showCard(tester, mine: false, available: true, future: true);
     expect(find.text('Waiting to open'), findsOneWidget);
+    expect(find.byIcon(Icons.toggle_on), findsNothing);
+    expect(find.byIcon(Icons.toggle_off), findsNothing);
+    expect(find.byIcon(Icons.delete_outline_rounded), findsNothing);
     expect(find.textContaining('Tomorrow'), findsNothing);
     expect(find.textContaining('UTC'), findsNothing);
     expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNull);
   });
 
-  testWidgets('owner sees management controls instead of a request button',
+  testWidgets('owner only sees delete, even if a future reservation has stale availability',
       (tester) async {
-    await showCard(tester, mine: true, available: false, future: true);
+    await showCard(tester, mine: true, available: true, future: true);
     expect(find.text('Request a call now'), findsNothing);
-    expect(find.text('Waiting to open'), findsNothing);
-    expect(find.textContaining('UTC'), findsOneWidget);
-    expect(find.byIcon(Icons.toggle_on), findsOneWidget);
-    expect(find.byIcon(Icons.event_outlined), findsOneWidget);
+    expect(find.textContaining('Waiting to open'), findsOneWidget);
+    expect(find.byKey(const ValueKey('duo-board-available-light')), findsNothing);
+    expect(find.textContaining('1/3 10:00~11:00'), findsOneWidget);
+    expect(find.byIcon(Icons.toggle_on), findsNothing);
+    expect(find.byIcon(Icons.toggle_off), findsNothing);
+    expect(find.byIcon(Icons.event_outlined), findsNothing);
     expect(find.byIcon(Icons.delete_outline_rounded), findsOneWidget);
   });
 }

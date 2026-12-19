@@ -786,6 +786,9 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
         final filteredDocs = allDocs.where((doc) {
           Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
           if (data['last_message'] == null) return false;
+          final trialDuoEnd = data[TasteTrial.duoEndedAtField];
+          if (TasteTrial.active && trialDuoEnd != null &&
+              !TasteTrial.canOpenDuoStudy(trialDuoEnd, DateTime.now())) return false;
           if (_selectedFilter == 'All') return true;
           if (_selectedFilter == 'Shorts') return _isShortsRoom(data);
           if (data['room_name'] == null) return false;

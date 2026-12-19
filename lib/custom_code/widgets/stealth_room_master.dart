@@ -47,6 +47,7 @@ import '/custom_code/services/openai_connection_pool.dart';
 import '/custom_code/services/openai_streaming_transcribe_prewarm.dart';
 import '/custom_code/services/openai_streaming_transcribe_session.dart';
 import '/custom_code/services/duo_board_service.dart';
+import '/custom_code/services/ai_board_invite.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:record/record.dart';
 import 'circle_talk_guide.dart';
@@ -120,6 +121,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
   final AudioRecorder _circleAudioRecorder = AudioRecorder();
   late Future<void> _circleAudioReady;
   DateTime? _circleMicInputAt;
+  AiBoardSession? _aiBoardSession;
   // 🎤 [ENTRY-GATE] Circle Talk은 서클 선택 후 입장하고, 준비가 끝나는 즉시
   //   유저 음성 청취와 AI 첫 마디를 시작한다.
   // 초대 링크에서 소비한 roomId (1회용 — build에서 Duo 생성자에 전달)
@@ -153,6 +155,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
         _circleSetupOpen = false;
         _scenarioSetupOpen = false;
         _selectedCircleDescription = null;
+        _aiBoardSession = null;
       });
       unawaited(_refreshCirclePrewarmAfterExit());
     };
@@ -162,8 +165,19 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
     BillingTicker.instance.balanceExhausted.addListener(_onBalanceExhausted);
     BillingTicker.instance.serverSessionTerminated
         .addListener(_onServerSessionTerminated);
-    _circleAudioReady = _prepareCircleAudioInput();
-    unawaited(_prepareFirstUserResponse());
+    final aiInvite = AiBoardLaunch.take();
+    _circleAudioReady = aiInvite == null ? _prepareCircleAudioInput() : Future<void>.value();
+    if (aiInvite == null) unawaited(_prepareFirstUserResponse());
+    if (aiInvite != null && !aiInvite.expired &&
+        (widget.guestRoomId ?? '').isEmpty &&
+        !DuoGuestHostLaunch.pending &&
+        (widget.hostRoomId ?? '').isEmpty &&
+        !(FFAppState().isGuestSession && FFAppState().duoRoomId.isNotEmpty)) {
+      _aiBoardSession = aiInvite;
+      _currentMode = 1;
+    } else if (aiInvite != null) {
+      unawaited(AiBoardInvites.finish(aiInvite));
+    }
     _pendingDuoRoomId = widget.guestRoomId;
     _boardHostRoomId = widget.hostRoomId;
     _boardHostHistoryPath = widget.hostHistoryPath;
@@ -209,7 +223,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
     try {
       // The board post belongs to the Duo room that is already open. Closing
       // that room before accepting would invalidate the match we just made.
-      if (_currentMode == 1) {
+      if (_currentMode == 1 && _aiBoardSession == null) {
         dismissRoutesAbove(context);
         return;
       }
@@ -1457,6 +1471,7 @@ Return ONLY valid JSON: {"name":"..."}.
     if (_currentMode == 1) {
       return RoutineModeDuo(
         key: const ValueKey('RoutineModeDuo'),
+        aiBoardSession: _aiBoardSession,
         width: widget.width,
         height: widget.height,
         roomId: _pendingDuoRoomId,

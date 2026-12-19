@@ -12,9 +12,12 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'dart:async';
+import '/custom_code/services/guest_funnel.dart';
 import 'dart:math' as math;
 import 'auth_progress_view.dart';
 import 'duo_board_sheet.dart';
+import '/custom_code/services/ai_board_invite.dart';
+import '/custom_code/services/duo_board_human_preference.dart';
 import '/custom_code/services/duo_board_host_presence.dart';
 import '/custom_code/services/duo_board_service.dart';
 import '/auth/social_auth_service.dart';
@@ -214,7 +217,9 @@ class _IntroMasterState extends State<IntroMaster>
     _openingLinkedBoard = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       try {
-        if (mounted) await _showBoardAndJoin();
+        if (mounted) {
+          await _showBoardAndJoin(source: GuestFunnelSource.profileLink);
+        }
       } finally {
         _openingLinkedBoard = false;
       }
@@ -1139,7 +1144,9 @@ class _IntroMasterState extends State<IntroMaster>
     setState(() => _startingTaste = true);
     String? failure;
     try {
-      final result = await TasteTrial.start();
+      final result = await TasteTrial.start(
+        funnelSource: GuestFunnelSource.tasteButton,
+      );
       if (result.deviceUsed) {
         failure = copy['deviceUsed'];
       } else if (result.remainingSeconds <= 0) {
@@ -1183,22 +1190,23 @@ class _IntroMasterState extends State<IntroMaster>
       if (mounted) setState(() => _startingTaste = false);
     }
     if (failure != null && mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(failure)));
+      TasteTrial.showNotice(context, failure);
     }
   }
 
   /// 대화 언어·배울 언어를 고른다. (대화 언어, 배울 언어) 또는 null(취소).
   static const _confirmedBoardLanguagesKey = 'duo_board_languages_confirmed';
 
-  Future<bool> _confirmBoardLanguages({bool forWrite = false}) async {
+  Future<bool> _confirmBoardLanguages({
+    bool forWrite = false,
+  }) async {
     final app = FFAppState();
     String pair() => app.chatLangRaw + '|' + app.targetLang;
     final confirmed = _kTasteLanguages.contains(app.chatLangRaw) &&
         _kTasteLanguages.contains(app.targetLang) &&
         app.chatLangRaw != app.targetLang &&
         app.prefs.getString(_confirmedBoardLanguagesKey) == pair();
-    final needsTrial = FirebaseAuth.instance.currentUser?.isAnonymous == true &&
+    final needsTrial = !forWrite && FirebaseAuth.instance.currentUser?.isAnonymous == true &&
         !TasteTrial.active;
     if (!confirmed || needsTrial) {
       final picked = await _showTasteLanguagePicker(
@@ -1210,31 +1218,7 @@ class _IntroMasterState extends State<IntroMaster>
       app.targetLang = picked.$2;
       await app.prefs.setString(_confirmedBoardLanguagesKey, pair());
     }
-    if (!mounted) return false;
-    if (forWrite || !needsTrial) return true;
-    final copy = TasteTrialCopy.forSystemLocale();
-    String? failure;
-    try {
-      final result = await TasteTrial.start();
-      if (!mounted) return false;
-      if (result.deviceUsed) {
-        failure = copy['deviceUsed'];
-      } else if (result.remainingSeconds <= 0) {
-        failure = copy['noTime'];
-      } else {
-        app.remainingTime = result.remainingSeconds;
-        app.remainingTimeLoaded = true;
-        LobbyBrain.lastSyncedUid = FirebaseAuth.instance.currentUser?.uid;
-        BillingTicker.instance.remainingSecondsNotifier.value =
-            result.remainingSeconds;
-        return true;
-      }
-    } catch (err) {
-      debugPrint('[DuoBoard] taste activation failed: ' + err.runtimeType.toString());
-      failure = copy['failed'];
-    }
-    if (mounted && failure != null) TasteTrial.showNotice(context, failure);
-    return false;
+    return mounted;
   }
 
   Future<(String, String)?> _showTasteLanguagePicker({
@@ -1676,7 +1660,9 @@ class _IntroMasterState extends State<IntroMaster>
   }
 
   /// 게시판 시트를 열고, 고른 결과(참여·비회원 초대)로 이동한다.
-  Future<void> _showBoardAndJoin() async {
+  Future<void> _showBoardAndJoin({
+    GuestFunnelSource source = GuestFunnelSource.inApp,
+  }) async {
     if (_duoBoardOpen) return;
     _duoBoardOpen = true;
     DuoBoardClaim? claim;
@@ -1684,17 +1670,29 @@ class _IntroMasterState extends State<IntroMaster>
       claim = await showDuoBoardSheet(
         context,
         showInactivePosts: true,
-        beforeGuestAction: _confirmBoardLanguages,
+        funnelSource: source,
+        beforeGuestAction: () => _confirmBoardLanguages(),
         beforeGuestWrite: () => _confirmBoardLanguages(forWrite: true),
       );
     } finally {
       _duoBoardOpen = false;
     }
     if (!mounted || claim == null) return;
+    if (claim.openLogin) {
+      _openAuthScreen();
+      return;
+    }
+    final ai = claim.aiSession;
+    if (ai != null) {
+      LobbyBrain.lastSyncedUid = FirebaseAuth.instance.currentUser?.uid;
+      AiBoardLaunch.set(ai);
+      await context.pushNamed('StealthRoom');
+      return;
+    }
     if (claim.startGuestHost) {
       // 비회원 초대: 게스트가 아니라 방을 여는 호스트로 들어간다. Duo 방이
       // 열리면 곧바로 주제 입력 창이 뜬다(`DuoGuestHostLaunch`).
-      DuoGuestHostLaunch.request();
+      DuoGuestHostLaunch.request(funnelSource: source);
       FFAppState().isGuestSession = false;
       FFAppState().duoRoomId = '';
       FFAppState().pendingInviteType = '';
@@ -1704,6 +1702,9 @@ class _IntroMasterState extends State<IntroMaster>
     }
     await DuoBoardHostPresence.instance.prepareForIncomingInvite(claim.roomId);
     if (!mounted) return;
+    if (claim.humanInviteLanguage != null) {
+      DuoBoardHumanPreference.arm(roomId: claim.roomId, language: claim.humanInviteLanguage!);
+    }
     FFAppState().isGuestSession = true;
     FFAppState().inviterUid = claim.ownerUid;
     FFAppState().duoRoomId = claim.roomId;

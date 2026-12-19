@@ -14,6 +14,7 @@
 // ====================================================================
 
 import 'dart:async';
+import 'guest_funnel.dart';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:android_id/android_id.dart';
@@ -32,6 +33,8 @@ class TasteStartResult {
     this.granted = false,
     this.resumed = false,
     this.deviceUsed = false,
+    this.talkSeconds,
+    this.reason,
   });
 
   final int remainingSeconds;
@@ -40,13 +43,26 @@ class TasteStartResult {
 
   /// 이 폰은 맛보기나 가입 보너스를 이미 받았다.
   final bool deviceUsed;
+  final int? talkSeconds;
+  final String? reason;
 }
 
 /// 대화방을 나갈 때 고른 것.
-enum TasteExitChoice { studyRoom, quit }
+enum TasteExitChoice { studyRoom, later, quit }
 
 class TasteTrial {
   TasteTrial._();
+
+  static const duoEndedAtField = 'taste_duo_ended_at';
+  static const duoOpenedAtField = 'taste_duo_opened_at';
+  static const duoStudyWindow = Duration(hours: 72);
+
+  static bool canOpenDuoStudy(Object? endedAt, DateTime now) =>
+      endedAt is Timestamp && now.isBefore(endedAt.toDate().add(duoStudyWindow));
+
+  static bool isDeferredDuo(Object? endedAt, DateTime now) =>
+      canOpenDuoStudy(endedAt, now);
+
 
   /// 지금 맛보기 중인가.
   static bool get active {
@@ -106,7 +122,35 @@ class TasteTrial {
 
   /// 익명으로 들어가 서버에서 1시간을 받는다(이미 받았으면 남은 시간).
   /// 기기 ID를 못 읽거나 서버가 거절하면 예외를 던진다.
-  static Future<TasteStartResult> start() async {
+  static Future<TasteStartResult> start({
+    required GuestFunnelSource funnelSource,
+  }) async {
+    GuestFunnel.record(GuestFunnelEvent.startPressed, funnelSource);
+    try {
+      final out = await _startImpl();
+      if (out.remainingSeconds > 0 && (out.granted || out.resumed)) {
+        GuestFunnel.record(
+          out.granted ? GuestFunnelEvent.grantSuccess : GuestFunnelEvent.grantResumed,
+          funnelSource,
+        );
+      } else {
+        GuestFunnel.record(
+          GuestFunnelEvent.grantFailure,
+          funnelSource,
+          failure: out.deviceUsed
+              ? GuestFunnelFailure.deviceUsed
+              : GuestFunnelFailure.ineligible,
+        );
+      }
+      return out;
+    } catch (error) {
+      GuestFunnel.record(GuestFunnelEvent.grantFailure, funnelSource,
+          failure: GuestFunnel.classify(error));
+      rethrow;
+    }
+  }
+
+  static Future<TasteStartResult> _startImpl() async {
     final deviceId = await const AndroidId().getId();
     if (deviceId == null || deviceId.isEmpty) {
       throw StateError('no_device_id');
@@ -125,14 +169,17 @@ class TasteTrial {
       'trialSplitNewOnlyVersion': 1,
     });
     final data = Map<String, dynamic>.from(result.data as Map);
+    final split = data['trialQuota'];
     final out = TasteStartResult(
+      reason: data['reason'] as String?,
+      talkSeconds: split is Map && split['version'] == 1
+          ? (split['talk'] as num?)?.toInt() : null,
       remainingSeconds: (data['remainingTime'] as num?)?.toInt() ?? 0,
       granted: data['granted'] == true,
       resumed: data['resumed'] == true,
       deviceUsed: data['reason'] == 'device_used',
     );
     if (out.granted || out.resumed) FFAppState().tasteTrialUid = user.uid;
-    final split = data['trialQuota'];
     if (split is Map && split['version'] == 1) {
       final prefs = FFAppState().prefs;
       for (final bucket in ['talk', 'study']) {
@@ -180,6 +227,7 @@ class TasteTrial {
           .collection('chat_history')
           .get();
       for (final room in rooms.docs) {
+        if (isDeferredDuo(room.data()[duoEndedAtField], DateTime.now())) continue;
         await deleteRoom(room.reference);
       }
     } catch (e) {
@@ -198,7 +246,7 @@ class TasteTrial {
       showNotice(context, TasteTrialCopy.forSystemLocale()['discarded']!);
 
   /// 대화방을 나갈 때 묻는다. 바깥을 누르면 null(방에 그대로 남는다).
-  static Future<TasteExitChoice?> askExitChoice(BuildContext context) {
+  static Future<TasteExitChoice?> askExitChoice(BuildContext context, {bool allowLater = false}) async {
     final copy = TasteTrialCopy.forSystemLocale();
     return showDialog<TasteExitChoice>(
       context: context,
@@ -206,8 +254,13 @@ class TasteTrial {
         title: copy['exitTitle']!,
         primaryLabel: copy['toStudy']!,
         onPrimary: () => Navigator.pop(ctx, TasteExitChoice.studyRoom),
-        secondaryLabel: copy['quit']!,
-        onSecondary: () => Navigator.pop(ctx, TasteExitChoice.quit),
+        secondaryLabel: allowLater
+            ? (PlatformDispatcher.instance.locale.languageCode == 'ko'
+                ? '\ub098\uc911\uc5d0 \uc5f0\uc2b5\ud558\uae30 (72\uc2dc\uac04 \ub0b4)'
+                : 'Practice later (within 72 hours)')
+            : copy['quit']!,
+        onSecondary: () => Navigator.pop(
+            ctx, allowLater ? TasteExitChoice.later : TasteExitChoice.quit),
       ),
     );
   }

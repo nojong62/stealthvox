@@ -36,6 +36,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 
+import 'duo_playback_level.dart';
 import 'pcm_audio_utils.dart';
 import 'tts_adapter.dart';
 
@@ -45,6 +46,7 @@ const String kDuoInterpPcmChannel = 'stealthvox/realtime_pcm';
 
 /// 네이티브가 아는 재생 모드 이름. `MainActivity.kt`의 상수와 짝이다.
 const String kPlaybackVoiceCommTrackOnly = 'voiceCommTrackOnly';
+const String kPlaybackDuoAiMedia = 'duoAiMedia';
 
 /// 🔊 통역 TTS를 통화 경로로 내보내는 [TtsPcmSink].
 ///
@@ -54,15 +56,20 @@ class DuoInterpPcmPlayer implements TtsPcmSink {
   DuoInterpPcmPlayer({
     MethodChannel? channel,
     this.onLog,
+    this.onPlaybackPcm,
+    this.useSystemMediaRoute = false,
   }) : _channel = channel ?? const MethodChannel(kDuoInterpPcmChannel);
 
   final MethodChannel _channel;
+  final bool useSystemMediaRoute;
   final void Function(String tag, String msg)? onLog;
+  final void Function(Uint8List pcm)? onPlaybackPcm;
 
   bool _sessionActive = false;
   int _fedBytes = 0;
   DateTime? _feedStartAt;
   int _sampleRate = TtsAdapterConfig.sampleRate;
+  DuoLiveVoiceLeveler? _voiceLeveler;
 
   // 🚰 검증용 계측. 실기기 확인이 끝나면 이 중 feedMaxMs/bufferedPeakMs만
   //   남기고 나머지 자세한 로그는 걷어낸다.
@@ -93,7 +100,9 @@ class DuoInterpPcmPlayer implements TtsPcmSink {
         'start',
         <String, dynamic>{
           'sampleRate': sampleRate,
-          'playbackMode': kPlaybackVoiceCommTrackOnly,
+          'playbackMode': useSystemMediaRoute
+              ? kPlaybackDuoAiMedia
+              : kPlaybackVoiceCommTrackOnly,
           'volume': volume,
         },
       );
@@ -109,6 +118,7 @@ class DuoInterpPcmPlayer implements TtsPcmSink {
     _fedBytes = 0;
     _feedStartAt = null;
     _sampleRate = sampleRate;
+    _voiceLeveler = DuoLiveVoiceLeveler(sampleRate: sampleRate);
   }
 
   @override
@@ -118,7 +128,9 @@ class DuoInterpPcmPlayer implements TtsPcmSink {
     final sw = Stopwatch()..start();
     try {
       // 🚰 실제 write가 끝나야 돌아온다. 이 await가 곧 백프레셔다.
-      await _channel.invokeMethod<void>('appendBlocking', data);
+      final playback = _voiceLeveler?.apply(data) ?? data;
+      onPlaybackPcm?.call(playback);
+      await _channel.invokeMethod<void>('appendBlocking', playback);
     } catch (e) {
       onLog?.call('⚠️ [INTERP-PLAY]', 'feed_failed(${e.runtimeType})');
       return;

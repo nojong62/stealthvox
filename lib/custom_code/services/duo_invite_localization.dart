@@ -1,16 +1,36 @@
+import 'duo_board_ui_additions.dart';
+import 'origin_surface_localization.dart';
 import 'system_ui_language.dart';
 
 class DuoInviteCopy {
-  const DuoInviteCopy._(this._values);
+  const DuoInviteCopy._(this._values, this._language);
 
   final Map<String, String> _values;
+  final String _language;
 
-  String operator [](String key) => _values[key] ?? _english[key] ?? key;
+  String operator [](String key) => _values[key] ?? duoBoardUiAdditions[_language]?[key] ?? _english[key] ?? duoBoardUiAdditions['English']?[key] ?? key;
+
+  String get boardGuide => _values['boardGuide'] ?? this['boardSubtitle'];
+  String get boardWriteInvitation =>
+      _values['boardWriteInvitation'] ?? this['postToBoard'];
+
+  String boardLanguageName(String language) =>
+      _values['boardLanguage.$language'] ?? OriginSurfaceCopy.forLanguage(_language).languageName(language);
+
+  String boardConversationLanguage(String language) =>
+      this['boardConversationLanguage'].replaceAll('{language}', language);
+
+  String boardUntil(String time, String offset) => this['boardUntil']
+      .replaceAll('{time}', time)
+      .replaceAll('{offset}', offset);
 
   static DuoInviteCopy forLanguage(String language) =>
-      DuoInviteCopy._(_copies[language.trim()] ?? _english);
+      DuoInviteCopy._(_copies[language.trim()] ?? _english, language.trim());
 
   static DuoInviteCopy forSystemLocale() => forLanguage(systemUiLanguageName());
+
+  static DuoInviteCopy forLocaleCode(String languageCode) =>
+      forLanguage(systemUiLanguageNameForCode(languageCode));
 
   static const _english = <String, String>{
     // 📣 비회원 초대(홍보 기간)·신고
@@ -67,6 +87,20 @@ class DuoInviteCopy {
     'postToBoard': 'Write a post',
     'postToBoardDetail': 'Your room stays private. Add only a topic.',
     'boardTitle': 'Duo Invite Board',
+    'boardGuide': 'Pick a topic you would like to talk about.',
+    'boardWriteInvitation': 'Write an invitation',
+    'boardConversationLanguage': 'Conversation language: {language}',
+    'boardLanguageNotSet': 'Not set',
+    'boardUntil': 'Now until {time} · {offset}',
+    'boardAvailableNow': 'Available now',
+    'boardConnecting': 'Connecting',
+    'boardUnavailableNow': 'Unavailable now',
+    'boardRequestNow': 'Request a call now',
+    'boardWaitingToOpen': 'Waiting to open',
+    'boardRequestsUnavailable': 'Requests unavailable',
+    'boardTomorrow': 'Tomorrow {time}',
+    'boardSchedule': 'Schedule date and time',
+    'boardHiddenAfterNoResponse': 'Your invitation was hidden after no response.',
     'boardSubtitle': 'Tap the topic you want to talk about.',
     'sameOriginDirect':
         'When both Chat Lang settings match, Duo switches to Direct Call mode so you can hear each other’s voices directly.',
@@ -173,6 +207,20 @@ class DuoInviteCopy {
       'postToBoard': '글쓰기',
       'postToBoardDetail': '방 정보는 비공개입니다. 주제만 입력하세요.',
       'boardTitle': 'Duo 초대 게시판',
+      'boardGuide': '이야기해 보고 싶은 주제를 골라 보세요.',
+      'boardWriteInvitation': '초대글 쓰기',
+      'boardConversationLanguage': '대화 언어: {language}',
+      'boardLanguageNotSet': '미설정',
+      'boardUntil': '지금부터 {time}까지 · {offset}',
+      'boardAvailableNow': '지금 통화 가능',
+      'boardConnecting': '연결 중',
+      'boardUnavailableNow': '지금은 통화할 수 없어요',
+      'boardRequestNow': '지금 대화 요청',
+      'boardWaitingToOpen': '예약 대기',
+      'boardRequestsUnavailable': '요청할 수 없음',
+      'boardTomorrow': '내일 {time}',
+      'boardSchedule': '날짜·시간 예약',
+      'boardHiddenAfterNoResponse': '정해진 시간 안에 응답이 없어 초대글을 게시판에서 내렸어요.',
       'boardSubtitle': '대화하고 싶은 제목을 클릭하세요.',
       'sameOriginDirect':
           '대화 언어가 같으면 서로의 목소리를 직접 들으면서 대화할 수 있는 직접 통화 모드로 전환됩니다.',
@@ -275,6 +323,34 @@ class DuoInviteCopy {
       'postToBoard': '投稿する',
       'postToBoardDetail': 'ルーム情報は非公開です。話題だけ入力してください。',
       'boardTitle': 'Duo 招待掲示板',
+      'boardGuide': '話したい話題を選んでください。',
+      'boardWriteInvitation': '招待を投稿',
+      'boardConversationLanguage': '会話言語：{language}',
+      'boardLanguageNotSet': '未設定',
+      'boardUntil': '今から{time}まで · {offset}',
+      'boardAvailableNow': '今すぐ通話できます',
+      'boardConnecting': '接続中',
+      'boardUnavailableNow': '今は通話できません',
+      'boardRequestNow': '今すぐ通話をリクエスト',
+      'boardWaitingToOpen': '予約開始待ち',
+      'boardRequestsUnavailable': 'リクエストできません',
+      'boardTomorrow': '明日 {time}',
+      'boardSchedule': '日時を予約',
+      'boardHiddenAfterNoResponse': '応答がなかったため、招待を掲示板から非表示にしました。',
+      'boardLanguage.Korean': '韓国語',
+      'boardLanguage.English': '英語',
+      'boardLanguage.Japanese': '日本語',
+      'boardLanguage.Chinese': '中国語',
+      'boardLanguage.Spanish': 'スペイン語',
+      'boardLanguage.French': 'フランス語',
+      'boardLanguage.German': 'ドイツ語',
+      'boardLanguage.Hindi': 'ヒンディー語',
+      'boardLanguage.Russian': 'ロシア語',
+      'boardLanguage.Portuguese': 'ポルトガル語',
+      'boardLanguage.Italian': 'イタリア語',
+      'boardLanguage.Dutch': 'オランダ語',
+      'boardLanguage.Vietnamese': 'ベトナム語',
+      'boardLanguage.Indonesian': 'インドネシア語',
       'boardSubtitle': '話したいタイトルをタップしてください。',
       'sameOriginDirect': '会話言語が同じ場合は、お互いの声を直接聞きながら話せる直接通話モードに切り替わります。',
       'write': '投稿',

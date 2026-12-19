@@ -73,6 +73,8 @@ import '/custom_code/services/step2_native_render.dart';
 import '/custom_code/services/study_trial.dart';
 import '/custom_code/services/study_trial_author_relay.dart';
 import '/custom_code/services/tts_adapter.dart';
+import '/custom_code/services/ai_board_invite.dart';
+import '/custom_code/services/duo_board_preference.dart';
 import '/custom_code/services/voice_ids.dart';
 import '/custom_code/services/user_line_fix.dart';
 import '/custom_code/services/transcript_text_clean.dart';
@@ -312,6 +314,7 @@ class RoutineModeCircleTalk extends StatefulWidget {
     this.circleDescription = '편안한 일상 대화 커뮤니티',
     this.freeTalk = false,
     this.userOpens = false,
+    this.aiBoardSession,
   });
   final double? width;
   final double? height;
@@ -327,6 +330,7 @@ class RoutineModeCircleTalk extends StatefulWidget {
   /// 🗣️ "내가 할 말이 있어"로 들어온 방. AI 첫 마디 없이 유저가 먼저 말하고,
   ///   AI는 서클 회원이 아니라 그 이야기를 들어 주는 친구로 답한다.
   final bool userOpens;
+  final AiBoardSession? aiBoardSession;
 
   @override
   State<RoutineModeCircleTalk> createState() => _RoutineModeCircleTalkState();
@@ -346,6 +350,41 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
   bool _isStartingListening = false;
   bool _isPipelineRunning = false;
   bool _aiTurnActive = false;
+
+  Timer? _aiInviteLimit;
+  bool _aiFirstSpeech = false;
+  bool _aiExitInFlight = false;
+  Future<void>? _aiClosing;
+
+  void _recordAiFirstSpeech(String transcript, {bool typed = false}) {
+    final session = widget.aiBoardSession;
+    if (session == null || !session.acceptFirstVoice(
+        recognized: transcript.trim().isNotEmpty, typed: typed)) return;
+    _aiFirstSpeech = true;
+    DuoBoardPreference.record(event: 'first_speech', kind: 'ai',
+        language: session.invite.locale, topic: session.invite.topic);
+  }
+
+  Future<void> _closeAiInvite() {
+    final session = widget.aiBoardSession;
+    if (session == null) return Future<void>.value();
+    return _aiClosing ??= () async {
+      try {
+        await _pendingTurnPersistence.timeout(const Duration(seconds: 2));
+      } catch (_) {}
+      final completed = await AiBoardInvites.finish(session);
+      if (completed && _aiFirstSpeech) {
+        DuoBoardPreference.record(event: 'session_complete', kind: 'ai',
+            language: session.invite.locale, topic: session.invite.topic);
+      }
+    }();
+  }
+
+  AiBoardSession? _voiceInvite(ListeningStep? step) {
+    final session = widget.aiBoardSession;
+    return session != null && _spokenLangName(step) == session.invite.language
+        ? session : null;
+  }
 
   bool _isAiOpenerPlaying = false; // AI가 서클 일원으로 먼저 거는 첫 마디
   bool _openerDone = false; // 세션당 1회만
@@ -511,7 +550,7 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
   late final bool _freeTalk = widget.freeTalk;
 
   /// 이 방에서 말하는 로비 언어. Free Talk이면 로비 Target이다.
-  String _lobbySpokenLang() => freeTalkSpokenLobbyLang(
+  String _lobbySpokenLang() => widget.aiBoardSession?.invite.language ?? freeTalkSpokenLobbyLang(
       freeTalk: _freeTalk,
       chatLang: FFAppState().chatLang,
       targetLang: FFAppState().targetLang);
@@ -626,6 +665,8 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
       }
       if (!mounted || !_isConversationActive) return;
       _log('⏱️ [ROLLOVER]', 'settled room=${_myHistoryRef?.id}');
+      // Keep this invite's server-bound study room through billing segments.
+      if (widget.aiBoardSession != null) return;
 
       // ② 요약. 실패해도 멈추지 않는다 — 정산이 이미 끝나 여기서 되돌리면
       //    과금 구간과 History가 어긋난다. 실패하면 직전 요약이 그대로 온다.
@@ -1116,13 +1157,13 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
   ///   유저가 첫 마디를 로비 설정과 다른 언어로 했으면 그 언어가 여기서
   ///   나온다. 세션 한정이라 방을 나가면 로비값으로 돌아간다.
   ///   🗣️ Free Talk 방은 로비 Target에서 출발한다([_lobbySpokenLang]).
-  String _nativeLangName() => resolveNativeLanguageName(
+  String _nativeLangName() => widget.aiBoardSession?.invite.language ?? resolveNativeLanguageName(
       OriginLanguageSession.instance.resolve(_lobbySpokenLang()));
 
   /// 전사기에 넘길 ORIGIN 언어 코드. 예열(`stealth_room_master`)이 쓰는 것과
   /// **같은 함수**라야 `take()`가 예열 세션을 채택한다.
   // 🌍 [OTHER-LANG] 기타 언어는 언어를 박지 않는다(늘 자동 감지).
-  String _nativeLangCode() => isOtherChatLanguageSelected && !_freeTalk
+  String _nativeLangCode() => widget.aiBoardSession == null && isOtherChatLanguageSelected && !_freeTalk
       ? ''
       : deepgramLanguageCode(_nativeLangName());
   TalkUiCopy get _uiCopy => TalkUiCopy.forSystemLocale();
@@ -1192,6 +1233,7 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
   /// 판정이 끝나면 전사 소켓에 **로비 ORIGIN을** 박는다. 자동 감지로 계속
   /// 두면 짧은 발화("네", "그렇죠")에서 언어가 흔들려 전사 정확도가 떨어진다.
   Future<void> _settleOriginLanguage(String transcript) async {
+    if (widget.aiBoardSession != null) return;
     final session = OriginLanguageSession.instance;
     if (session.settled) return;
     // 🌍 [OTHER-LANG] 기타 언어: 확인 창 없이 실제 언어를 판정해 저장한다.
@@ -1384,6 +1426,14 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
     // 잔여시간이 0이 되면 StealthRoom이 바깥에서 방을 닫는다. 화면만 되돌리면
     // 히스토리 저장과 빈 방 삭제가 빠지므로, 그 경로를 여기에 걸어 둔다.
     StealthRoomMaster.saveAndExitCurrentMode = _forcedSaveAndExit;
+    final aiSession = widget.aiBoardSession;
+    if (aiSession != null) {
+      _aiInviteLimit = Timer(aiSession.remaining, () {
+        if (!mounted) return;
+        _stopEverything();
+        unawaited(_forcedSaveAndExit());
+      });
+    }
     BillingTicker.instance.appInForeground.addListener(_onForegroundChanged);
     _audioRecorder = widget.preparedAudioRecorder ?? AudioRecorder();
     _ownsAudioRecorder = widget.preparedAudioRecorder == null;
@@ -1392,7 +1442,9 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
     _preparedCaptureFuture = _startImmediateLocalCapture();
     _costTracker = CircleTalkCostTracker(_log);
     unawaited(isStudyTrialAuthor().then((author) {
-      if (author && mounted) setState(() => _isTrialAuthor = true);
+      if (author && mounted && widget.aiBoardSession == null) {
+        setState(() => _isTrialAuthor = true);
+      }
     }));
     // 🧪 [STT-INJECT] 주입된 한 줄은 소켓의 completed와 같은 입구로 들어간다.
     _debugSttInject = startDebugSttInject((text) {
@@ -1481,6 +1533,8 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
     _costTracker.logSnapshot(reason: 'dispose');
     _startupRetryTimer?.cancel();
     _rolloverNoticeTimer?.cancel();
+    _aiInviteLimit?.cancel();
+    unawaited(_closeAiInvite());
     clearBillingIdle();
     unawaited(BillingTicker.instance.endSession()); // 퇴장: 서버 세션을 끝낸다
     _stopEverything();
@@ -1696,7 +1750,7 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
       final nativeLang = _nativeLangName();
       final openerTheme = _chooseCircleOpenerTheme();
       final openerSw = Stopwatch()..start();
-      var aiText = await UnifiedBrain.generateOpener(
+      var aiText = widget.aiBoardSession?.invite.opener ?? await UnifiedBrain.generateOpener(
         apiKey: _openAiKey,
         onLog: (message) => _log('🧪 [AI-HTTP]', 'opener $message'),
         circleDescription: widget.circleDescription,
@@ -3624,6 +3678,8 @@ $userFixPolicy$finalLanguageRule''';
         }
       }
 
+      _recordAiFirstSpeech(userOriginal,
+          typed: _typedTurn || itemId.startsWith('inject-'));
       // 🔁 [LATE-CONTINUATION] 잠정 사용자 턴으로 접수한다. 이 시점부터
       //   복구 창이 닫힐 때까지 문장은 아직 바뀔 수 있다.
       //   조각은 순번과 함께 담는다 — 뒤늦게 앞 발화가 도착하면 그 순번을 보고
@@ -3946,6 +4002,7 @@ $userFixPolicy$finalLanguageRule''';
       return;
     }
 
+    _recordAiFirstSpeech(userOriginal, typed: _typedTurn);
     // 🗣️ 확정된 유저 문장을 바로 띄운다. 말은 이미 끝났고 문장도 확정됐는데
     //   화면이 비어 있을 이유가 없다.
     if (mounted) {
@@ -5039,7 +5096,9 @@ $userFixPolicy$finalLanguageRule''';
       {Duration timeout = const Duration(seconds: 15),
       int? expectedPipelineGeneration,
       ListeningStep? step}) async {
-    if (!mounted || text.trim().isEmpty) return;
+    if (!mounted || text.trim().isEmpty ||
+        widget.aiBoardSession?.expired == true) return;
+    final inviteVoice = _voiceInvite(step);
     const voice = _aiVoice;
     final String spokenText = await _ensureOriginLine(text.trim(), step: step);
     final int generationId = expectedPipelineGeneration ?? _pipelineGeneration;
@@ -5068,7 +5127,9 @@ $userFixPolicy$finalLanguageRule''';
         speakerType: TtsSpeakerType.system,
         turnId: turnId,
         generationId: generationId,
-        language: _spokenLangName(step),
+        language: inviteVoice?.invite.locale ?? _spokenLangName(step),
+        aiInviteVoice: inviteVoice?.invite.voice,
+        aiInviteSessionId: inviteVoice?.sessionId,
         playbackCategory: 'system',
         expectsMoreSegments: true,
       ));
@@ -5079,7 +5140,9 @@ $userFixPolicy$finalLanguageRule''';
         speakerType: TtsSpeakerType.system,
         turnId: turnId,
         generationId: generationId,
-        language: _spokenLangName(step),
+        language: inviteVoice?.invite.locale ?? _spokenLangName(step),
+        aiInviteVoice: inviteVoice?.invite.voice,
+        aiInviteSessionId: inviteVoice?.sessionId,
         playbackCategory: 'system',
         continuesPreviousSegment: true,
       )));
@@ -5113,7 +5176,9 @@ $userFixPolicy$finalLanguageRule''';
       speakerType: TtsSpeakerType.system,
       turnId: 'sys-${DateTime.now().microsecondsSinceEpoch}',
       generationId: generationId,
-      language: _spokenLangName(step),
+      language: inviteVoice?.invite.locale ?? _spokenLangName(step),
+      aiInviteVoice: inviteVoice?.invite.voice,
+      aiInviteSessionId: inviteVoice?.sessionId,
       playbackCategory: 'system',
     ));
     // 🔁 [LATE-CONTINUATION] 취소 손잡이. 지역 변수로만 두면 이어 말하기가
@@ -5863,13 +5928,16 @@ $userFixPolicy$finalLanguageRule''';
         if (aiTtsText.isEmpty) return;
         const voice = _aiVoice;
         _costTracker.recordTtsRequest(aiTtsText.length);
+        final inviteVoice = _voiceInvite(null);
         aiTtsPrefetch = _ttsAdapter.prefetch(TtsRequest(
           text: aiTtsText,
           voiceId: voice,
           speakerType: TtsSpeakerType.ai,
           turnId: aiTtsTurnId,
           generationId: pipelineGeneration,
-          language: _spokenLangName(),
+          language: inviteVoice?.invite.locale ?? _spokenLangName(),
+          aiInviteVoice: inviteVoice?.invite.voice,
+          aiInviteSessionId: inviteVoice?.sessionId,
           saveToHistory: false,
         ));
         _log(
@@ -6184,7 +6252,7 @@ $userFixPolicy$finalLanguageRule''';
           .collection('users')
           .doc(user.uid)
           .collection('chat_history')
-          .doc();
+          .doc(widget.aiBoardSession?.historyId);
       await newRef.set({
         'created_at': FieldValue.serverTimestamp(),
         'room_name': "Circle Talk · ${widget.circleDescription}",
@@ -6314,7 +6382,9 @@ $userFixPolicy$finalLanguageRule''';
         final int? pcmSeq = twoLang ? null : _stashTurnPcm(line);
         final addedRef = await _myHistoryRef!.collection('messages').add({
           'role': line['role'] ?? '',
-          // Target은 History가 [kHistoryRepairModel]로 최초 1회 생성해 채운다.
+           if (widget.aiBoardSession != null && line['role'] == 'HOST' &&
+               _aiFirstSpeech && !_typedTurn) 'ai_board_audio': true,
+           // Target은 History가 [kHistoryRepairModel]로 최초 1회 생성해 채운다.
           'original_text': original,
           if (twoLang) kTwoLangField: true,
           if (pcmSeq != null) 'pcm_seq': pcmSeq,
@@ -6396,6 +6466,8 @@ $userFixPolicy$finalLanguageRule''';
     DocumentReference? openStudyRoomRef,
     bool askTaste = true,
   }) async {
+    if (_aiExitInFlight) return;
+    if (widget.aiBoardSession != null) _aiExitInFlight = true;
     // 🍬 [TASTE] 맛보기는 나갈 때 [공부방에서 연습] / [그만하기]를 고른다.
     //   그만하기는 안내 없이 지운다. 바깥을 누르면 방에 그대로 남는다.
     bool tasteDiscard = false;
@@ -6405,7 +6477,13 @@ $userFixPolicy$finalLanguageRule''';
         _myHistoryRef != null &&
         _currentRoomHasUserTurn) {
       final choice = await TasteTrial.askExitChoice(context);
-      if (choice == null || !mounted) return;
+      if (choice == null || !mounted) {
+        _aiExitInFlight = false;
+        if (mounted && widget.aiBoardSession?.expired == true) {
+          unawaited(_forcedSaveAndExit());
+        }
+        return;
+      }
       if (choice == TasteExitChoice.studyRoom) {
         openStudyRoomRef = _myHistoryRef;
       } else {
@@ -6417,6 +6495,12 @@ $userFixPolicy$finalLanguageRule''';
     }
     unawaited(BillingTicker.instance.endSession()); // 퇴장: 서버 세션을 끝낸다
     try {
+      // The service checks this participant's existing study room before a
+      // guest who chose discard removes it. No copy is made.
+      if (widget.aiBoardSession != null) {
+        _stopEverything();
+        await _closeAiInvite();
+      }
       if (tasteDiscard) {
         await TasteTrial.deleteRoom(_myHistoryRef!);
       } else if (_myHistoryRef != null) {
@@ -6588,6 +6672,7 @@ $userFixPolicy$finalLanguageRule''';
   void _setListeningStep(ListeningStep step) {
     if (step == _listeningStep) return;
     resetBillingIdle();
+    if (widget.aiBoardSession != null) return;
     setState(() => _listeningStep = step);
     _log(
         '🎧 [STEP]',
@@ -6947,7 +7032,7 @@ $userFixPolicy$finalLanguageRule''';
               // 🗣️ Free Talk 방이면 아예 그리지 않는다. 이미 배우는 언어로
               //   대화하고 있고, Step 2 자리는 뜻을 볼 모국어라 AI가 모국어로
               //   답하는 쪽이 된다(실장님, 2026-10-24).
-              if (!_freeTalk)
+              if (!_freeTalk && widget.aiBoardSession == null)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: ListeningStepSwitch(

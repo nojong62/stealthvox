@@ -29,6 +29,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'account_sheet.dart';
 import '/custom_code/actions/billing_ticker.dart';
 import 'dart:async';
+import '/custom_code/services/guest_funnel.dart';
 import '/custom_code/services/duo_invite_deferral.dart'; // unawaited
 import 'routine_mode_scenario_talk.dart' show TtsCache; // 캐시 정리 진입점
 import '/custom_code/services/ai_style.dart';
@@ -42,6 +43,8 @@ import '/custom_code/services/system_ui_language.dart';
 import '/custom_code/services/duo_board_push_service.dart';
 import '/custom_code/services/duo_board_host_presence.dart';
 import 'duo_board_sheet.dart';
+import '/custom_code/services/ai_board_invite.dart';
+import '/custom_code/services/duo_board_human_preference.dart';
 import '/custom_code/services/duo_board_service.dart';
 import 'duo_web_match_entry.dart';
 
@@ -1422,11 +1425,22 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
         final claim = await showDuoBoardSheet(
           context,
           showInactivePosts: true,
+          funnelSource: GuestFunnelSource.inApp,
           // Lobby already owns the language settings. The server checks
           // everyone's remaining time when publishing an invitation.
           beforeGuestWrite: () async => true,
         );
         if (!mounted || claim == null) return;
+        if (claim.openLogin) {
+          context.goNamed('Intro');
+          return;
+        }
+        final ai = claim.aiSession;
+        if (ai != null) {
+          AiBoardLaunch.set(ai);
+          await context.pushNamed('StealthRoom');
+          return;
+        }
         final app = FFAppState();
         if (claim.startGuestHost) {
           DuoGuestHostLaunch.request(origin: DuoBoardWriteOrigin.lobby);
@@ -1441,6 +1455,9 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
         }
         await DuoBoardHostPresence.instance.prepareForIncomingInvite(claim.roomId);
         if (!mounted) return;
+        if (claim.humanInviteLanguage != null) {
+          DuoBoardHumanPreference.arm(roomId: claim.roomId, language: claim.humanInviteLanguage!);
+        }
         app.isGuestSession = true;
         app.inviterUid = claim.ownerUid;
         app.duoRoomId = claim.roomId;

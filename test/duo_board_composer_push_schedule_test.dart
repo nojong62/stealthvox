@@ -80,7 +80,7 @@ void main() {
 
     expect(find.byType(TimePickerDialog), findsNothing);
     expect(tester.widget<DropdownButton<int>>(dropdown).value, isNot(previous));
-    expect(find.textContaining(l10n.formatShortDate(tomorrow)), findsOneWidget);
+    expect(find.textContaining('${tomorrow.month}/${tomorrow.day} '), findsOneWidget);
     expect(find.textContaining(RegExp(r'UTC[+-]\d{2}:\d{2}')), findsOneWidget);
   });
 
