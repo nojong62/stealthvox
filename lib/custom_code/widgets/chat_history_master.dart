@@ -369,6 +369,8 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
   bool _tutorUserRecording = false;
   // 🆕 [BOX-34] 완료 후 전체 통합 재생 중 여부
   bool _tutorPlayingFullback = false;
+  Completer<void>? _practiceFullbackCancellation;
+  AudioPlayer? _practiceRetryPlayer;
   // 역할 선택 말풍선
   bool _showRoleBubble = false;
   Timer? _roleBubbleTimer;
@@ -850,7 +852,7 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
     _dialogSetState = null;
     unawaited(BillingTicker.instance.endSession()); // 퇴장: 서버 세션을 끝낸다
     audioPlayer.dispose();
-    _tutorAudioPlayer?.dispose();
+    _cancelPracticeAudio();
     _appCorrectedAudio = null;
     if (_appIsRecording || _p3Recording) {
       _p3Recording = false;
@@ -2712,9 +2714,18 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
   }
 
   // 🆕 [TUTOR] 사용자가 종료/중단할 때 호출
+  void _cancelPracticeAudio() {
+    final cancellation = _practiceFullbackCancellation;
+    _practiceFullbackCancellation = null;
+    _tutorPlayingFullback = false;
+    cancellation?.complete();
+    _tutorAudioPlayer?.stop().ignore();
+    _practiceRetryPlayer?.stop().ignore();
+  }
+
   void _stopTutorPlayback() {
     resetBillingIdle();
-    _tutorAudioPlayer?.stop();
+    _cancelPracticeAudio();
     if (mounted) {
       setState(() {
         _isTutorPlaying = false;
@@ -2931,7 +2942,9 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
         try {
           _practiceOriginalPlaybackFile = original;
           setState(() => line['played_original_voice'] = true);
-          await audioPlayer.play(DeviceFileSource(original.path));
+          await audioPlayer.setSource(DeviceFileSource(original.path));
+          if (!current()) return;
+          await audioPlayer.resume();
           if (current()) _roleDiag('original_play_started');
           return;
         } catch (_) {
@@ -2946,7 +2959,9 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
       if (!current()) return;
       if (audio != null) {
         line['ai_audio_bytes'] = audio;
-        await audioPlayer.play(BytesSource(audio));
+        await audioPlayer.setSource(BytesSource(audio));
+        if (!current()) return;
+        await audioPlayer.resume();
         if (current()) _roleDiag('ai_play_started');
       } else {
         _roleDiag('ai_audio_unavailable');
@@ -3461,6 +3476,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
           : null;
       if (audio == null || !_samePracticeTurn(index, request)) return;
       final player = AudioPlayer();
+      _practiceRetryPlayer = player;
       final completer = Completer<void>();
       late StreamSubscription sub;
       sub = player.onPlayerComplete.listen((_) {
@@ -3468,11 +3484,14 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
         sub.cancel();
       });
       try {
-        await player.play(BytesSource(audio));
+        await player.setSource(BytesSource(audio));
+        if (!_samePracticeTurn(index, request)) return;
+        await player.resume();
         await completer.future
             .timeout(const Duration(milliseconds: 1800), onTimeout: () {});
       } finally {
         sub.cancel();
+        if (identical(_practiceRetryPlayer, player)) _practiceRetryPlayer = null;
         await player.dispose();
       }
     } catch (e) {
@@ -6685,15 +6704,22 @@ RULES — follow exactly:
 
   Future<void> _startTurnPracticeFullback() async {
     if (_tutorPlayingFullback) {
-      audioPlayer.stop();
-      _tutorAudioPlayer?.stop();
+      audioPlayer.stop().ignore();
+      _cancelPracticeAudio();
       if (mounted) setState(() => _tutorPlayingFullback = false);
       return;
     }
-    if (mounted) setState(() => _tutorPlayingFullback = true);
+    if (!mounted || _phase != ShadowingPhase.turnPractice) return;
+    final cancelled = Completer<void>();
+    _practiceFullbackCancellation = cancelled;
+    bool current() =>
+        mounted &&
+        _phase == ShadowingPhase.turnPractice &&
+        identical(_practiceFullbackCancellation, cancelled);
+    setState(() => _tutorPlayingFullback = true);
     try {
       for (int i = 0; i < _tutorLines.length; i++) {
-        if (!mounted || !_tutorPlayingFullback) break;
+        if (!current()) break;
         final line = _tutorLines[i];
         final bool isAutomatedTurn = _isAiTurn(line);
         final text = (line['text'] as String).trim();
@@ -6704,7 +6730,7 @@ RULES — follow exactly:
           final original = line['played_original_voice'] == true
               ? await _practiceOriginalVoice(line)
               : null;
-          if (!mounted || !_tutorPlayingFullback) {
+          if (!current()) {
             unawaited(releaseDuoOriginalVoiceFile(original));
             break;
           }
@@ -6726,7 +6752,7 @@ RULES — follow exactly:
               }
             }
           }
-          if (!mounted || !_tutorPlayingFullback) {
+          if (!current()) {
             unawaited(releaseDuoOriginalVoiceFile(original));
             break;
           }
@@ -6740,16 +6766,18 @@ RULES — follow exactly:
               sub?.cancel();
             });
             try {
-              await player.play(
+              await player.setSource(
                 useOriginal ? DeviceFileSource(original.path) : BytesSource(audio!),
               );
-              await completer.future
+              if (!current()) break;
+              await player.resume();
+              await Future.any<void>([completer.future, cancelled.future])
                   .timeout(const Duration(seconds: 30), onTimeout: () {});
             } finally {
               sub?.cancel();
               await player.dispose();
               unawaited(releaseDuoOriginalVoiceFile(original));
-              _tutorAudioPlayer = null;
+              if (identical(_tutorAudioPlayer, player)) _tutorAudioPlayer = null;
             }
           } else {
             unawaited(releaseDuoOriginalVoiceFile(original));
@@ -6759,9 +6787,9 @@ RULES — follow exactly:
           // (공유 플레이어는 onPlayerComplete에 영구 리스너가 있어 _onAudioComplete 호출 충돌)
           final recordPath = line['user_record_path'] as String?;
           if (recordPath != null && recordPath.isNotEmpty) {
-            if (!mounted || !_tutorPlayingFullback) break;
+            if (!current()) break;
             final boosted = await _boostedPracticeRecording(recordPath);
-            if (!mounted || !_tutorPlayingFullback) break;
+            if (!current()) break;
             final completer = Completer<void>();
             final userPlayer = AudioPlayer();
             _tutorAudioPlayer = userPlayer;
@@ -6772,14 +6800,18 @@ RULES — follow exactly:
             });
             try {
               try {
-                await userPlayer.play(boosted == null
+                await userPlayer.setSource(boosted == null
                     ? DeviceFileSource(recordPath)
                     : BytesSource(boosted));
+                if (!current()) break;
+                await userPlayer.resume();
               } catch (_) {
-                if (boosted == null || !mounted || !_tutorPlayingFullback) rethrow;
-                await userPlayer.play(DeviceFileSource(recordPath));
+                if (boosted == null || !current()) rethrow;
+                await userPlayer.setSource(DeviceFileSource(recordPath));
+                if (!current()) break;
+                await userPlayer.resume();
               }
-              await completer.future
+              await Future.any<void>([completer.future, cancelled.future])
                   .timeout(const Duration(seconds: 30), onTimeout: () {});
             } finally {
               sub?.cancel();
@@ -6788,13 +6820,16 @@ RULES — follow exactly:
             }
           }
         }
-        if (!mounted || !_tutorPlayingFullback) break;
+        if (!current()) break;
         await Future.delayed(const Duration(milliseconds: 400));
       }
     } catch (e) {
       debugPrint("[startTurnPracticeFullback] $e");
     } finally {
-      if (mounted) setState(() => _tutorPlayingFullback = false);
+      if (identical(_practiceFullbackCancellation, cancelled)) {
+        _practiceFullbackCancellation = null;
+        if (mounted) setState(() => _tutorPlayingFullback = false);
+      }
     }
   }
 
@@ -7231,7 +7266,7 @@ RULES — follow exactly:
                             ),
                             onPressed: () {
                               audioPlayer.stop();
-                              _tutorAudioPlayer?.stop();
+                              _cancelPracticeAudio();
                               for (final l in _tutorLines) {
                                 // 🆕 [BOX-34-CLEANUP] 실제 파일도 삭제
                                 final rp = l['user_record_path'] as String?;
