@@ -1,0 +1,279 @@
+import 'dart:async';
+import 'dart:io';
+// ignore: depend_on_referenced_packages
+import 'package:audioplayers_platform_interface/audioplayers_platform_interface.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:stealth_vox/custom_code/widgets/pronunciation_practice.dart';
+import 'package:stealth_vox/custom_code/services/practice_ui_copy.dart';
+import 'package:stealth_vox/custom_code/services/guide_ui_localization.dart';
+
+class _PlaybackProbe extends AudioplayersPlatformInterface {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  final events = StreamController<AudioEvent>.broadcast();
+  Uint8List? received;
+  bool playing = false;
+  @override
+  Future<void> create(String playerId) async {}
+  @override
+  Stream<AudioEvent> getEventStream(String playerId) => events.stream;
+  @override
+  Future<void> setSourceBytes(String playerId, Uint8List bytes) async {
+    received = bytes;
+    events.add(
+        const AudioEvent(eventType: AudioEventType.prepared, isPrepared: true));
+  }
+
+  @override
+  Future<void> resume(String playerId) async {
+    playing = true;
+  }
+
+  @override
+  Future<int?> getCurrentPosition(String playerId) async => 0;
+  @override
+  Future<int?> getDuration(String playerId) async => 100;
+
+  @override
+  Future<void> stop(String playerId) async {}
+
+  @override
+  Future<void> release(String playerId) async {}
+
+  @override
+  Future<void> dispose(String playerId) async {
+    playing = false;
+  }
+}
+
+void main() {
+  test('menu enters practice outside billed modes and study offers selection',
+      () {
+    String source(String name) =>
+        File('lib/custom_code/widgets/$name.dart').readAsStringSync();
+    final menu = source('stealth_room_master');
+    expect(
+        menu,
+        contains(RegExp(
+            r"Scenario Talk[\s\S]*?_buildMenuCard\(\s*4, 'Pronunciation Practice'")));
+    expect(
+        menu,
+        contains(RegExp(
+            r'if \(mode == 4\)\s*\{\s*openPronunciation\(context\);\s*return;')));
+    expect(source('intro_master'), contains("practiceUi(context, 'free')"));
+    expect(source('chat_history_master'),
+        contains('onPressed: () => _openVoicePractice(docs[index])'));
+    expect(
+        source('chat_history_master'),
+        contains(
+            'Future<void> _openVoicePractice(DocumentSnapshot selectedDoc)'));
+    expect(source('pronunciation_practice'),
+        isNot(matches(RegExp('BillingTicker|https?://|FirebaseStorage'))));
+  });
+  test('both usage guides include pronunciation assessment policy', () {
+    final ko = GuideUiCopy.forLanguage('Korean');
+    for (final body in [ko.talkModeBody, ko['studyBody']]) {
+      expect(body, contains('녹음된 소리 길이의 2배'));
+      expect(body, contains('꼭 평가받고 싶은 대사'));
+      expect(body, contains('평가 실패 시 차감하지 않습니다'));
+    }
+    for (final l in [
+      'English',
+      'Korean',
+      'Japanese',
+      'Chinese',
+      'Spanish',
+      'French',
+      'German',
+      'Hindi',
+      'Russian',
+      'Portuguese',
+      'Italian',
+      'Dutch'
+    ]) {
+      final g = GuideUiCopy.forLanguage(l);
+      expect(g['studyBody'], contains('Pronunciation Practice'));
+      expect(g.talkModeBody, contains('Pronunciation Practice'));
+    }
+  });
+  test('all supported device locales have assessment copy', () {
+    for (final code in [
+      'en',
+      'ko',
+      'ja',
+      'zh',
+      'es',
+      'fr',
+      'de',
+      'hi',
+      'ru',
+      'pt',
+      'it',
+      'nl'
+    ]) {
+      expect(practiceUiForLocale(code, 'azure'), contains('Azure'));
+      expect(practiceUiForLocale(code, 'notice'), isNot('notice'));
+      expect(practiceUiForLocale(code, 'record'), isNot('record'));
+    }
+    expect(practiceUiForLocale('en', 'title'), 'Pronunciation practice');
+    expect(practiceUiForLocale('ja', 'record'), '録音');
+  });
+  testWidgets('free list opens words and sentences', (tester) async {
+    tester.binding.platformDispatcher.localeTestValue = const Locale('ko');
+    addTearDown(tester.binding.platformDispatcher.clearLocaleTestValue);
+    final previous = AudioplayersPlatformInterface.instance;
+    final probe = _PlaybackProbe();
+    AudioplayersPlatformInterface.instance = probe;
+    addTearDown(() async {
+      AudioplayersPlatformInterface.instance = previous;
+      await probe.events.close();
+    });
+    Future<void> verifyClip(String id) async {
+      probe.received = null;
+      await tester.tap(find.text('원음 듣기'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(probe.received,
+          File('assets/pronunciation/$id.mp3').readAsBytesSync());
+      expect(probe.playing, isTrue);
+      probe.events.add(const AudioEvent(eventType: AudioEventType.complete));
+      // Allow platform stream cancellation futures from the root zone to drain.
+      for (var i = 0; i < 5 && probe.playing; i++) {
+        await tester.pump();
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      }
+      await tester.pumpAndSettle();
+      expect(probe.playing, isFalse);
+      expect(find.text('원음 듣기'), findsOneWidget);
+    }
+
+    await tester.pumpWidget(MaterialApp(
+        home: Builder(
+            builder: (context) => Scaffold(
+                body: TextButton(
+                    onPressed: () => openPronunciation(context),
+                    child: const Text('start'))))));
+    await tester.tap(find.text('start'));
+    await tester.pumpAndSettle();
+    expect(find.text('스펠링'), findsOneWidget);
+    expect(find.text('소리 평가'), findsNothing);
+    expect(find.textContaining('Gemini'), findsNothing);
+    await tester.tap(find.text('A').last);
+    await tester.pumpAndSettle();
+    expect(find.text('영어 글자 이름 한 개'), findsOneWidget);
+    await verifyClip('A');
+    expect(find.text('녹음'), findsOneWidget);
+    expect(find.text('정지'), findsOneWidget);
+    expect(find.text('두 소리 비교'), findsOneWidget);
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('단어'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('World'));
+    await tester.pumpAndSettle();
+    await verifyClip('word1');
+    expect(find.text('녹음'), findsOneWidget);
+    expect(find.text('정지'), findsOneWidget);
+    expect(find.text('두 소리 비교'), findsOneWidget);
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('단문장'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tell him I called.'));
+    await tester.pumpAndSettle();
+    await verifyClip('sentence1');
+    expect(find.text('녹음'), findsOneWidget);
+    expect(find.text('정지'), findsOneWidget);
+    expect(find.text('두 소리 비교'), findsOneWidget);
+    for (final id in ['word1', 'word5', 'word6', 'sentence1', 'A']) {
+      final data = await rootBundle.load('assets/pronunciation/$id.mp3');
+      expect(data.lengthInBytes, greaterThan(1000));
+      expect(data.getUint8(0), anyOf(73, 255));
+    }
+  });
+  testWidgets('compact mobile layout respects large system text',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.binding.platformDispatcher.localeTestValue = const Locale('ko');
+    tester.binding.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.binding.platformDispatcher.clearLocaleTestValue);
+    addTearDown(
+        tester.binding.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(MaterialApp(
+        home: Builder(
+            builder: (context) => Scaffold(
+                body: TextButton(
+                    onPressed: () => showPractice(
+                        context,
+                        [
+                          PracticeTarget('Tell him I called.', () async => null)
+                        ],
+                        study: true),
+                    child: const Text('open'))))));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tell him I called.'), findsOneWidget);
+    expect(find.text('원음 듣기'), findsOneWidget);
+    expect(find.text('녹음'), findsOneWidget);
+    expect(find.text('정지'), findsOneWidget);
+    expect(find.text('두 소리 비교'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('single selected study line opens directly', (tester) async {
+    tester.binding.platformDispatcher.localeTestValue = const Locale('ko');
+    addTearDown(tester.binding.platformDispatcher.clearLocaleTestValue);
+    await tester.pumpWidget(MaterialApp(
+        home: Builder(
+            builder: (context) => Scaffold(
+                body: TextButton(
+                    onPressed: () => showPractice(
+                        context,
+                        [
+                          PracticeTarget(
+                              'Only this sentence.', () async => null)
+                        ],
+                        study: true),
+                    child: const Text('open'))))));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DropdownButton<PracticeTarget>), findsNothing);
+    expect(find.text('Only this sentence.'), findsOneWidget);
+    expect(find.text('원음 듣기'), findsOneWidget);
+  });
+  testWidgets('study requires one explicit line', (tester) async {
+    tester.binding.platformDispatcher.localeTestValue = const Locale('ko');
+    addTearDown(tester.binding.platformDispatcher.clearLocaleTestValue);
+    final played = <String>[];
+    await tester.pumpWidget(MaterialApp(
+        home: Builder(
+            builder: (context) => Scaffold(
+                body: TextButton(
+                    onPressed: () => showPractice(
+                        context,
+                        [
+                          for (final s in ['first', 'second'])
+                            PracticeTarget(s, () async {
+                              played.add(s);
+                              return null;
+                            })
+                        ],
+                        study: true),
+                    child: const Text('보이스 평가'))))));
+    await tester.tap(find.text('보이스 평가'));
+    await tester.pumpAndSettle();
+    expect(find.text('원음 듣기'), findsNothing);
+    await tester.tap(find.byType(DropdownButton<PracticeTarget>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('second').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('원음 듣기'));
+    await tester.pumpAndSettle();
+    expect(played, ['second']);
+  });
+}

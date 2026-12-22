@@ -1,0 +1,8 @@
+"use strict";
+const test=require("node:test"),assert=require("node:assert/strict");
+const {toAzureWav,azureResult,requestAzure}=require("../pronunciation_azure");
+function wav(){const b=Buffer.alloc(44+48000);b.write("RIFF"); b.writeUInt32LE(b.length-8,4);b.write("WAVEfmt ",8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(24000,24);b.writeUInt32LE(48000,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write("data",36);b.writeUInt32LE(b.length-44,40);for(let i=44;i<b.length;i+=2)b.writeInt16LE(1000,i);return b;}
+const result={RecognitionStatus:"Success",NBest:[{PronScore:86,AccuracyScore:83,FluencyScore:90,CompletenessScore:100,Words:[{Word:"world",AccuracyScore:83,Phonemes:[{Phoneme:"w",AccuracyScore:80}]}]}]};
+test("16 kHz WAV output length/header and stable signal",()=>{const b=toAzureWav(wav());assert.equal(b.length,32044);assert.equal(b.readUInt32LE(24),16000);assert.equal(b.readInt16LE(300),1000);});
+test("scores must originate from provider and be valid",()=>{assert.equal(azureResult(result).overall,86);assert.equal(azureResult(result).words[0].phonemes[0].accuracy,80);assert.throws(()=>azureResult({RecognitionStatus:"Success",NBest:[{}]}));});
+test("sends documented reference and audio, rejects malformed region",async()=>{const r=await requestAzure({key:"test",region:"koreacentral",take:{text:"world",wav:wav()},fetchImpl:async (url,opt)=>{assert.match(url,/koreacentral\.stt\.speech\.microsoft\.com/);assert.equal(JSON.parse(Buffer.from(opt.headers["Pronunciation-Assessment"],"base64")).ReferenceText,"world");assert.equal(opt.body.readUInt32LE(24),16000);return {ok:true,json:async()=>result}}});assert.equal(r.accuracy,83);await assert.rejects(()=>requestAzure({key:"test",region:"../bad",take:{}}));});

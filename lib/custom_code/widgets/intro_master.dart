@@ -3,6 +3,8 @@ import '/backend/backend.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import 'index.dart'; // Imports other custom widgets
 import 'package:flutter/material.dart';
+import 'pronunciation_practice.dart';
+import '../services/practice_ui_copy.dart';
 import 'package:flutter/gestures.dart';
 // Begin custom widget code
 // DO NOT REMOVE OR MODIFY THE CODE ABOVE!
@@ -2285,7 +2287,7 @@ class _IntroMasterState extends State<IntroMaster>
                       ),
                       // 제목 밑은 넉넉히 비운다(실장님, 2026-10-25).
                       // 제목이 세 줄이 된 뒤 더 늘림 — 어차피 아래는 스크롤(10-31).
-                      SizedBox(height: veryCompact ? 56 : 92),
+                      SizedBox(height: veryCompact ? 8 : 44),
                       const Spacer(flex: 5),
                       if (_kShowStudyTrialButton) ...[
                         _buildWelcomeStudyTrialAction(),
@@ -2293,6 +2295,11 @@ class _IntroMasterState extends State<IntroMaster>
                       ],
                       // 🍬 [TASTE] 맛보기는 로그인 버튼 위(2026-12-10 실장님).
                       //   '가입 즉시 1시간' 작은 글씨는 이날 지웠다.
+                      TextButton.icon(
+                        onPressed: () => openPronunciation(context),
+                        icon: const Icon(Icons.graphic_eq),
+                        label: Text(practiceUi(context, 'free')),
+                      ),
                       _buildWelcomeTasteAction(),
                       const SizedBox(height: 10),
                       // 로그인/가입은 아래 버튼(구 Duo 초대 자리)이 맡는다.

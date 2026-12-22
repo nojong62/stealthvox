@@ -11,6 +11,8 @@ import '/custom_code/actions/index.dart'; // Imports custom actions
 import '/flutter_flow/custom_functions.dart'; // Imports custom functions
 import '/custom_code/services/debug_stt_inject.dart';
 import 'package:flutter/material.dart';
+import 'pronunciation_practice.dart';
+import '../services/practice_ui_copy.dart';
 // Begin custom widget code
 // DO NOT REMOVE OR MODIFY THE CODE ABOVE!
 
@@ -1078,6 +1080,7 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
             viewerUid: viewerUid,
           );
           if (!sessionEnded) {
+            _activeDuoPeek = true;
             debugPrint('[HISTORY-PREP] history=${widget.historyDoc.id} '
                 'stage=ready reason=active_duo_peek');
             if (mounted) {
@@ -3097,6 +3100,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
 
   void _disableOriginalVoice({bool clearFiles = true}) {
     if (!mounted) return;
+    _practiceRevoked.value++;
     _originalVoiceExpiryTimer?.cancel();
     final playbackFile = _practiceOriginalPlaybackFile;
     final index = currentIndex;
@@ -5106,6 +5110,70 @@ RULES — follow exactly:
   }
 
   // 📦 [Box 20: UI - 상단 네비게이션 바]
+  final _practiceRevoked = ValueNotifier<int>(0);
+  bool _voicePracticeOpen = false;
+  bool _activeDuoPeek = false;
+
+  Future<void> _openVoicePractice(DocumentSnapshot selectedDoc) async {
+    if (_voicePracticeOpen) return;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || user.isAnonymous) {
+      _showRoomEntryToast('회원 로그인 후 사용할 수 있습니다.');
+      return;
+    }
+    if (isBillingBusy || _activeDuoPeek || isLoadingRoom) {
+      _showRoomEntryToast('통화나 재생, 녹음을 종료한 뒤 다시 시도하세요.');
+      return;
+    }
+    _voicePracticeOpen = true;
+    final ticker = BillingTicker.instance;
+    final running = !_billingHeldForDraft && !ticker.isPaused;
+    if (running) ticker.pause();
+    try {
+      await audioPlayer.stop();
+      await _tutorAudioPlayer?.stop();
+      if (!mounted) return;
+      final targets = <PracticeTarget>[];
+      for (final doc in [selectedDoc]) {
+        final data = doc.data() as Map<String, dynamic>;
+        final edited = data[kMessageUserEditedAtField] != null ||
+            data[kMessageSubjectHintEditedField] != null;
+        final caption = duoOriginalVoiceCaption(data, _sessionTargetLangName(), edited: edited);
+        final translated = (data['translated_text'] ?? '').toString().split(RegExp(r'\n\s*\n')).first.trim();
+        final text = caption ?? (translated.isEmpty
+            ? (data['original_text'] ?? '').toString().trim() : translated);
+        if (text.isEmpty) continue;
+        bool current() => mounted && _voicePracticeOpen &&
+            FirebaseAuth.instance.currentUser?.uid == user.uid;
+        targets.add(PracticeTarget(text, () async {
+          if (!current() || edited) return null;
+          if (caption == null) {
+            final key = TtsModelPolicy.cacheNamespace(TtsWorkload.conversation,
+                'native_${LegacyVoiceCacheKey.historyFemale}');
+            return _AudioDiskCache.read(widget.historyDoc.id, '${key}_${doc.id}.mp3');
+          }
+          if (_originalVoiceOwner == null) await _loadOriginalVoiceGrant();
+          await _originalVoiceGrantReady?.timeout(const Duration(seconds: 4), onTimeout: () {});
+          if (!current() || !_canPlayOriginalLine(data)) return null;
+          final packed = await _getOriginalClip(data[kDuoOriginalVoiceId] as String);
+          if (!current() || packed == null || !_canPlayOriginalLine(data)) return null;
+          final file = await prepareDuoOriginalVoiceFile(widget.historyDoc.id, packed);
+          try {
+            return await file.readAsBytes();
+          } finally {
+            await releaseDuoOriginalVoiceFile(file);
+          }
+        }, valid: () => current() && (caption == null || _canPlayOriginalLine(data))));
+      }
+      if (targets.isNotEmpty) {
+        await showPractice(context, targets, study: true, evaluate: true, revoked: _practiceRevoked);
+      }
+    } finally {
+      _voicePracticeOpen = false;
+      if (mounted && running && !_billingHeldForDraft) ticker.resumeFromActivity('history_user_action');
+    }
+  }
+
   Widget _buildTopBar() {
     // 👆 뒤로 버튼은 화면 왼쪽 끝·위까지 눌리게 한다. 예전에는 바깥 여백
     //   16px가 버튼 밖이라 가장자리를 누르면 반응이 없었다(10-30 실장님).
@@ -5537,6 +5605,20 @@ RULES — follow exactly:
                 ],
               ),
             ),
+            if (FirebaseAuth.instance.currentUser != null &&
+                FirebaseAuth.instance.currentUser?.isAnonymous == false &&
+                !showTargetBadge &&
+                (translated.isNotEmpty || collapseSame && original.isNotEmpty) &&
+                _sessionTargetLangName().toLowerCase().contains('english')) ...[
+              const SizedBox(height: 4),
+              IconButton(
+                tooltip: practiceUi(context, 'evaluate'),
+                icon: const Icon(Icons.graphic_eq, color: Colors.tealAccent, size: 20),
+                onPressed: () => _openVoicePractice(docs[index]),
+                padding: const EdgeInsets.all(4),
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              ),
+            ],
           ],
         );
 
