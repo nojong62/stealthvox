@@ -86,6 +86,41 @@ void main() {
     BillingServerFlag.debugOverride = null;
   });
 
+  scenario('free pronunciation holds the legacy timer and restores only the previous study session', (tester) async {
+    await enter(tester, 'history');
+    await pass(tester, 2);
+    final before = FFAppState().remainingTime;
+    final opened = ticker.beginFreePractice();
+    await settle(tester);
+    expect(await opened, true);
+    ticker.resumeFromActivity('history_user_action');
+    ticker.resume();
+    ticker.logMode('history', startNewConversation: false);
+    await pass(tester, 30);
+    expect(ticker.freePracticeActive, true);
+    expect(ticker.isPaused, true);
+    expect(FFAppState().remainingTime, before);
+    // Simulate a separate successful Azure assessment returning the server balance.
+    final reportsBefore = deducts.length;
+    ticker.applyPronunciationBalance(before - 4);
+    await pass(tester, 10);
+    expect(FFAppState().remainingTime, before - 4);
+    expect(deducts.length, reportsBefore, reason: 'no second debit for the assessment');
+    ticker.endFreePractice(resumePrevious: true);
+    await pass(tester, 2);
+    expect(ticker.freePracticeActive, false);
+    expect(FFAppState().remainingTime, before - 6);
+  });
+
+  scenario('free pronunciation from an already paused menu does not start billing on close', (tester) async {
+    expect(await ticker.beginFreePractice(), true);
+    ticker.resume();
+    await pass(tester, 30);
+    ticker.endFreePractice();
+    expect(ticker.isPaused, true);
+    expect(FFAppState().remainingTime, 600);
+  });
+
   scenario('baseline: a plain idle pause logs the seconds used', (tester) async {
     await enter(tester, 'circle_talk');
     await pass(tester, 60);

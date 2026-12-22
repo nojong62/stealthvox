@@ -139,6 +139,10 @@ class ServerBillingEngine {
   String get tier => _tier;
 
   BillingServerState? _last;
+  // Local pause alone is insufficient: a failed pause can leave a server
+  // lease charging. Before opening free practice require provider confirmation.
+  bool get serverPauseConfirmed =>
+      !client.hasSession || _last?.isPaused == true || _last?.isEnded == true;
   String _share = '';
   String get share => _share;
   double _rate = 1.0;

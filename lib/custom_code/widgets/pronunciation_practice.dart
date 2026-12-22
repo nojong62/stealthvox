@@ -11,6 +11,7 @@ import 'package:record/record.dart';
 import '../services/pcm_audio_utils.dart';
 import '../services/practice_volume.dart';
 import '../services/practice_ui_copy.dart';
+import '../actions/billing_ticker.dart';
 
 class PracticeTarget {
   const PracticeTarget(this.text, this.load, {this.reading, this.valid});
@@ -25,10 +26,23 @@ Future<Uint8List> _asset(String id) async {
   return Uint8List.sublistView(data);
 }
 
-void openPronunciation(BuildContext context) {
-  Navigator.of(context).push(MaterialPageRoute<void>(
-    builder: (_) => const PronunciationList(),
-  ));
+Future<void> openPronunciation(BuildContext context) async {
+  final ticker = BillingTicker.instance;
+  try {
+    final paused = await ticker.beginFreePractice();
+    if (!context.mounted) return;
+    if (!paused) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(practiceUi(context, 'pauseError'))));
+      return;
+    }
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => const PronunciationList(),
+    ));
+  } finally {
+    // Intro and mode chooser are themselves free; never restart a paid room.
+    ticker.endFreePractice();
+  }
 }
 
 class PronunciationList extends StatefulWidget {
@@ -424,6 +438,12 @@ class _SheetState extends State<_Sheet> {
           data['accuracy'] is! num ||
           data['chargedSeconds'] != seconds) {
         throw StateError('Invalid assessment response');
+      }
+      final remaining = data['remainingTime'];
+      if (remaining is num &&
+          remaining >= 0 &&
+          FirebaseAuth.instance.currentUser?.uid == user.uid) {
+        BillingTicker.instance.applyPronunciationBalance(remaining.toInt());
       }
       evaluationResult = data;
       done(id, '');
