@@ -24,25 +24,31 @@ function openReceipt(key,receipt){
   d.setAuthTag(b.subarray(12,28));
   return JSON.parse(Buffer.concat([d.update(b.subarray(28)),d.final()]).toString("utf8"));
 }
-async function runAssessment({db,uid,id,take,evaluate,timestamp,day=new Date().toISOString().slice(0,10)}) {
+async function runAssessment({db,uid,id,take,evaluate,timestamp,now=Date.now()}) {
   const seconds=chargeSeconds(take.wav);
-  const user=db.doc("users/"+uid), daily=db.doc("pronunciation_pilot/"+day);
+  const user=db.doc("users/"+uid);
+  const guard=db.doc("pronunciation_guards/"+uid);
+  const minute=Math.floor(now/60000);
+  // At most one call in flight for each account; throttling protects paid API
+  // usage including recordings rejected by the provider. No global pilot cap.
   const marker=db.doc("pronunciation_requests/"+crypto.createHash("sha256").update(uid+":"+id).digest("hex"));
   const log=user.collection("usage_logs").doc(usageLogDocumentId(uid,"pronunciation_"+id));
   const key=receiptKey(take,uid,id);
   const cached=await db.runTransaction(async tx=>{
-    const [u,d,m]=await Promise.all([tx.get(user),tx.get(daily),tx.get(marker)]);
+    const [u,d,m]=await Promise.all([tx.get(user),tx.get(guard),tx.get(marker)]);
     if(m.exists){
       const previous=m.data();
       if(previous.status==="charged"&&previous.receipt){
-        try{return openReceipt(key,previous.receipt)}catch{}
+        try{return {...openReceipt(key,previous.receipt),remainingTime:balanceOf(u.data())}}catch{}
       }
       throw new HttpsError("already-exists","Already submitted.",{chargedSeconds:previous.chargedSeconds||0,status:previous.status});
     }
     if(balanceOf(u.data())<seconds)throw new HttpsError("failed-precondition","Insufficient balance.");
-    const n=d.data()?.attempts||0;
-    if(n>=12)throw new HttpsError("resource-exhausted","Pilot daily limit reached.");
-    tx.set(daily,{attempts:n+1},{merge:true});
+    const state=d.data()||{};
+    if(state.inFlightUntil>now)throw new HttpsError("resource-exhausted","Another assessment is running. Retry shortly.");
+    const n=state.minute===minute?Number(state.attempts)||0:0;
+    if(n>=12)throw new HttpsError("resource-exhausted","Too many assessments. Retry shortly.");
+    tx.set(guard,{minute,attempts:n+1,inFlightUntil:now+65000,requestId:id});
     tx.set(marker,{status:"pending",chargedSeconds:0,at:timestamp()});
     return null;
   });
@@ -52,14 +58,19 @@ async function runAssessment({db,uid,id,take,evaluate,timestamp,day=new Date().t
     score=await evaluate(take);
     if(!Number.isFinite(score?.overall)||!Number.isFinite(score?.accuracy))throw Error("no-assessment");
   }catch(e){
-    await marker.update({status:"failed"}).catch(()=>{});
+    await db.runTransaction(async tx=>{
+      const g=await tx.get(guard);
+      tx.update(marker,{status:"failed"});
+      if(g.data()?.requestId===id)tx.update(guard,{inFlightUntil:0});
+    }).catch(()=>{});
     console.warn("pronunciation score provider failed",{category:/^provider-\d+$/.test(e.message)?e.message:"invalid-or-timeout"});
     if(e.message==="no-recognition")throw new HttpsError("invalid-argument","Speech not recognized.");
     throw new HttpsError("unavailable","Speech assessment unavailable. No time charged.");
   }
   const remainingTime=await db.runTransaction(async tx=>{
-    const [u,m]=await Promise.all([tx.get(user),tx.get(marker)]);
+    const [u,m,g]=await Promise.all([tx.get(user),tx.get(marker),tx.get(guard)]);
     if(m.data()?.status!=="pending")throw new HttpsError("already-exists","Already submitted.");
+    if(g.data()?.requestId===id)tx.update(guard,{inFlightUntil:0});
     const before=balanceOf(u.data());
     if(before<seconds){
       tx.update(marker,{status:"failed"});
@@ -77,12 +88,12 @@ async function runAssessment({db,uid,id,take,evaluate,timestamp,day=new Date().t
   return {...score,chargedSeconds:seconds,remainingTime};
 }
 function createPronunciationScore(admin) {
-  return onCall({region:"asia-northeast3",enforceAppCheck:true,secrets:[azureKey],timeoutSeconds:60,maxInstances:2},async request=>{
+  return onCall({region:"asia-northeast3",enforceAppCheck:true,secrets:[azureKey],timeoutSeconds:60,maxInstances:2,concurrency:8},async request=>{
     const auth=request.auth;
     if(!auth?.uid||!isRealMemberProvider(effectiveSignInProvider(auth.token)))throw new HttpsError("unauthenticated","Member login required.");
     if(request.data?.billingVersion!==2)throw new HttpsError("failed-precondition","Update required.");
     const db=admin.firestore(),flags=(await db.doc("user_flags/"+auth.uid).get()).data()||{};
-    if(flags.blocked===true||!(flags.isTest===true||auth.token.admin===true))throw new HttpsError("permission-denied","Pilot accounts only.");
+    if(flags.blocked===true)throw new HttpsError("permission-denied","Account blocked.");
     let take;try{take=parseTake(request.data)}catch{throw new HttpsError("invalid-argument","Record 0.1-20 seconds of clear audio.");}
     const id=request.data.requestId;
     if(typeof id!=="string"||!/^[a-f0-9-]{36}$/.test(id))throw new HttpsError("invalid-argument","Invalid request ID.");
