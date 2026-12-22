@@ -171,6 +171,28 @@ void main() {
     expect(ticker.remainingSecondsNotifier.value, 600);
   });
 
+  scenario('free pronunciation stops server billing and resists activity resume until closed', (tester) async {
+    t.script.add(('startBillingSession', st(extra: {'resumeToken': 'tok'})));
+    await enterRoom(tester, 'history');
+    t.script.add(('pauseBillingSession', st(status: 'paused', bal: 600, reserved: 0)));
+    final opened = ticker.beginFreePractice();
+    await settle(tester);
+    expect(await opened, true);
+    expect(ticker.isPaused, true);
+    final before = FFAppState().remainingTime;
+    ticker.resumeFromActivity('history_user_action');
+    ticker.resume();
+    ticker.logMode('history', startNewConversation: false);
+    await passSeconds(tester, 30);
+    expect(FFAppState().remainingTime, before);
+    expect(t.calls, ['startBillingSession', 'pauseBillingSession']);
+    t.script.add(('resumeBillingSession', st()));
+    ticker.endFreePractice(resumePrevious: true);
+    await settle(tester);
+    expect(t.calls.last, 'resumeBillingSession');
+    expect(ticker.isPaused, false);
+  });
+
   scenario('the display eases down with the clock and is corrected by the heartbeat', (tester) async {
     t.script.add(('startBillingSession', st(extra: {'resumeToken': 'tok'})));
     await enterRoom(tester, 'circle_talk');

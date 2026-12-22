@@ -636,7 +636,7 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
   bool _billingHeldForDraft = false;
 
   @override
-  bool get isBillingEnabled => !_billingHeldForDraft;
+  bool get isBillingEnabled => !_billingHeldForDraft && !_voicePracticeOpen;
   TalkUiCopy get _uiCopy => TalkUiCopy.forSystemLocale();
 
   @override
@@ -5127,9 +5127,13 @@ RULES — follow exactly:
     }
     _voicePracticeOpen = true;
     final ticker = BillingTicker.instance;
-    final running = !_billingHeldForDraft && !ticker.isPaused;
-    if (running) ticker.pause();
     try {
+      final paused = await ticker.beginFreePractice();
+      if (!mounted) return;
+      if (!paused) {
+        _showRoomEntryToast(practiceUi(context, 'pauseError'));
+        return;
+      }
       await audioPlayer.stop();
       await _tutorAudioPlayer?.stop();
       if (!mounted) return;
@@ -5170,7 +5174,7 @@ RULES — follow exactly:
       }
     } finally {
       _voicePracticeOpen = false;
-      if (mounted && running && !_billingHeldForDraft) ticker.resumeFromActivity('history_user_action');
+      ticker.endFreePractice(resumePrevious: mounted && !_billingHeldForDraft);
     }
   }
 

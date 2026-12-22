@@ -291,6 +291,7 @@ class BillingTicker with WidgetsBindingObserver {
   /// 않아 한 푼도 안 나가는 동안에도 초록불이 켜져 있었다.
   bool get _isActuallyBilling =>
       !_paused &&
+      !freePracticeActive &&
       !_billingSuppressed &&
       FFAppState().remainingTimeLoaded &&
       !FFAppState().hasConfirmedZeroTime &&
@@ -457,6 +458,60 @@ class BillingTicker with WidgetsBindingObserver {
   Timer? _tickTimer;
   BillingRate _rate = BillingRate.full;
   bool _paused = true;
+  int _freePracticeHolds = 0;
+  bool _freePracticeWasRunning = false;
+  String _freePracticePreviousMode = '';
+  DateTime? _freePracticePreviousStart;
+  bool get freePracticeActive => _freePracticeHolds > 0;
+
+  /// Free reference listening, local recording and comparison must never
+  /// restart the normal room billing timer. Only the assessment callable debits.
+  Future<bool> beginFreePractice() async {
+    if (_freePracticeHolds++ != 0) return true;
+    _freePracticeWasRunning = !_paused;
+    _freePracticePreviousMode = _sessionMode;
+    _freePracticePreviousStart = _sessionStartTime;
+    _cancelLifecyclePause('free_practice');
+    if (!_paused) pause();
+    // Wait for any pending server pause/end before showing the free surface.
+    if (_serverModeActive) {
+      try {
+        await _serverChain;
+        final engine = _engine;
+        if (engine != null && !engine.serverPauseConfirmed) {
+          await _serverOp(() => engine.pause());
+          if (!engine.serverPauseConfirmed) return false;
+        }
+      } catch (_) {
+        return false;
+      }
+    } else if (unflushedDeducted > 0) {
+      await flushNow();
+    }
+    return true;
+  }
+
+  /// The evaluation callable has already deducted the returned balance.
+  /// Updating the display here must not send another deduction request.
+  void applyPronunciationBalance(int serverRemaining) {
+    if (!freePracticeActive || serverRemaining < 0) return;
+    final available = (serverRemaining - unflushedDeducted).clamp(0, 1 << 31);
+    FFAppState().remainingTime = available;
+    remainingSecondsNotifier.value = available;
+  }
+
+  void endFreePractice({bool resumePrevious = false}) {
+    if (_freePracticeHolds <= 0 || --_freePracticeHolds != 0) return;
+    final restore = resumePrevious && _freePracticeWasRunning &&
+        _sessionMode == _freePracticePreviousMode &&
+        _sessionStartTime == _freePracticePreviousStart &&
+        appInForeground.value && _canResumeFromActivity;
+    _freePracticeWasRunning = false;
+    if (restore) {
+      if (!_serverModeActive) _openSegment('free_practice_return');
+      resume();
+    }
+  }
   bool _wasRunningBeforeBackground = false;
   bool _recoverableLifecyclePause = false;
   Timer? _lifecyclePauseTimer;
@@ -735,6 +790,8 @@ class BillingTicker with WidgetsBindingObserver {
     _serverTier = 'premium';
     _serverChain = Future<void>.value();
     _paused = true;
+    _freePracticeHolds = 0;
+    _freePracticeWasRunning = false;
     _sessionMode = '';
     _fractionalDebt = 0;
     _sessionElapsedSeconds = 0;
@@ -935,7 +992,7 @@ class BillingTicker with WidgetsBindingObserver {
   void _onServerTick() {
     _updateBillingState();
     final engine = _engine;
-    if (engine == null || _paused) return;
+    if (engine == null || _paused || freePracticeActive) return;
     engine.tick();
     // 10분 대화 시계: 유예(무료) 중에는 세지 않는다. 서버 방식에서는 로컬 틱이 센다.
     if (engine.phase == BillingEnginePhase.active && !engine.inGrace) {
@@ -1024,6 +1081,7 @@ class BillingTicker with WidgetsBindingObserver {
   /// 거기서는 반드시 false를 넘겨야 한다 — 60초 쉬었다 돌아올 때마다 10분이
   /// 되감기면 롤오버가 영영 오지 않는다.
   void logMode(String mode, {bool startNewConversation = true}) {
+    if (freePracticeActive) return;
     AppLogLedger.instance.onSessionStart(mode);
     final serverMode = serverBillingModeFor(mode);
     if (serverMode != null && _shouldUseServer()) {
@@ -1258,6 +1316,7 @@ class BillingTicker with WidgetsBindingObserver {
       _serverModeActive ? Future<void>.value() : _closeSegment('manual', reopen: false);
 
   void resume() {
+    if (freePracticeActive) return;
     if (_serverModeActive) {
       _resumeServerMode();
       return;
@@ -1271,6 +1330,7 @@ class BillingTicker with WidgetsBindingObserver {
   }
 
   void resumeFromActivity(String reason) {
+    if (freePracticeActive) return;
     final hadPendingLifecyclePause = _lifecyclePauseTimer?.isActive == true;
     _cancelLifecyclePause(reason);
 
@@ -1543,6 +1603,7 @@ class BillingTicker with WidgetsBindingObserver {
 /// 상세·Keepers로 들어가면 잔여 0인 회원이 그대로 통과했다. 들어간 뒤엔 차감이
 /// 안 되니 결과는 무료 이용이었다.
 bool guardBillingEntry(BuildContext context) {
+  if (BillingTicker.instance.freePracticeActive) return false;
   if (!BillingTicker.instance.isBillingBlocked) return true;
   context.pushNamed('Store');
   return false;

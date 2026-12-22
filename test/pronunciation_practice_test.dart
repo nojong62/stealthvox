@@ -70,7 +70,7 @@ void main() {
         contains(
             'Future<void> _openVoicePractice(DocumentSnapshot selectedDoc)'));
     expect(source('pronunciation_practice'),
-        isNot(matches(RegExp('BillingTicker|https?://|FirebaseStorage'))));
+        isNot(matches(RegExp('https?://|FirebaseStorage'))));
   });
   test('both usage guides include pronunciation assessment policy', () {
     final ko = GuideUiCopy.forLanguage('Korean');
