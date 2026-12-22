@@ -15,7 +15,7 @@ function fake(balance=100){
 }
 const take={wav:Buffer.alloc(44+24000*5),text:"Hello world"};
 const score={overall:85,accuracy:78,words:[{word:"Hello",accuracy:90},{word:"world",accuracy:65}]};
-const run=(f,over={})=>runAssessment({db:f.db,uid:"test",id:"same",take,timestamp:()=>123,day:"2026-12-22",evaluate:async()=>score,...over});
+const run=(f,over={})=>runAssessment({db:f.db,uid:"test",id:"same",take,timestamp:()=>123,now:120000,evaluate:async()=>score,...over});
 test("2x exact WAV duration, rounding up once",()=>{
   assert.equal(chargeSeconds(take.wav),5);
   assert.equal(chargeSeconds(Buffer.alloc(44+48000*10)),20);
@@ -41,4 +41,33 @@ test("insufficient balance rejects before API and race after API does not debit"
   assert.equal(called,false);
   const g=fake();await assert.rejects(run(g,{evaluate:async()=>{g.docs.set("users/test",{remainingTime:2});return score;}}),{code:"failed-precondition"});
   assert.equal(g.docs.get("users/test").remainingTime,2);
+});
+
+test("paid member requests are throttled per user and cached receipt returns the current balance",async()=>{
+  const f=fake(1000);
+  const a=await run(f);
+  f.docs.get("users/test").remainingTime=700;
+  assert.equal((await run(f)).remainingTime,700);
+  for(let i=0;i<11;i++)await run(f,{id:"latest-"+i});
+  let called=false;
+  await assert.rejects(run(f,{id:"too-many",evaluate:async()=>{called=true;return score}}),{code:"resource-exhausted"});
+  assert.equal(called,false);
+  assert.equal((await run(f,{id:"new-minute",now:180000})).chargedSeconds,5);
+});
+test("a failed score releases the account guard without debit",async()=>{
+  const f=fake();
+  await assert.rejects(run(f,{evaluate:async()=>{throw Error("no-recognition")}}),{code:"invalid-argument"});
+  assert.equal((await run(f,{id:"another"})).chargedSeconds,5);
+  assert.equal(f.docs.get("users/test").remainingTime,95);
+});
+test("in-flight guard prevents duplicate parallel provider calls",async()=>{
+  const f=fake();
+  let finish;
+  const first=run(f,{evaluate:()=>new Promise(r=>{finish=r})});
+  while(!finish)await new Promise(r=>setImmediate(r));
+  let called=false;
+  await assert.rejects(run(f,{id:"second",evaluate:async()=>{called=true;return score}}),{code:"resource-exhausted"});
+  assert.equal(called,false);
+  finish(score);await first;
+  assert.equal(f.docs.get("users/test").remainingTime,95);
 });
