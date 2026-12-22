@@ -2002,3 +2002,7 @@ exports.confirmParentConsent = functions
       ));
     }
   });
+
+exports.pronunciationCoach = require('./pronunciation_coach').createPronunciationCoach(admin);
+
+exports.pronunciationScore = require('./pronunciation_score').createPronunciationScore(admin);

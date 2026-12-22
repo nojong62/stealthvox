@@ -9,6 +9,8 @@ import 'index.dart'; // Imports other custom widgets
 import '/custom_code/actions/index.dart'; // Imports custom actions
 import '/flutter_flow/custom_functions.dart'; // Imports custom functions
 import 'package:flutter/material.dart';
+import 'pronunciation_practice.dart';
+import '../services/practice_ui_copy.dart';
 // Begin custom widget code
 // DO NOT REMOVE OR MODIFY THE CODE ABOVE!
 
@@ -1581,6 +1583,10 @@ Return ONLY valid JSON: {"name":"..."}.
                     Icons.chat,
                     const Color(0xFF22C55E),
                   ),
+                  _buildMenuCard(
+                    4, 'Pronunciation Practice', practiceUi(context, 'subtitle'),
+                    Icons.graphic_eq, const Color(0xFF2DD4BF),
+                  ),
                 ],
               ),
             ),
@@ -2254,7 +2260,13 @@ Return ONLY valid JSON: {"name":"..."}.
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: () => _switchMode(mode),
+          onTap: () {
+            if (mode == 4) {
+              openPronunciation(context);
+              return;
+            }
+            _switchMode(mode);
+          },
           child: Padding(
             padding: const EdgeInsets.fromLTRB(18, 18, 14, 18),
             // 🧭 아이콘은 왼쪽, 제목과 설명은 그 오른쪽에 위아래로 놓는다.

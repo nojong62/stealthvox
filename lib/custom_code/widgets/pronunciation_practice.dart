@@ -1,0 +1,843 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data' show BytesBuilder;
+import 'package:audioplayers/audioplayers.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:uuid/uuid.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:record/record.dart';
+import '../services/pcm_audio_utils.dart';
+import '../services/practice_volume.dart';
+import '../services/practice_ui_copy.dart';
+
+class PracticeTarget {
+  const PracticeTarget(this.text, this.load, {this.reading, this.valid});
+  final String text;
+  final Future<Uint8List?> Function() load;
+  final String? reading;
+  final bool Function()? valid;
+}
+
+Future<Uint8List> _asset(String id) async {
+  final data = await rootBundle.load('assets/pronunciation/$id.mp3');
+  return Uint8List.sublistView(data);
+}
+
+void openPronunciation(BuildContext context) {
+  Navigator.of(context).push(MaterialPageRoute<void>(
+    builder: (_) => const PronunciationList(),
+  ));
+}
+
+class PronunciationList extends StatefulWidget {
+  const PronunciationList({super.key});
+  @override
+  State<PronunciationList> createState() => _PronunciationListState();
+}
+
+bool _isPracticeMember() {
+  try {
+    final user = FirebaseAuth.instance.currentUser;
+    return user != null && !user.isAnonymous;
+  } catch (_) {
+    return false;
+  }
+}
+
+class _PronunciationListState extends State<PronunciationList> {
+  late Future<String> catalog =
+      rootBundle.loadString('assets/pronunciation/catalog.json');
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+        length: 3,
+        child: Scaffold(
+          backgroundColor: const Color(0xFFF2EFE7),
+          appBar: AppBar(
+            title: Text(practiceUi(context, 'title'),
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+            backgroundColor: const Color(0xFF0E1B2E),
+            foregroundColor: Colors.white,
+            bottom: TabBar(
+              labelColor: Color(0xFF82E8D8),
+              unselectedLabelColor: Colors.white70,
+              indicatorColor: Color(0xFF4FD0BD),
+              tabs: [
+                for (final key in ['letters', 'words', 'sentences'])
+                  Tab(text: practiceUi(context, key))
+              ],
+            ),
+          ),
+          body: FutureBuilder<String>(
+            future: catalog,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return Center(
+                    child: TextButton(
+                        onPressed: () => setState(() {
+                              catalog = rootBundle.loadString(
+                                  'assets/pronunciation/catalog.json',
+                                  cache: false);
+                            }),
+                        child: Text(practiceUi(context, 'reload'))));
+              }
+              if (!snapshot.hasData) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final rows = (jsonDecode(snapshot.data!) as List)
+                  .cast<Map<String, dynamic>>();
+              return TabBarView(
+                  children: ['letter', 'word', 'sentence'].map((kind) {
+                final items = rows.where((row) => row['kind'] == kind).toList();
+                return ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 18),
+                    itemCount: items.length,
+                    itemBuilder: (context, i) {
+                      final row = items[i];
+                      final target = PracticeTarget(
+                          row['text'], () => _asset(row['id']),
+                          reading: row['reading'] ??
+                              (kind == 'letter' ? '영어 글자 이름 한 개' : null));
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 7),
+                        elevation: 0,
+                        color: Colors.white,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: const BorderSide(color: Color(0xFFDDDAD1))),
+                        child: ListTile(
+                          leading: SizedBox(
+                              width: 28,
+                              child: Text('${i + 1}',
+                                  style: const TextStyle(
+                                      color: Color(0xFF60717C),
+                                      fontWeight: FontWeight.w600))),
+                          title: Text(target.text,
+                              style: const TextStyle(
+                                  color: Color(0xFF102035),
+                                  fontWeight: FontWeight.w700)),
+                          onTap: () => showPractice(context, [target]),
+                          trailing: const Icon(Icons.chevron_right,
+                              color: Color(0xFF60717C)),
+                        ),
+                      );
+                    });
+              }).toList());
+            },
+          ),
+        ),
+      );
+}
+
+Future<void> showPractice(BuildContext context, List<PracticeTarget> targets,
+    {bool study = false, bool evaluate = false, Listenable? revoked}) async {
+  await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (context) => ConstrainedBox(
+            constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * .86),
+            child: Material(
+              color: const Color(0xFFF2EFE7),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(28)),
+              clipBehavior: Clip.antiAlias,
+              child: _Sheet(targets, study, evaluate, revoked),
+            ),
+          ));
+}
+
+class _Sheet extends StatefulWidget {
+  const _Sheet(this.targets, this.study, this.evaluate, this.revoked);
+  final List<PracticeTarget> targets;
+  final bool study, evaluate;
+  final Listenable? revoked;
+  @override
+  State<_Sheet> createState() => _SheetState();
+}
+
+class _SheetState extends State<_Sheet> {
+  late PracticeTarget? target =
+      widget.study && widget.targets.length != 1 ? null : widget.targets.first;
+  Uint8List? take;
+  AudioRecorder? mic;
+  AudioPlayer? player;
+  Completer<void>? interrupt;
+  BytesBuilder? samples;
+  bool recording = false;
+  int token = 0;
+  bool busy = false;
+  String message = '';
+  String? evaluationRequestId;
+  Map<String, dynamic>? evaluationResult;
+  bool evaluating = false;
+  bool playingOriginal = false;
+  bool playingMine = false;
+  late final AppLifecycleListener lifecycle;
+  @override
+  void initState() {
+    super.initState();
+    lifecycle = AppLifecycleListener(onHide: cancel, onPause: cancel);
+    widget.revoked?.addListener(cancel);
+  }
+
+  void release() {
+    token++;
+    interrupt?.complete();
+    interrupt = null;
+    final current = player;
+    player = null;
+    current?.dispose().ignore();
+    final recorder = mic;
+    mic = null;
+    if (recorder != null) unawaited(_close(recorder));
+    recording = false;
+    playingOriginal = false;
+    playingMine = false;
+    samples = null;
+    busy = false;
+  }
+
+  Future<void> _close(AudioRecorder recorder) async {
+    try {
+      await recorder.stop();
+    } catch (_) {}
+    await recorder.dispose().catchError((Object _) {});
+  }
+
+  void cancel() {
+    if (evaluating) return;
+    release();
+    if (mounted) {
+      setState(() {
+        message = '';
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.revoked?.removeListener(cancel);
+    lifecycle.dispose();
+    release();
+    super.dispose();
+  }
+
+  void done(int id, String status) {
+    if (id != token) return;
+    release();
+    setState(() {
+      message = status;
+    });
+  }
+
+  Future<void> play(bool compare) async {
+    if (busy || target == null) return;
+    final id = ++token;
+    final item = target!;
+    setState(() {
+      busy = true;
+      message = '';
+    });
+    try {
+      final reference = await item.load();
+      if (id != token) return;
+      if (reference == null ||
+          reference.isEmpty ||
+          item.valid?.call() == false) {
+        throw StateError('missing');
+      }
+      final copy = compare ? await preparePracticeCopy(reference, take!) : null;
+      for (final mine in [false, if (compare) true]) {
+        final audio = mine ? copy!.bytes : reference;
+        if (id != token) return;
+        if (item.valid?.call() == false) {
+          throw StateError('missing');
+        }
+        if (mine) {
+          await Future<void>.delayed(const Duration(milliseconds: 350));
+          if (id != token) return;
+        }
+        final active = player = AudioPlayer();
+        final signal = interrupt = Completer<void>();
+        final complete = active.onPlayerComplete.first;
+        setState(() {
+          playingOriginal = !mine;
+          playingMine = mine;
+          message = '';
+        });
+        await Future.any<void>([
+          Future.wait<void>([active.play(BytesSource(audio)), complete],
+                  eagerError: true)
+              .then<void>((_) {}),
+          signal.future
+        ]).timeout(const Duration(seconds: 60));
+        if (id != token) return;
+        player = null;
+        interrupt = null;
+        await active.dispose();
+        if (id != token) return;
+      }
+      done(id, copy != null && copy.note.isNotEmpty ? 'volume' : '');
+    } catch (_) {
+      done(id, 'audioError');
+    }
+  }
+
+  Future<void> start() async {
+    if (busy) return;
+    final id = ++token;
+    setState(() {
+      busy = true;
+      message = '';
+    });
+    try {
+      final recorder = mic = AudioRecorder();
+      if (!await recorder.hasPermission()) {
+        done(id, 'micError');
+        return;
+      }
+      if (id != token) return;
+      final bytes = samples = BytesBuilder();
+      final stream = await recorder.startStream(const RecordConfig(
+          encoder: AudioEncoder.pcm16bits, sampleRate: 24000, numChannels: 1));
+      if (id != token) {
+        await recorder.stop();
+        return;
+      }
+      stream.listen(
+          (data) {
+            if (id == token) bytes.add(data);
+          },
+          onError: (Object e) => done(id, 'micError'),
+          onDone: () {
+            if (recording) done(id, 'quiet');
+          });
+      setState(() {
+        recording = true;
+        message = '';
+      });
+    } catch (_) {
+      done(id, 'micError');
+    }
+  }
+
+  Future<void> finish() async {
+    if (!recording) return;
+    final id = token;
+    setState(() {
+      recording = false;
+      message = '';
+    });
+    try {
+      await mic!.stop();
+      if (id != token) return;
+      final pcm = samples!.takeBytes();
+      if (pcm.length < 2400 || pcm16Rms(pcm) < .002) {
+        done(id, 'quiet');
+        return;
+      }
+      take = pcm16ToWav(pcm, sampleRate: 24000);
+      evaluationResult = null;
+      evaluationRequestId = null;
+      done(id, '');
+    } catch (_) {
+      done(id, 'micError');
+    }
+  }
+
+  String t(String key) => practiceUi(context, key);
+
+  Future<void> showAssessment() async {
+    if (evaluationResult == null || !mounted) return;
+    await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+              backgroundColor: const Color(0xFFF2EFE7),
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24)),
+              title: Text(t('azure'),
+                  style: const TextStyle(
+                      color: Color(0xFF0E1B2E),
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700)),
+              content: SingleChildScrollView(child: scorePanel()),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: Text(t('close'),
+                        style: const TextStyle(
+                            color: Color(0xFF167F75),
+                            fontWeight: FontWeight.w600)))
+              ],
+            ));
+  }
+
+  Future<void> evaluate() async {
+    if (busy || evaluating) return;
+    if (evaluationResult != null) {
+      await showAssessment();
+      return;
+    }
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || user.isAnonymous || take == null || target == null)
+      return;
+    if (target!.valid?.call() == false) {
+      setState(() => message = 'selectError');
+      return;
+    }
+    final audio = take!, item = target!;
+    if (audio.length > 20 * 48000 + 44) {
+      setState(() => message = 'long');
+      return;
+    }
+    // The assessment button discloses its exact charge before the user's tap.
+    // The footer discloses the selected audio/text transfer and 2x policy.
+    final seconds = ((audio.length - 44) / 24000).ceil();
+    final id = ++token;
+    evaluationRequestId ??= const Uuid().v4();
+    setState(() {
+      busy = true;
+      evaluating = true;
+      message = '';
+    });
+    try {
+      final result = await FirebaseFunctions.instanceFor(
+              region: 'asia-northeast3')
+          .httpsCallable('pronunciationScore',
+              options:
+                  HttpsCallableOptions(timeout: const Duration(seconds: 65)))
+          .call<Map<String, dynamic>>({
+        'reference': item.text,
+        'letter': item.reading == '영어 글자 이름 한 개',
+        'wav': base64Encode(audio),
+        'requestId': evaluationRequestId,
+        'billingVersion': 2,
+      });
+      if (!mounted || id != token) return;
+      final data = result.data;
+      if (data['overall'] is! num ||
+          data['accuracy'] is! num ||
+          data['chargedSeconds'] != seconds) {
+        throw StateError('Invalid assessment response');
+      }
+      evaluationResult = data;
+      done(id, '');
+      await showAssessment();
+    } on FirebaseFunctionsException catch (e) {
+      final details = e.details;
+      final priorCharge = details is Map ? details['chargedSeconds'] : null;
+      final priorStatus = details is Map ? details['status'] : null;
+      if (priorStatus == 'failed' || e.code == 'invalid-argument')
+        evaluationRequestId = null;
+      done(
+          id,
+          switch (e.code) {
+            'permission-denied' || 'unauthenticated' => 'notMember',
+            'resource-exhausted' => 'limit',
+            'invalid-argument' => 'quiet',
+            'failed-precondition' => 'balance',
+            'already-exists' => priorStatus == 'charged'
+                ? 'charged:${priorCharge}'
+                : priorStatus == 'failed'
+                    ? 'failed'
+                    : 'pending',
+            _ => 'failed',
+          });
+    } catch (_) {
+      done(id, 'failed');
+    } finally {
+      if (mounted) setState(() => evaluating = false);
+    }
+  }
+
+  static const _navy = Color(0xFF0E1B2E);
+  static const _ink = Color(0xFF111D2D);
+  static const _muted = Color(0xFF66717D);
+  static const _teal = Color(0xFF4FD0BD);
+  static const _line = Color(0xFFDEDCD3);
+  static const _green = Color(0xFF167F75);
+
+  Widget scorePanel() {
+    final data = evaluationResult!;
+    final words = data['words'];
+    final measured = words is List
+        ? words
+            .whereType<Map>()
+            .where((w) => w['word'] is String && w['accuracy'] is num)
+            .toList()
+        : <Map>[];
+    return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+                color: _navy, borderRadius: BorderRadius.circular(18)),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(t('overall'),
+                  style: const TextStyle(
+                      color: Color(0xFFB5C3D3),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Text.rich(TextSpan(children: [
+                TextSpan(
+                    text: (data['overall'] as num).toStringAsFixed(1),
+                    style: const TextStyle(
+                        fontSize: 36,
+                        height: 1.1,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white)),
+                const TextSpan(
+                    text: ' / 100',
+                    style: TextStyle(fontSize: 14, color: Color(0xFFB5C3D3))),
+              ])),
+              const SizedBox(height: 10),
+              Text(
+                  '${t('accuracy')} ${(data['accuracy'] as num).toStringAsFixed(1)}',
+                  style: const TextStyle(
+                      color: _teal, fontSize: 14, fontWeight: FontWeight.w600)),
+            ]),
+          ),
+          const SizedBox(height: 18),
+          Text(t('wordAccuracy'),
+              style: const TextStyle(
+                  color: _ink, fontSize: 14, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final w in measured)
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                decoration: BoxDecoration(
+                    color: Colors.white,
+                    border: Border.all(color: _line),
+                    borderRadius: BorderRadius.circular(10)),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(w['word'] as String,
+                      style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: _ink)),
+                  Text((w['accuracy'] as num).toStringAsFixed(1),
+                      style: const TextStyle(fontSize: 13, color: _muted)),
+                ]),
+              ),
+          ]),
+        ]);
+  }
+
+  Widget _audioCard({required Widget child, bool active = false}) => Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFFE5F5F0) : Colors.white,
+          border: Border.all(color: active ? _green : _line),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: child,
+      );
+
+  ButtonStyle _controlStyle({bool main = false}) => ButtonStyle(
+        minimumSize: const WidgetStatePropertyAll(Size(0, 48)),
+        padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: 8, vertical: 10)),
+        shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+        elevation: const WidgetStatePropertyAll(0),
+        textStyle: const WidgetStatePropertyAll(
+            TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+        backgroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.disabled)
+                ? const Color(0xFFE7E9E5)
+                : main
+                    ? _navy
+                    : const Color(0xFFE5F5F0)),
+        foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.disabled)
+                ? const Color(0xFF89918F)
+                : main
+                    ? Colors.white
+                    : _green),
+      );
+
+  Widget controls() =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        IntrinsicHeight(
+            child:
+                Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(
+              child: _audioCard(
+                  active: playingOriginal,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: busy ? null : () => play(false),
+                    child: Center(
+                        child:
+                            Column(mainAxisSize: MainAxisSize.min, children: [
+                      Container(
+                          width: 42,
+                          height: 42,
+                          decoration: const BoxDecoration(
+                              color: Color(0xFFE5F5F0), shape: BoxShape.circle),
+                          child: Icon(
+                              playingOriginal
+                                  ? Icons.graphic_eq_rounded
+                                  : Icons.volume_up_rounded,
+                              size: 23,
+                              color: _green)),
+                      const SizedBox(height: 7),
+                      Text(t('original'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: _ink)),
+                    ])),
+                  ))),
+          const SizedBox(width: 10),
+          Expanded(
+              child: _audioCard(
+                  active: recording || playingMine,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                                recording
+                                    ? Icons.graphic_eq_rounded
+                                    : take != null
+                                        ? Icons.check_circle_outline_rounded
+                                        : Icons.mic_none_rounded,
+                                size: 19,
+                                color: _green),
+                            const SizedBox(width: 4),
+                            Flexible(
+                                child: Text(t('mine'),
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                        color: _ink,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700))),
+                          ]),
+                      const SizedBox(height: 12),
+                      Row(children: [
+                        Expanded(
+                            child: FilledButton(
+                                style: _controlStyle(main: true),
+                                onPressed: busy ? null : start,
+                                child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(t('record'))))),
+                        const SizedBox(width: 6),
+                        Expanded(
+                            child: FilledButton(
+                                style: _controlStyle(),
+                                onPressed: recording ? finish : null,
+                                child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(t('stop'))))),
+                      ]),
+                    ],
+                  ))),
+        ])),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+          style: _controlStyle().copyWith(
+              backgroundColor: WidgetStateProperty.resolveWith((states) =>
+                  states.contains(WidgetState.disabled)
+                      ? const Color(0xFFE3E6E1)
+                      : _teal),
+              foregroundColor: WidgetStateProperty.resolveWith((states) =>
+                  states.contains(WidgetState.disabled)
+                      ? const Color(0xFF87918B)
+                      : _navy)),
+          onPressed: busy || take == null ? null : () => play(true),
+          icon: const Icon(Icons.compare_arrows_rounded, size: 20),
+          label: Text(t('compare')),
+        ),
+        if (_isPracticeMember()) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+                side: BorderSide(color: take == null ? _line : _green),
+                foregroundColor: _green,
+                disabledForegroundColor: const Color(0xFF87918B),
+                textStyle:
+                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 10)),
+            onPressed: busy || take == null ? null : evaluate,
+            icon: evaluating
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.graphic_eq_rounded, size: 20),
+            label: Text(
+                evaluating
+                    ? t('processing')
+                    : evaluationResult != null
+                        ? t('azure')
+                        : take == null
+                            ? t('evaluate')
+                            : "${t('evaluate')} · ${t('charged').replaceAll('{n}', ((take!.length - 44) / 24000).ceil().toString())}",
+                textAlign: TextAlign.center),
+          ),
+        ],
+      ]);
+
+  @override
+  Widget build(BuildContext context) => PopScope<void>(
+      canPop: !evaluating,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) release();
+      },
+      child: SafeArea(
+          top: false,
+          child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+              children: [
+                Center(
+                    child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                            color: const Color(0xFFC4C8C2),
+                            borderRadius: BorderRadius.circular(4)))),
+                const SizedBox(height: 4),
+                Row(children: [
+                  Expanded(
+                      child: Text(t('title'),
+                          style: const TextStyle(
+                              color: _ink,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -.4))),
+                  CloseButton(
+                      color: _muted,
+                      onPressed: evaluating
+                          ? null
+                          : () {
+                              cancel();
+                              Navigator.pop(context);
+                            }),
+                ]),
+                if (widget.study && widget.targets.length != 1)
+                  DropdownButton<PracticeTarget>(
+                      isExpanded: true,
+                      value: target,
+                      hint:
+                          Text(widget.targets.isEmpty ? t('empty') : t('pick')),
+                      items: widget.targets
+                          .map((item) => DropdownMenuItem(
+                              value: item,
+                              child: Text(item.text,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis)))
+                          .toList(),
+                      onTap: cancel,
+                      onChanged: evaluating
+                          ? null
+                          : (item) {
+                              cancel();
+                              setState(() {
+                                if (item != target) {
+                                  take = null;
+                                  evaluationRequestId = null;
+                                  evaluationResult = null;
+                                }
+                                target = item;
+                              });
+                            }),
+                if (target != null) ...[
+                  const SizedBox(height: 4),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(18, 20, 18, 20),
+                    decoration: BoxDecoration(
+                      color: _navy,
+                      borderRadius: BorderRadius.circular(18),
+                      boxShadow: const [
+                        BoxShadow(
+                            color: Color(0x1616243C),
+                            blurRadius: 10,
+                            offset: Offset(0, 4))
+                      ],
+                    ),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                              width: 23,
+                              height: 3,
+                              decoration: BoxDecoration(
+                                  color: _teal,
+                                  borderRadius: BorderRadius.circular(3))),
+                          const SizedBox(height: 10),
+                          Text(target!.text,
+                              style: TextStyle(
+                                  color: const Color(0xFFF7F9FB),
+                                  fontSize:
+                                      target!.text.contains(' ') ? 24 : 32,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.22,
+                                  letterSpacing: -.35)),
+                          if (target!.reading != null &&
+                              (target!.reading == '영어 글자 이름 한 개' ||
+                                  View.of(context)
+                                          .platformDispatcher
+                                          .locale
+                                          .languageCode ==
+                                      'ko'))
+                            Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Text(
+                                    target!.reading == '영어 글자 이름 한 개'
+                                        ? t('letter')
+                                        : target!.reading!,
+                                    style: const TextStyle(
+                                        color: Color(0xFFB5C3D3),
+                                        fontSize: 13))),
+                        ]),
+                  ),
+                  const SizedBox(height: 14),
+                  controls(),
+                  if (busy && !recording && !evaluating)
+                    TextButton(
+                        onPressed: cancel,
+                        child: Text(t('cancel'),
+                            style:
+                                const TextStyle(color: _green, fontSize: 13))),
+                  if (message.isNotEmpty && !busy)
+                    Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                            message.startsWith('charged:')
+                                ? t('charged')
+                                    .replaceAll('{n}', message.split(':').last)
+                                : t(message),
+                            textAlign: TextAlign.center,
+                            style:
+                                const TextStyle(color: _muted, fontSize: 13))),
+                  const SizedBox(height: 14),
+                  const Divider(color: _line, height: 1),
+                  const SizedBox(height: 10),
+                  Text(t('notice'),
+                      textAlign: TextAlign.start,
+                      style: const TextStyle(
+                          color: _muted, fontSize: 12, height: 1.42)),
+                ],
+              ])));
+}
