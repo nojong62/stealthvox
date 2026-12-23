@@ -62,7 +62,7 @@ void main() {
         menu,
         contains(RegExp(
             r'if \(mode == 4\)\s*\{\s*openPronunciation\(context\);\s*return;')));
-    expect(source('intro_master'), contains("practiceUi(context, 'free')"));
+    expect(source('intro_master'), isNot(contains('openPronunciation(')));
     expect(source('chat_history_master'),
         contains('onPressed: () => _openVoicePractice(docs[index])'));
     expect(

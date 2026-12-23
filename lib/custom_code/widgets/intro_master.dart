@@ -3,8 +3,6 @@ import '/backend/backend.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import 'index.dart'; // Imports other custom widgets
 import 'package:flutter/material.dart';
-import 'pronunciation_practice.dart';
-import '../services/practice_ui_copy.dart';
 import 'package:flutter/gestures.dart';
 // Begin custom widget code
 // DO NOT REMOVE OR MODIFY THE CODE ABOVE!
@@ -2295,11 +2293,6 @@ class _IntroMasterState extends State<IntroMaster>
                       ],
                       // 🍬 [TASTE] 맛보기는 로그인 버튼 위(2026-12-10 실장님).
                       //   '가입 즉시 1시간' 작은 글씨는 이날 지웠다.
-                      TextButton.icon(
-                        onPressed: () => openPronunciation(context),
-                        icon: const Icon(Icons.graphic_eq),
-                        label: Text(practiceUi(context, 'free')),
-                      ),
                       _buildWelcomeTasteAction(),
                       const SizedBox(height: 10),
                       // 로그인/가입은 아래 버튼(구 Duo 초대 자리)이 맡는다.
