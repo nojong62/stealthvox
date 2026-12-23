@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stealth_vox/custom_code/widgets/pronunciation_practice.dart';
+import 'package:stealth_vox/custom_code/actions/billing_ticker.dart';
 import 'package:stealth_vox/custom_code/services/practice_ui_copy.dart';
 import 'package:stealth_vox/custom_code/services/guide_ui_localization.dart';
 
@@ -49,6 +50,26 @@ class _PlaybackProbe extends AudioplayersPlatformInterface {
 }
 
 void main() {
+  testWidgets('practice billing dot mirrors assessment without starting timer',
+      (tester) async {
+    final initial = BillingTicker.instance.billingState.value;
+    Future<void> check(bool assessing, int expected) async {
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(body: PracticeBillingDot(assessing: assessing))));
+      final painter = tester
+          .widget<CustomPaint>(find.descendant(
+              of: find.byType(PracticeBillingDot),
+              matching: find.byType(CustomPaint)))
+          .painter as BillingDotPainter;
+      expect(painter.state, expected);
+      expect(BillingTicker.instance.billingState.value, initial);
+    }
+
+    await check(false, 0);
+    await check(true, 2);
+    await check(false, 0);
+  });
+
   test('menu enters practice outside billed modes and study offers selection',
       () {
     String source(String name) =>
@@ -62,7 +83,7 @@ void main() {
         menu,
         contains(RegExp(
             r'if \(mode == 4\)\s*\{\s*openPronunciation\(context\);\s*return;')));
-    expect(source('intro_master'), contains("practiceUi(context, 'free')"));
+    expect(source('intro_master'), isNot(contains('openPronunciation(')));
     expect(source('chat_history_master'),
         contains('onPressed: () => _openVoicePractice(docs[index])'));
     expect(
@@ -116,8 +137,11 @@ void main() {
       expect(practiceUiForLocale(code, 'azure'), contains('Azure'));
       expect(practiceUiForLocale(code, 'notice'), isNot('notice'));
       expect(practiceUiForLocale(code, 'record'), isNot('record'));
+      expect(practiceUiForLocale(code, 'languages'), isNot('languages'));
     }
     expect(practiceUiForLocale('en', 'title'), 'Pronunciation practice');
+    expect(practiceUiForLocale('ko', 'languages'), '영어 · 한국어');
+    expect(practiceUiForLocale('en', 'languages'), 'English · Korean');
     expect(practiceUiForLocale('ja', 'record'), '録音');
   });
   testWidgets('free list opens words and sentences', (tester) async {
@@ -130,14 +154,13 @@ void main() {
       AudioplayersPlatformInterface.instance = previous;
       await probe.events.close();
     });
-    Future<void> verifyClip(String id) async {
+    Future<void> verifyClip(String id, {String dir = "pronunciation"}) async {
       probe.received = null;
       await tester.tap(find.text('원음 듣기'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
-      expect(probe.received,
-          File('assets/pronunciation/$id.mp3').readAsBytesSync());
+      expect(probe.received, File('assets/$dir/$id.mp3').readAsBytesSync());
       expect(probe.playing, isTrue);
       probe.events.add(const AudioEvent(eventType: AudioEventType.complete));
       // Allow platform stream cancellation futures from the root zone to drain.
@@ -188,12 +211,67 @@ void main() {
     expect(find.text('녹음'), findsOneWidget);
     expect(find.text('정지'), findsOneWidget);
     expect(find.text('두 소리 비교'), findsOneWidget);
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('한국어'));
+    await tester.pumpAndSettle();
+    expect(find.text('한글'), findsOneWidget);
+    await tester.tap(find.text('가').last);
+    await tester.pumpAndSettle();
+    await verifyClip('letter1', dir: 'pronunciation_ko');
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(practiceUiForLocale('ko', 'words')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('가방'));
+    await tester.pumpAndSettle();
+    await verifyClip('word1', dir: 'pronunciation_ko');
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(practiceUiForLocale('ko', 'sentences')));
+    await tester.pumpAndSettle();
+    final koreanSentence =
+        (await rootBundle.loadString('assets/pronunciation_ko/catalog.json'));
+    expect(koreanSentence, contains('sentence1'));
+    await tester.tap(find.byType(ListTile).first);
+    await tester.pumpAndSettle();
+    await verifyClip('sentence1', dir: 'pronunciation_ko');
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    expect(find.text('A').last, findsOneWidget);
     for (final id in ['word1', 'word5', 'word6', 'sentence1', 'A']) {
       final data = await rootBundle.load('assets/pronunciation/$id.mp3');
       expect(data.lengthInBytes, greaterThan(1000));
       expect(data.getUint8(0), anyOf(73, 255));
     }
   });
+  testWidgets('separate mint self-study entry is accessible and opens practice',
+      (tester) async {
+    tester.binding.platformDispatcher.localeTestValue = const Locale('ko');
+    addTearDown(tester.binding.platformDispatcher.clearLocaleTestValue);
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    int taps = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: MediaQuery(
+        data: const MediaQueryData(textScaler: TextScaler.linear(1.8)),
+        child: Scaffold(body: PronunciationEntryCard(onTap: () => taps++)),
+      ),
+    ));
+    expect(find.text('Pronunciation Practice'), findsOneWidget);
+    expect(find.text('영어 · 한국어'), findsOneWidget);
+    final card = tester.widget<Material>(
+        find.byKey(const ValueKey('pronunciation-entry-card')));
+    expect(card.color, const Color(0xFFEAF5F1));
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Pronunciation Practice'));
+    expect(taps, 1);
+  });
+
   testWidgets('compact mobile layout respects large system text',
       (tester) async {
     tester.view.physicalSize = const Size(360, 800);

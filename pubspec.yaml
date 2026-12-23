@@ -167,6 +167,7 @@ flutter:
     - assets/videos/
     - assets/audios/
     - assets/pronunciation/
+    - assets/pronunciation_ko/
     - assets/rive_animations/
     - assets/pdfs/
     - assets/jsons/

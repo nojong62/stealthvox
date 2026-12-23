@@ -6,3 +6,15 @@ const result={RecognitionStatus:"Success",NBest:[{PronScore:86,AccuracyScore:83,
 test("16 kHz WAV output length/header and stable signal",()=>{const b=toAzureWav(wav());assert.equal(b.length,32044);assert.equal(b.readUInt32LE(24),16000);assert.equal(b.readInt16LE(300),1000);});
 test("scores must originate from provider and be valid",()=>{assert.equal(azureResult(result).overall,86);assert.equal(azureResult(result).words[0].phonemes[0].accuracy,80);assert.throws(()=>azureResult({RecognitionStatus:"Success",NBest:[{}]}));});
 test("sends documented reference and audio, rejects malformed region",async()=>{const r=await requestAzure({key:"test",region:"koreacentral",take:{text:"world",wav:wav()},fetchImpl:async (url,opt)=>{assert.match(url,/koreacentral\.stt\.speech\.microsoft\.com/);assert.equal(JSON.parse(Buffer.from(opt.headers["Pronunciation-Assessment"],"base64")).ReferenceText,"world");assert.equal(opt.body.readUInt32LE(24),16000);return {ok:true,json:async()=>result}}});assert.equal(r.accuracy,83);await assert.rejects(()=>requestAzure({key:"test",region:"../bad",take:{}}));});
+
+test("Korean requests use ko-KR with exact Korean reference; omitted locale remains English",async()=>{
+ const check=async(locale,expected)=>requestAzure({key:"test",region:"koreacentral",take:{text:"안녕하세요",wav:wav(),locale},fetchImpl:async(url,opt)=>{
+   assert.equal(new URL(url).searchParams.get("language"),expected);
+   const payload=JSON.parse(Buffer.from(opt.headers["Pronunciation-Assessment"],"base64"));
+   assert.equal(payload.ReferenceText,"안녕하세요");
+   return {ok:true,json:async()=>({...result,NBest:[{...result.NBest[0],Words:[{Word:"안녕하세요",AccuracyScore:93}]}]})};
+ }});
+ assert.equal((await check("ko-KR","ko-KR")).words[0].accuracy,93);
+ await check(undefined,"en-US");
+ await assert.rejects(check("en-US&format=bad","en-US"),/invalid-locale/);
+});

@@ -6,6 +6,7 @@ String practiceUiForLocale(String code, String key) =>
     _practiceCopy[code]?[key] ?? _practiceCopy['en']![key] ?? key;
 const _practiceCopy = <String, Map<String, String>>{
   "en": {
+    "languages": "English · Korean",
     "pauseError": "Could not confirm billing was paused. Try again.",
     "title": "Pronunciation practice",
     "free": "Free pronunciation practice",
@@ -46,6 +47,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "processing": "Assessing…",
   },
   "ko": {
+    "languages": "영어 · 한국어",
     "pauseError": "차감 정지를 확인하지 못했습니다. 다시 시도하세요.",
     "title": "발음 연습",
     "free": "무료 발음 연습",
@@ -85,6 +87,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "processing": "평가 중…",
   },
   "ja": {
+    "languages": "英語 · 韓国語",
     "pauseError": "時間消費の停止を確認できません。もう一度お試しください。",
     "title": "発音練習",
     "free": "無料発音練習",
@@ -124,6 +127,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "processing": "評価中…",
   },
   "zh": {
+    "languages": "英语 · 韩语",
     "pauseError": "无法确认扣时已暂停，请重试。",
     "title": "发音练习",
     "free": "免费发音练习",
@@ -163,6 +167,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "processing": "评估中…",
   },
   "es": {
+    "languages": "Inglés · Coreano",
     "pauseError": "No se pudo confirmar la pausa de cobro. Reintenta.",
     "title": "Práctica de pronunciación",
     "free": "Práctica gratuita de pronunciación",
@@ -203,6 +208,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "processing": "Evaluando…",
   },
   "fr": {
+    "languages": "Anglais · Coréen",
     "pauseError": "Impossible de confirmer la pause du décompte. Réessayez.",
     "title": "Pratique de prononciation",
     "free": "Pratique gratuite de prononciation",
@@ -243,6 +249,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "processing": "Évaluation…",
   },
   "de": {
+    "languages": "Englisch · Koreanisch",
     "pauseError": "Abbuchungspause nicht bestätigt. Erneut versuchen.",
     "title": "Aussprache üben",
     "free": "Kostenlose Ausspracheübungen",
@@ -283,6 +290,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "processing": "Bewertung läuft…",
   },
   "hi": {
+    "languages": "अंग्रेज़ी · कोरियाई",
     "pauseError": "समय की कटौती रुकने की पुष्टि नहीं हुई। फिर कोशिश करें।",
     "title": "उच्चारण अभ्यास",
     "free": "मुफ़्त उच्चारण अभ्यास",
@@ -323,6 +331,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "processing": "मूल्यांकन जारी…",
   },
   "ru": {
+    "languages": "Английский · Корейский",
     "pauseError": "Не удалось подтвердить остановку списания. Повторите.",
     "title": "Тренировка произношения",
     "free": "Бесплатная тренировка произношения",
@@ -363,6 +372,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "processing": "Оценка…",
   },
   "pt": {
+    "languages": "Inglês · Coreano",
     "pauseError":
         "Não foi possível confirmar a pausa da cobrança. Tente novamente.",
     "title": "Prática de pronúncia",
@@ -404,6 +414,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "processing": "Avaliando…",
   },
   "it": {
+    "languages": "Inglese · Coreano",
     "pauseError": "Impossibile confermare la sospensione. Riprova.",
     "title": "Pratica di pronuncia",
     "free": "Pratica gratuita di pronuncia",
@@ -445,6 +456,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "processing": "Valutazione…",
   },
   "nl": {
+    "languages": "Engels · Koreaans",
     "pauseError": "Pauze van afschrijving niet bevestigd. Probeer opnieuw.",
     "title": "Uitspraak oefenen",
     "free": "Gratis uitspraak oefenen",

@@ -12,7 +12,10 @@ const balanceOf=data=>typeof data?.remainingTime==="number"&&Number.isFinite(dat
 // No audio or plaintext reference/result is persisted. The exact same take can
 // recover its encrypted receipt after a lost response without a second debit.
 function receiptKey(take,uid,id){
-  return crypto.createHash("sha256").update(uid+":"+id+"\0").update(take.text).update("\0").update(take.wav).digest();
+  const hash=crypto.createHash("sha256").update(uid+":"+id+"\0").update(take.text).update("\0");
+  // Preserve already-issued English receipts while binding new Korean receipts to the locale.
+  if(take.locale==="ko-KR")hash.update("ko-KR\0");
+  return hash.update(take.wav).digest();
 }
 function sealReceipt(key,result){
   const iv=crypto.randomBytes(12), c=crypto.createCipheriv("aes-256-gcm",key,iv);
@@ -79,7 +82,7 @@ async function runAssessment({db,uid,id,take,evaluate,timestamp,now=Date.now()})
     const after=before-seconds;
     tx.update(user,{remainingTime:after});
     tx.set(log,{created_at:timestamp(),mode:"pronunciation",rate:2,seconds_used:seconds,
-      actual_seconds:Math.ceil((take.wav.length-44)/48000),room_id:"",session_id:"",
+      actual_seconds:Math.ceil((take.wav.length-44)/48000),locale:take.locale??"en-US",room_id:"",session_id:"",
       request_id:"pronunciation_"+id,before_seconds:before,after_seconds:after});
     tx.update(marker,{status:"charged",chargedSeconds:seconds,completedAt:timestamp(),receipt:sealReceipt(key,{...score,chargedSeconds:seconds,remainingTime:after})});
     return after;
