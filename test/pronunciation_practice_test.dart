@@ -53,21 +53,37 @@ void main() {
   testWidgets('practice billing dot mirrors assessment without starting timer',
       (tester) async {
     final initial = BillingTicker.instance.billingState.value;
-    Future<void> check(bool assessing, int expected) async {
+    Future<void> check(bool assessing, int? expected,
+        {bool lightSurface = false}) async {
       await tester.pumpWidget(MaterialApp(
-          home: Scaffold(body: PracticeBillingDot(assessing: assessing))));
-      final painter = tester
-          .widget<CustomPaint>(find.descendant(
-              of: find.byType(PracticeBillingDot),
-              matching: find.byType(CustomPaint)))
-          .painter as BillingDotPainter;
-      expect(painter.state, expected);
+          home: Scaffold(
+              body: PracticeBillingDot(
+                  assessing: assessing, lightSurface: lightSurface))));
+      final dot = find.descendant(
+          of: find.byType(PracticeBillingDot),
+          matching: find.byType(CustomPaint));
+      if (expected == null) {
+        expect(dot, findsNothing);
+        final off = tester.widget<Container>(
+            find.byKey(const ValueKey('practice-billing-off')));
+        final decoration = off.decoration as BoxDecoration;
+        expect(decoration.color, Colors.transparent);
+        expect(
+            (decoration.border as Border).top.color, const Color(0xFF34D399));
+      } else {
+        final painter =
+            tester.widget<CustomPaint>(dot).painter as BillingDotPainter;
+        expect(painter.state, expected);
+      }
       expect(BillingTicker.instance.billingState.value, initial);
     }
 
     await check(false, 0);
     await check(true, 2);
     await check(false, 0);
+    await check(false, null, lightSurface: true);
+    await check(true, 2, lightSurface: true);
+    await check(false, null, lightSurface: true);
   });
 
   test('menu enters practice outside billed modes and study offers selection',

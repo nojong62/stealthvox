@@ -135,18 +135,35 @@ bool _isPracticeMember() {
 
 /// Reflects one-shot assessment activity without starting the normal timer.
 class PracticeBillingDot extends StatelessWidget {
-  const PracticeBillingDot({super.key, required this.assessing});
+  const PracticeBillingDot({
+    super.key,
+    required this.assessing,
+    this.lightSurface = false,
+  });
 
-  final bool assessing;
+  final bool assessing, lightSurface;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-        message: practiceUi(context, assessing ? 'processing' : 'free'),
-        child: CustomPaint(
-          size: const Size(14, 14),
-          painter: BillingDotPainter(assessing ? 2 : 0),
-        ),
-      );
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: practiceUi(context, assessing ? 'processing' : 'free'),
+      child: !assessing && lightSurface
+          ? Container(
+              key: const ValueKey('practice-billing-off'),
+              width: 14,
+              height: 14,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.transparent,
+                border: Border.all(color: const Color(0xFF34D399), width: 2),
+              ),
+            )
+          : CustomPaint(
+              size: const Size(14, 14),
+              painter: BillingDotPainter(assessing ? 2 : 0),
+            ),
+    );
+  }
 }
 
 class _PronunciationListState extends State<PronunciationList> {
@@ -947,7 +964,10 @@ class _SheetState extends State<_Sheet> {
                               fontSize: 20,
                               fontWeight: FontWeight.w700,
                               letterSpacing: -.4))),
-                  PracticeBillingDot(assessing: evaluating),
+                  PracticeBillingDot(
+                    assessing: evaluating,
+                    lightSurface: true,
+                  ),
                   CloseButton(
                       color: _muted,
                       onPressed: evaluating
