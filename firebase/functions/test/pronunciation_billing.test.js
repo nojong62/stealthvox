@@ -71,3 +71,17 @@ test("in-flight guard prevents duplicate parallel provider calls",async()=>{
   finish(score);await first;
   assert.equal(f.docs.get("users/test").remainingTime,95);
 });
+
+test("Korean success uses exact same 2x debit and locale-bound receipt; failure is free",async()=>{
+ const f=fake(), ko={...take,text:"가방",locale:"ko-KR"};
+ const first=await run(f,{take:ko});
+ assert.equal(first.chargedSeconds,5);
+ assert.equal(f.docs.get("users/test").remainingTime,95);
+ assert.equal((await run(f,{take:ko})).remainingTime,95);
+ await assert.rejects(run(f,{take:{...ko,locale:"en-US"}}),{code:"already-exists"});
+ assert.equal(f.docs.get("users/test").remainingTime,95);
+ await assert.rejects(run(f,{id:"ko-fail",take:ko,evaluate:async()=>{throw Error("no-recognition")}}),{code:"invalid-argument"});
+ assert.equal(f.docs.get("users/test").remainingTime,95);
+ const logs=[...f.docs.entries()].filter(([k])=>k.includes("/usage_logs/"));
+ assert.equal(logs.length,1);assert.equal(logs[0][1].locale,"ko-KR");
+});

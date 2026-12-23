@@ -41,10 +41,12 @@ function azureResult(raw) {
 }
 async function requestAzure({key,region,take,fetchImpl=fetch}) {
   if(!key||typeof region!=="string"||!/^[a-z0-9]{4,30}$/.test(region)) throw Error("not-configured");
+  const locale=take.locale??"en-US";
+  if(locale!=="en-US"&&locale!=="ko-KR")throw Error("invalid-locale");
   const b=toAzureWav(take.wav);
   const params=Buffer.from(JSON.stringify({ReferenceText:take.text,GradingSystem:"HundredMark",
     Granularity:"Phoneme",Dimension:"Comprehensive",EnableMiscue:true})).toString("base64");
-  const response=await fetchImpl("https://"+region+".stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=en-US&format=detailed",{
+  const response=await fetchImpl("https://"+region+".stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language="+locale+"&format=detailed",{
     method:"POST",headers:{"Ocp-Apim-Subscription-Key":key,"Content-Type":"audio/wav; codecs=audio/pcm; samplerate=16000","Pronunciation-Assessment":params,"Accept":"application/json"},
     body:b,signal:AbortSignal.timeout(35000)});
   if(!response.ok)throw Error("provider-"+response.status);

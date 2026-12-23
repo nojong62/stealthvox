@@ -21,7 +21,9 @@ function parseTake(data) {
   let sum=0;
   for(let i=44;i<wav.length;i+=2){const n=wav.readInt16LE(i)/32768;sum+=n*n;}
   if(Math.sqrt(sum/((wav.length-44)/2))<0.002) throw new Error("quiet");
-  return {text,wav,letter:data.letter===true};
+  const locale=data?.locale??"en-US";
+  if(locale!=="en-US"&&locale!=="ko-KR")throw Error("invalid-locale");
+  return {text,wav,letter:data.letter===true,locale};
 }
 function parseCoach(body) {
   const part=body?.candidates?.[0]?.content?.parts?.find(p=>typeof p.text==="string" && !p.thought);

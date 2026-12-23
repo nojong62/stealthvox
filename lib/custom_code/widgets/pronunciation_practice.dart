@@ -14,15 +14,17 @@ import '../services/practice_ui_copy.dart';
 import '../actions/billing_ticker.dart';
 
 class PracticeTarget {
-  const PracticeTarget(this.text, this.load, {this.reading, this.valid});
+  const PracticeTarget(this.text, this.load,
+      {this.reading, this.valid, this.locale = "en-US"});
   final String text;
   final Future<Uint8List?> Function() load;
   final String? reading;
+  final String locale;
   final bool Function()? valid;
 }
 
-Future<Uint8List> _asset(String id) async {
-  final data = await rootBundle.load('assets/pronunciation/$id.mp3');
+Future<Uint8List> _asset(String id, String directory) async {
+  final data = await rootBundle.load('assets/$directory/$id.mp3');
   return Uint8List.sublistView(data);
 }
 
@@ -61,10 +63,46 @@ bool _isPracticeMember() {
 }
 
 class _PronunciationListState extends State<PronunciationList> {
-  late Future<String> catalog =
-      rootBundle.loadString('assets/pronunciation/catalog.json');
+  bool korean = false;
+  String get directory => korean ? 'pronunciation_ko' : 'pronunciation';
+  late Future<List<String>> catalog = _loadCatalog();
+
+  Future<List<String>> _loadCatalog({bool cache = true}) => Future.wait([
+        rootBundle.loadString('assets/$directory/catalog.json', cache: cache),
+        if (korean)
+          rootBundle.loadString('assets/$directory/labels.json', cache: cache),
+      ]);
+
+  void _select(bool value) {
+    if (korean == value) return;
+    setState(() {
+      korean = value;
+      catalog = _loadCatalog();
+    });
+  }
+
+  String _hangulLabel(BuildContext context) {
+    const labels = {
+      'ko': '한글',
+      'en': 'Hangul',
+      'ja': 'ハングル',
+      'zh': '韩文字母',
+      'es': 'Hangul',
+      'fr': 'Hangul',
+      'de': 'Hangul',
+      'hi': 'हंगुल',
+      'ru': 'Хангыль',
+      'pt': 'Hangul',
+      'it': 'Hangul',
+      'nl': 'Hangul',
+    };
+    return labels[View.of(context).platformDispatcher.locale.languageCode] ??
+        'Hangul';
+  }
+
   @override
   Widget build(BuildContext context) => DefaultTabController(
+        key: ValueKey(korean),
         length: 3,
         child: Scaffold(
           backgroundColor: const Color(0xFFF2EFE7),
@@ -73,47 +111,98 @@ class _PronunciationListState extends State<PronunciationList> {
                 style: const TextStyle(fontWeight: FontWeight.w800)),
             backgroundColor: const Color(0xFF0E1B2E),
             foregroundColor: Colors.white,
-            bottom: TabBar(
-              labelColor: Color(0xFF82E8D8),
-              unselectedLabelColor: Colors.white70,
-              indicatorColor: Color(0xFF4FD0BD),
-              tabs: [
-                for (final key in ['letters', 'words', 'sentences'])
-                  Tab(text: practiceUi(context, key))
-              ],
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(102),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 6),
+                  child: Row(children: [
+                    for (final value in [false, true])
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: ChoiceChip(
+                            label: Center(
+                              child: Text(value ? '한국어' : 'English',
+                                  style: TextStyle(
+                                      color: korean == value
+                                          ? const Color(0xFF102035)
+                                          : Colors.white,
+                                      fontWeight: FontWeight.w700)),
+                            ),
+                            selected: korean == value,
+                            showCheckmark: false,
+                            selectedColor: const Color(0xFF82E8D8),
+                            backgroundColor: const Color(0xFF26364B),
+                            side: BorderSide.none,
+                            onSelected: (_) => _select(value),
+                          ),
+                        ),
+                      ),
+                  ]),
+                ),
+                TabBar(
+                  labelColor: const Color(0xFF82E8D8),
+                  unselectedLabelColor: Colors.white70,
+                  indicatorColor: const Color(0xFF4FD0BD),
+                  tabs: [
+                    for (final key in ['letters', 'words', 'sentences'])
+                      Tab(
+                          text: key == 'letters' && korean
+                              ? _hangulLabel(context)
+                              : practiceUi(context, key))
+                  ],
+                ),
+              ]),
             ),
           ),
-          body: FutureBuilder<String>(
+          body: FutureBuilder<List<String>>(
             future: catalog,
             builder: (context, snapshot) {
               if (snapshot.hasError) {
                 return Center(
                     child: TextButton(
                         onPressed: () => setState(() {
-                              catalog = rootBundle.loadString(
-                                  'assets/pronunciation/catalog.json',
-                                  cache: false);
+                              catalog = _loadCatalog(cache: false);
                             }),
                         child: Text(practiceUi(context, 'reload'))));
               }
-              if (!snapshot.hasData) {
+              if (snapshot.connectionState != ConnectionState.done ||
+                  !snapshot.hasData) {
                 return const Center(child: CircularProgressIndicator());
               }
-              final rows = (jsonDecode(snapshot.data!) as List)
+              final rows = (jsonDecode(snapshot.data![0]) as List)
                   .cast<Map<String, dynamic>>();
+              final groupLabels = korean
+                  ? (jsonDecode(snapshot.data![1]) as Map)['groups'] as Map
+                  : const {};
+              final language =
+                  View.of(context).platformDispatcher.locale.languageCode;
+              final labels =
+                  (groupLabels[language] ?? groupLabels['en'] ?? {}) as Map;
+              final assetDirectory = directory;
+              final locale = korean ? 'ko-KR' : 'en-US';
               return TabBarView(
                   children: ['letter', 'word', 'sentence'].map((kind) {
                 final items = rows.where((row) => row['kind'] == kind).toList();
                 return ListView.builder(
+                    key: PageStorageKey('$locale-$kind'),
                     padding: const EdgeInsets.fromLTRB(14, 12, 14, 18),
                     itemCount: items.length,
                     itemBuilder: (context, i) {
                       final row = items[i];
+                      final group = row['group'];
+                      final heading = korean &&
+                          group != null &&
+                          (i == 0 || items[i - 1]['group'] != group);
                       final target = PracticeTarget(
-                          row['text'], () => _asset(row['id']),
+                          row['text'], () => _asset(row['id'], assetDirectory),
+                          locale: locale,
                           reading: row['reading'] ??
-                              (kind == 'letter' ? '영어 글자 이름 한 개' : null));
-                      return Card(
+                              (!korean && kind == 'letter'
+                                  ? '영어 글자 이름 한 개'
+                                  : null));
+                      final card = Card(
                         margin: const EdgeInsets.only(bottom: 7),
                         elevation: 0,
                         color: Colors.white,
@@ -136,6 +225,22 @@ class _PronunciationListState extends State<PronunciationList> {
                               color: Color(0xFF60717C)),
                         ),
                       );
+                      return heading
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(6, 10, 6, 8),
+                                  child: Text(labels[group] ?? group,
+                                      style: const TextStyle(
+                                          color: Color(0xFF167F75),
+                                          fontWeight: FontWeight.w700)),
+                                ),
+                                card,
+                              ],
+                            )
+                          : card;
                     });
               }).toList());
             },
@@ -427,6 +532,7 @@ class _SheetState extends State<_Sheet> {
                   HttpsCallableOptions(timeout: const Duration(seconds: 65)))
           .call<Map<String, dynamic>>({
         'reference': item.text,
+        'locale': item.locale,
         'letter': item.reading == '영어 글자 이름 한 개',
         'wav': base64Encode(audio),
         'requestId': evaluationRequestId,

@@ -130,14 +130,13 @@ void main() {
       AudioplayersPlatformInterface.instance = previous;
       await probe.events.close();
     });
-    Future<void> verifyClip(String id) async {
+    Future<void> verifyClip(String id, {String dir = "pronunciation"}) async {
       probe.received = null;
       await tester.tap(find.text('원음 듣기'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
-      expect(probe.received,
-          File('assets/pronunciation/$id.mp3').readAsBytesSync());
+      expect(probe.received, File('assets/$dir/$id.mp3').readAsBytesSync());
       expect(probe.playing, isTrue);
       probe.events.add(const AudioEvent(eventType: AudioEventType.complete));
       // Allow platform stream cancellation futures from the root zone to drain.
@@ -188,6 +187,36 @@ void main() {
     expect(find.text('녹음'), findsOneWidget);
     expect(find.text('정지'), findsOneWidget);
     expect(find.text('두 소리 비교'), findsOneWidget);
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('한국어'));
+    await tester.pumpAndSettle();
+    expect(find.text('한글'), findsOneWidget);
+    await tester.tap(find.text('가').last);
+    await tester.pumpAndSettle();
+    await verifyClip('letter1', dir: 'pronunciation_ko');
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(practiceUiForLocale('ko', 'words')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('가방'));
+    await tester.pumpAndSettle();
+    await verifyClip('word1', dir: 'pronunciation_ko');
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(practiceUiForLocale('ko', 'sentences')));
+    await tester.pumpAndSettle();
+    final koreanSentence =
+        (await rootBundle.loadString('assets/pronunciation_ko/catalog.json'));
+    expect(koreanSentence, contains('sentence1'));
+    await tester.tap(find.byType(ListTile).first);
+    await tester.pumpAndSettle();
+    await verifyClip('sentence1', dir: 'pronunciation_ko');
+    await tester.tap(find.byType(CloseButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    expect(find.text('A').last, findsOneWidget);
     for (final id in ['word1', 'word5', 'word6', 'sentence1', 'A']) {
       final data = await rootBundle.load('assets/pronunciation/$id.mp3');
       expect(data.lengthInBytes, greaterThan(1000));
