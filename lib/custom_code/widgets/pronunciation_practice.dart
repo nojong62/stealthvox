@@ -95,8 +95,8 @@ class PronunciationEntryCard extends StatelessWidget {
                             fontWeight: FontWeight.bold,
                           )),
                       const SizedBox(height: 4),
-                      const Text('English · 한국어',
-                          style: TextStyle(
+                      Text(practiceUi(context, 'languages'),
+                          style: const TextStyle(
                               color: teal,
                               fontSize: 13,
                               fontWeight: FontWeight.w700)),
@@ -131,6 +131,22 @@ bool _isPracticeMember() {
   } catch (_) {
     return false;
   }
+}
+
+/// Reflects one-shot assessment activity without starting the normal timer.
+class PracticeBillingDot extends StatelessWidget {
+  const PracticeBillingDot({super.key, required this.assessing});
+
+  final bool assessing;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: practiceUi(context, assessing ? 'processing' : 'free'),
+        child: CustomPaint(
+          size: const Size(14, 14),
+          painter: BillingDotPainter(assessing ? 2 : 0),
+        ),
+      );
 }
 
 class _PronunciationListState extends State<PronunciationList> {
@@ -182,6 +198,12 @@ class _PronunciationListState extends State<PronunciationList> {
                 style: const TextStyle(fontWeight: FontWeight.w800)),
             backgroundColor: const Color(0xFF0E1B2E),
             foregroundColor: Colors.white,
+            actions: const [
+              Padding(
+                padding: EdgeInsets.only(right: 18),
+                child: PracticeBillingDot(assessing: false),
+              ),
+            ],
             bottom: PreferredSize(
               preferredSize: const Size.fromHeight(102),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -623,6 +645,8 @@ class _SheetState extends State<_Sheet> {
         BillingTicker.instance.applyPronunciationBalance(remaining.toInt());
       }
       evaluationResult = data;
+      // The one-shot assessment has settled; the result dialog is free.
+      evaluating = false;
       done(id, '');
       await showAssessment();
     } on FirebaseFunctionsException catch (e) {
@@ -923,6 +947,7 @@ class _SheetState extends State<_Sheet> {
                               fontSize: 20,
                               fontWeight: FontWeight.w700,
                               letterSpacing: -.4))),
+                  PracticeBillingDot(assessing: evaluating),
                   CloseButton(
                       color: _muted,
                       onPressed: evaluating

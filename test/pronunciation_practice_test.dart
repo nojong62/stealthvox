@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stealth_vox/custom_code/widgets/pronunciation_practice.dart';
+import 'package:stealth_vox/custom_code/actions/billing_ticker.dart';
 import 'package:stealth_vox/custom_code/services/practice_ui_copy.dart';
 import 'package:stealth_vox/custom_code/services/guide_ui_localization.dart';
 
@@ -49,6 +50,26 @@ class _PlaybackProbe extends AudioplayersPlatformInterface {
 }
 
 void main() {
+  testWidgets('practice billing dot mirrors assessment without starting timer',
+      (tester) async {
+    final initial = BillingTicker.instance.billingState.value;
+    Future<void> check(bool assessing, int expected) async {
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(body: PracticeBillingDot(assessing: assessing))));
+      final painter = tester
+          .widget<CustomPaint>(find.descendant(
+              of: find.byType(PracticeBillingDot),
+              matching: find.byType(CustomPaint)))
+          .painter as BillingDotPainter;
+      expect(painter.state, expected);
+      expect(BillingTicker.instance.billingState.value, initial);
+    }
+
+    await check(false, 0);
+    await check(true, 2);
+    await check(false, 0);
+  });
+
   test('menu enters practice outside billed modes and study offers selection',
       () {
     String source(String name) =>
@@ -116,8 +137,11 @@ void main() {
       expect(practiceUiForLocale(code, 'azure'), contains('Azure'));
       expect(practiceUiForLocale(code, 'notice'), isNot('notice'));
       expect(practiceUiForLocale(code, 'record'), isNot('record'));
+      expect(practiceUiForLocale(code, 'languages'), isNot('languages'));
     }
     expect(practiceUiForLocale('en', 'title'), 'Pronunciation practice');
+    expect(practiceUiForLocale('ko', 'languages'), '영어 · 한국어');
+    expect(practiceUiForLocale('en', 'languages'), 'English · Korean');
     expect(practiceUiForLocale('ja', 'record'), '録音');
   });
   testWidgets('free list opens words and sentences', (tester) async {
@@ -225,6 +249,8 @@ void main() {
   });
   testWidgets('separate mint self-study entry is accessible and opens practice',
       (tester) async {
+    tester.binding.platformDispatcher.localeTestValue = const Locale('ko');
+    addTearDown(tester.binding.platformDispatcher.clearLocaleTestValue);
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -237,7 +263,7 @@ void main() {
       ),
     ));
     expect(find.text('Pronunciation Practice'), findsOneWidget);
-    expect(find.text('English · 한국어'), findsOneWidget);
+    expect(find.text('영어 · 한국어'), findsOneWidget);
     final card = tester.widget<Material>(
         find.byKey(const ValueKey('pronunciation-entry-card')));
     expect(card.color, const Color(0xFFEAF5F1));
