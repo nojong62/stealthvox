@@ -2249,6 +2249,18 @@ Return ONLY valid JSON: {"name":"..."}.
     IconData icon,
     Color color,
   ) {
+    void openMode() {
+      if (mode == 4) {
+        openPronunciation(context);
+        return;
+      }
+      _switchMode(mode);
+    }
+
+    if (mode == 4) {
+      return PronunciationEntryCard(onTap: openMode);
+    }
+
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
@@ -2260,13 +2272,7 @@ Return ONLY valid JSON: {"name":"..."}.
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: () {
-            if (mode == 4) {
-              openPronunciation(context);
-              return;
-            }
-            _switchMode(mode);
-          },
+          onTap: openMode,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(18, 18, 14, 18),
             // 🧭 아이콘은 왼쪽, 제목과 설명은 그 오른쪽에 위아래로 놓는다.

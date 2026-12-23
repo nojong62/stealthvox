@@ -47,6 +47,77 @@ Future<void> openPronunciation(BuildContext context) async {
   }
 }
 
+/// Self-study tool: intentionally distinct from real-time conversation cards.
+class PronunciationEntryCard extends StatelessWidget {
+  const PronunciationEntryCard({super.key, required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const navy = Color(0xFF102035);
+    const teal = Color(0xFF167F75);
+    const shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(20)),
+      side: BorderSide(color: Color(0xFFB9DCD5)),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 14),
+      child: Material(
+        key: const ValueKey('pronunciation-entry-card'),
+        color: const Color(0xFFEAF5F1),
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 18, 14, 18),
+            child: Row(
+              children: [
+                Container(
+                  width: 50,
+                  height: 50,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFCCE9E1),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: const Icon(Icons.graphic_eq, color: teal, size: 26),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('Pronunciation Practice',
+                          style: TextStyle(
+                            color: navy,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          )),
+                      const SizedBox(height: 4),
+                      const Text('English · 한국어',
+                          style: TextStyle(
+                              color: teal,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700)),
+                      Text(practiceUi(context, 'free'),
+                          style: const TextStyle(
+                              color: Color(0xFF53666B),
+                              fontSize: 12,
+                              height: 1.4)),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right, color: teal, size: 26),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class PronunciationList extends StatefulWidget {
   const PronunciationList({super.key});
   @override

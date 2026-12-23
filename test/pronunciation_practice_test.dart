@@ -223,6 +223,29 @@ void main() {
       expect(data.getUint8(0), anyOf(73, 255));
     }
   });
+  testWidgets('separate mint self-study entry is accessible and opens practice',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    int taps = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: MediaQuery(
+        data: const MediaQueryData(textScaler: TextScaler.linear(1.8)),
+        child: Scaffold(body: PronunciationEntryCard(onTap: () => taps++)),
+      ),
+    ));
+    expect(find.text('Pronunciation Practice'), findsOneWidget);
+    expect(find.text('English · 한국어'), findsOneWidget);
+    final card = tester.widget<Material>(
+        find.byKey(const ValueKey('pronunciation-entry-card')));
+    expect(card.color, const Color(0xFFEAF5F1));
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Pronunciation Practice'));
+    expect(taps, 1);
+  });
+
   testWidgets('compact mobile layout respects large system text',
       (tester) async {
     tester.view.physicalSize = const Size(360, 800);
