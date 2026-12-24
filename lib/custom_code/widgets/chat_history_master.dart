@@ -13,6 +13,7 @@ import '/custom_code/services/debug_stt_inject.dart';
 import 'package:flutter/material.dart';
 import 'pronunciation_practice.dart';
 import '../services/practice_ui_copy.dart';
+import '../services/study_practice_audio.dart';
 // Begin custom widget code
 // DO NOT REMOVE OR MODIFY THE CODE ABOVE!
 
@@ -3992,6 +3993,9 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
 
   Future<Uint8List?> _fetchPracticeTTS(String text, String voice,
       {bool gemini = false}) async {
+    if (!_paidStudySilentlyAllowed('tts_generate')) return null;
+    if (_apiKey.isEmpty && !await _ensureApiKey()) return null;
+    if (!mounted) return null;
     if (gemini) {
       // 🎭 역할교환 대사는 Gemini 2.5로 읽는다. 실패하면 Chirp으로 한 번 더.
       final audio = await _fetchOpenAITTSInternal(
@@ -4019,16 +4023,17 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
     final cacheVoice = gemini
         ? '${_practiceCacheVoice(voice)}_$kRolePlayGeminiCacheTag'
         : _practiceCacheVoice(voice);
-    final requestKey = '$cacheVoice|${text.trim()}';
+    final normalizedText = text.trim();
+    final requestKey = '$cacheVoice|$normalizedText';
     final existing = _openAiTtsInFlight[requestKey];
     if (existing != null) return existing;
-    final future = () async {
-      var audio = await TtsCache.get(text, cacheVoice);
-      if (audio != null) return audio;
-      audio = await _fetchPracticeTTS(text, voice, gemini: gemini);
-      if (audio != null) await TtsCache.put(text, cacheVoice, audio);
-      return audio;
-    }();
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    final future = loadStudyPracticeReference(
+      current: () => mounted && FirebaseAuth.instance.currentUser?.uid == uid,
+      readCache: () => TtsCache.get(normalizedText, cacheVoice),
+      generate: () => _fetchPracticeTTS(normalizedText, voice, gemini: gemini),
+      writeCache: (audio) => TtsCache.put(normalizedText, cacheVoice, audio),
+    );
     _openAiTtsInFlight[requestKey] = future;
     void clearInFlight() {
       if (identical(_openAiTtsInFlight[requestKey], future)) {
@@ -5143,18 +5148,22 @@ RULES — follow exactly:
         final edited = data[kMessageUserEditedAtField] != null ||
             data[kMessageSubjectHintEditedField] != null;
         final caption = duoOriginalVoiceCaption(data, _sessionTargetLangName(), edited: edited);
-        final translated = (data['translated_text'] ?? '').toString().split(RegExp(r'\n\s*\n')).first.trim();
+        final translated = (data['translated_text'] ?? '').toString().trim();
         final text = caption ?? (translated.isEmpty
             ? (data['original_text'] ?? '').toString().trim() : translated);
         if (text.isEmpty) continue;
         bool current() => mounted && _voicePracticeOpen &&
             FirebaseAuth.instance.currentUser?.uid == user.uid;
         targets.add(PracticeTarget(text, () async {
-          if (!current() || edited) return null;
+          if (!current()) return null;
           if (caption == null) {
-            final key = TtsModelPolicy.cacheNamespace(TtsWorkload.conversation,
-                'native_${LegacyVoiceCacheKey.historyFemale}');
-            return _AudioDiskCache.read(widget.historyDoc.id, '${key}_${doc.id}.mp3');
+            // Match the actual role-exchange voice and cache namespace.
+            // Do not start the normal study billing timer from this popup.
+            final voice = _practiceVoiceForLine(
+                {'role': data['role'] ?? 'HOST'});
+            final audio = await _getOrFetchPracticeTTS(
+                text, voice, gemini: true);
+            return current() ? audio : null;
           }
           if (_originalVoiceOwner == null) await _loadOriginalVoiceGrant();
           await _originalVoiceGrantReady?.timeout(const Duration(seconds: 4), onTimeout: () {});
@@ -6812,7 +6821,6 @@ RULES — follow exactly:
         if (text.isEmpty) continue;
         if (isAutomatedTurn) {
           final voice = _practiceVoiceForLine(line);
-          final cacheVoice = _practiceCacheVoice(voice);
           final original = line['played_original_voice'] == true
               ? await _practiceOriginalVoice(line)
               : null;
@@ -6826,17 +6834,8 @@ RULES — follow exactly:
           }
           Uint8List? audio = line['ai_audio_bytes'] as Uint8List?;
           if (!useOriginal && audio == null) {
-            // 🔧 [v3.7] TtsCache 우선 조회 → MISS 시 API 호출 후 캐시+메모리 저장
-            audio = await TtsCache.get(text, cacheVoice);
-            if (audio != null) {
-              line['ai_audio_bytes'] = audio;
-            } else {
-              audio = await _getOrFetchPracticeTTS(text, voice);
-              if (audio != null) {
-                line['ai_audio_bytes'] = audio;
-                TtsCache.put(text, cacheVoice, audio);
-              }
-            }
+            audio = await _getOrFetchPracticeTTS(text, voice, gemini: true);
+            if (audio != null) line['ai_audio_bytes'] = audio;
           }
           if (!current()) {
             unawaited(releaseDuoOriginalVoiceFile(original));
