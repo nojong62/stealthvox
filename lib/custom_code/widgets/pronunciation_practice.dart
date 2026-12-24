@@ -11,6 +11,7 @@ import 'package:record/record.dart';
 import '../services/pcm_audio_utils.dart';
 import '../services/practice_volume.dart';
 import '../services/practice_ui_copy.dart';
+import '../services/english_phoneme_guide.dart';
 import '../actions/billing_ticker.dart';
 
 class PracticeTarget {
@@ -18,12 +19,14 @@ class PracticeTarget {
       {this.reading,
       this.valid,
       this.locale = "en-US",
-      this.enableProsody = false});
+      this.enableProsody = false,
+      this.allowAssessment = true});
   final String text;
   final Future<Uint8List?> Function() load;
   final String? reading;
   final String locale;
   final bool enableProsody;
+  final bool allowAssessment;
   final bool Function()? valid;
 }
 
@@ -414,8 +417,15 @@ class PracticeScoreBreakdown extends StatelessWidget {
 
 /// Exact sound-level results returned by Azure, not inferred corrections.
 class PracticePhonemeBreakdown extends StatelessWidget {
-  const PracticePhonemeBreakdown({super.key, required this.scores});
+  const PracticePhonemeBreakdown(
+      {super.key, required this.scores, this.locale = "en-US"});
   final Map<String, dynamic> scores;
+  final String locale;
+
+  EnglishPhonemeGuide? _guide(Map ph) =>
+      locale == "en-US" && ph["phoneme"] is String
+          ? englishPhonemeGuide(ph["phoneme"] as String)
+          : null;
 
   String _soundLabel(BuildContext context, Map ph, int index) {
     final sound = ph['phoneme'];
@@ -454,6 +464,12 @@ class PracticePhonemeBreakdown extends StatelessWidget {
                   color: Color(0xFF111D2D),
                   fontSize: 14,
                   fontWeight: FontWeight.w700)),
+          if (rows.any((row) => row.phonemes.any((ph) => _guide(ph) != null)))
+            Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: Text(practiceUi(context, 'tapSoundGuide'),
+                    style: const TextStyle(
+                        color: Color(0xFF66717D), fontSize: 12))),
           if (unnamed) ...[
             const SizedBox(height: 5),
             Text(practiceUi(context, 'unnamedPhonemes'),
@@ -482,6 +498,7 @@ class PracticePhonemeBreakdown extends StatelessWidget {
                       _SoundScore(
                         label: _soundLabel(context, row.phonemes[i], i),
                         score: row.phonemes[i]['accuracy'] as num,
+                        guide: _guide(row.phonemes[i]),
                         candidate: row.phonemes[i]['candidatePhoneme'] is String
                             ? row.phonemes[i]['candidatePhoneme'] as String
                             : null,
@@ -497,40 +514,134 @@ class PracticePhonemeBreakdown extends StatelessWidget {
 }
 
 class _SoundScore extends StatelessWidget {
-  const _SoundScore({required this.label, required this.score, this.candidate});
+  const _SoundScore(
+      {required this.label, required this.score, this.candidate, this.guide});
   final String label;
   final num score;
   final String? candidate;
+  final EnglishPhonemeGuide? guide;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF2F6F5),
+  Widget build(BuildContext context) => Material(
+        color: const Color(0xFFF2F6F5),
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
           borderRadius: BorderRadius.circular(8),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(label,
-                style: const TextStyle(
-                    color: Color(0xFF111D2D),
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700)),
-            Text(score.toStringAsFixed(1),
-                style: const TextStyle(
-                    color: Color(0xFF167F75),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600)),
-            if (candidate != null &&
-                candidate!.isNotEmpty &&
-                '/$candidate/' != label)
-              Text('${practiceUi(context, 'heardCandidate')} /$candidate/',
-                  style:
-                      const TextStyle(color: Color(0xFF66717D), fontSize: 11)),
-          ],
+          onTap: guide == null
+              ? null
+              : () => showEnglishSoundGuide(context, guide!),
+          child: Ink(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF2F6F5),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text(label,
+                      style: const TextStyle(
+                          color: Color(0xFF111D2D),
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700)),
+                  if (guide != null)
+                    const Padding(
+                        padding: EdgeInsets.only(left: 3),
+                        child: Icon(Icons.info_outline_rounded,
+                            color: Color(0xFF167F75), size: 13)),
+                ]),
+                Text(score.toStringAsFixed(1),
+                    style: const TextStyle(
+                        color: Color(0xFF167F75),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600)),
+                if (candidate != null &&
+                    candidate!.isNotEmpty &&
+                    '/$candidate/' != label)
+                  Text('${practiceUi(context, 'heardCandidate')} /$candidate/',
+                      style: const TextStyle(
+                          color: Color(0xFF66717D), fontSize: 11)),
+              ],
+            ),
+          ),
         ),
       );
+}
+
+Future<void> showEnglishSoundGuide(
+    BuildContext context, EnglishPhonemeGuide guide) async {
+  final language = View.of(context).platformDispatcher.locale.languageCode;
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: const Color(0xFFF2EFE7),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      title: Text('${practiceUi(ctx, 'soundGuide')} /${guide.symbol}/'),
+      content: SingleChildScrollView(
+        child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(guide.instruction(language),
+                  style: const TextStyle(fontSize: 15, height: 1.5)),
+              const SizedBox(height: 18),
+              Text(practiceUi(ctx, 'focusPractice'),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700, fontSize: 14)),
+              const SizedBox(height: 6),
+              for (final example in guide.examples)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                      example.assetId == null
+                          ? Icons.text_fields_rounded
+                          : Icons.volume_up_outlined,
+                      color: const Color(0xFF167F75)),
+                  title: Text(example.text),
+                  subtitle: example.assetId == null
+                      ? Text(practiceUi(ctx, 'noReferenceAudio'))
+                      : null,
+                  trailing: example.assetId == null
+                      ? null
+                      : const Icon(Icons.chevron_right),
+                  onTap: example.assetId == null
+                      ? null
+                      : () => _openEnglishSoundDrill(ctx, example),
+                ),
+            ]),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(practiceUi(ctx, 'close')))
+      ],
+    ),
+  );
+}
+
+Future<void> _openEnglishSoundDrill(
+    BuildContext context, EnglishSoundExample example) async {
+  final id = example.assetId;
+  if (id == null) return;
+  final ticker = BillingTicker.instance;
+  try {
+    final paused = await ticker.beginFreePractice();
+    if (!context.mounted) return;
+    if (!paused) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(practiceUi(context, 'pauseError'))));
+      return;
+    }
+    await showPractice(context, [
+      PracticeTarget(example.text, () => _asset(id, 'pronunciation'),
+          allowAssessment: false)
+    ]);
+  } finally {
+    // The parent practice popup owns any original study billing restoration.
+    ticker.endFreePractice();
+  }
 }
 
 class _Sheet extends StatefulWidget {
@@ -760,7 +871,10 @@ class _SheetState extends State<_Sheet> {
   }
 
   Future<void> evaluate() async {
-    if (busy || evaluating || target?.locale.isEmpty != false) return;
+    if (busy ||
+        evaluating ||
+        target?.locale.isEmpty != false ||
+        target?.allowAssessment != true) return;
     if (evaluationResult != null) {
       await showAssessment();
       return;
@@ -920,7 +1034,7 @@ class _SheetState extends State<_Sheet> {
                 ]),
               ),
           ]),
-          PracticePhonemeBreakdown(scores: data),
+          PracticePhonemeBreakdown(scores: data, locale: target?.locale ?? ""),
         ]);
   }
 
@@ -1054,7 +1168,9 @@ class _SheetState extends State<_Sheet> {
           icon: const Icon(Icons.compare_arrows_rounded, size: 20),
           label: Text(t('compare')),
         ),
-        if (_isPracticeMember() && target?.locale.isNotEmpty == true) ...[
+        if (target?.allowAssessment == true &&
+            target?.locale.isNotEmpty == true &&
+            _isPracticeMember()) ...[
           const SizedBox(height: 8),
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
@@ -1229,9 +1345,11 @@ class _SheetState extends State<_Sheet> {
                   const Divider(color: _line, height: 1),
                   const SizedBox(height: 10),
                   Text(
-                      t(target?.locale.isEmpty == true
-                          ? 'unsupportedAssessment'
-                          : 'notice'),
+                      t(target?.allowAssessment == false
+                          ? 'free'
+                          : target?.locale.isEmpty == true
+                              ? 'unsupportedAssessment'
+                              : 'notice'),
                       textAlign: TextAlign.start,
                       style: const TextStyle(
                           color: _muted, fontSize: 12, height: 1.42)),

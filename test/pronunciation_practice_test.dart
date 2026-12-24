@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 // ignore: depend_on_referenced_packages
 import 'package:audioplayers_platform_interface/audioplayers_platform_interface.dart';
@@ -9,6 +10,7 @@ import 'package:stealth_vox/custom_code/widgets/pronunciation_practice.dart';
 import 'package:stealth_vox/custom_code/actions/billing_ticker.dart';
 import 'package:stealth_vox/custom_code/services/practice_ui_copy.dart';
 import 'package:stealth_vox/custom_code/services/azure_practice_locale.dart';
+import 'package:stealth_vox/custom_code/services/english_phoneme_guide.dart';
 import 'package:stealth_vox/custom_code/services/guide_ui_localization.dart';
 
 class _PlaybackProbe extends AudioplayersPlatformInterface {
@@ -51,6 +53,94 @@ class _PlaybackProbe extends AudioplayersPlatformInterface {
 }
 
 void main() {
+  test(
+      '43 English sound guides have localized instructions and valid local assets',
+      () {
+    final catalog = (jsonDecode(
+                File('assets/pronunciation/catalog.json').readAsStringSync())
+            as List)
+        .whereType<Map>()
+        .toList();
+    final byId = {for (final row in catalog) row['id']: row['text']};
+    expect(englishPhonemeGuides.length, 43);
+    expect(englishPhonemeGuide('th')?.symbol, 'θ');
+    expect(englishPhonemeGuide('r')?.symbol, 'ɹ');
+    expect(englishPhonemeGuide('g')?.symbol, 'ɡ');
+    expect(englishPhonemeGuide('unknown'), isNull);
+    for (final g in englishPhonemeGuides.values) {
+      expect(g.examples, isNotEmpty);
+      for (final code in [
+        'en',
+        'ko',
+        'ja',
+        'zh',
+        'es',
+        'fr',
+        'de',
+        'hi',
+        'ru',
+        'pt',
+        'it',
+        'nl'
+      ]) {
+        expect(g.instruction(code), isNotEmpty);
+        if (code != 'en')
+          expect(g.instruction(code), isNot(g.instruction('en')));
+      }
+      for (final e in g.examples) {
+        if (e.assetId == null) {
+          expect(g.symbol, 'ɔɪ');
+          continue;
+        }
+        expect(byId[e.assetId], e.text);
+        expect(
+            File('assets/pronunciation/${e.assetId}.mp3').existsSync(), isTrue);
+      }
+    }
+  });
+
+  testWidgets('tap English sound opens Korean correction and free practice',
+      (tester) async {
+    tester.binding.platformDispatcher.localeTestValue = const Locale('ko');
+    addTearDown(tester.binding.platformDispatcher.clearLocaleTestValue);
+    final billing = BillingTicker.instance.billingState.value;
+    final scores = <String, dynamic>{
+      'words': [
+        {
+          'word': 'Think',
+          'phonemes': [
+            {'phoneme': 'θ', 'accuracy': 54.0}
+          ]
+        },
+      ]
+    };
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: PracticePhonemeBreakdown(scores: scores))));
+    await tester.tap(find.text('/θ/'));
+    await tester.pumpAndSettle();
+    expect(
+        find.text(englishPhonemeGuide('θ')!.instruction('ko')), findsOneWidget);
+    expect(find.text('Three'), findsOneWidget);
+    expect(find.text('Thought'), findsOneWidget);
+    await tester.tap(find.text('Three'));
+    await tester.pumpAndSettle();
+    expect(find.text(practiceUiForLocale('ko', 'record')), findsOneWidget);
+    expect(find.text(practiceUiForLocale('ko', 'compare')), findsOneWidget);
+    expect(find.text(practiceUiForLocale('ko', 'evaluate')), findsNothing);
+    await tester.tap(find.byType(CloseButton).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(practiceUiForLocale('ko', 'close')).last);
+    await tester.pumpAndSettle();
+    expect(BillingTicker.instance.billingState.value, billing);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: PracticePhonemeBreakdown(scores: scores, locale: 'ko-KR'))));
+    await tester.tap(find.text('/θ/'));
+    await tester.pumpAndSettle();
+    expect(
+        find.text(englishPhonemeGuide('θ')!.instruction('ko')), findsNothing);
+  });
+
   test('Azure locale routing matches supported study languages', () {
     for (final pair in {
       'English': 'en-US',
