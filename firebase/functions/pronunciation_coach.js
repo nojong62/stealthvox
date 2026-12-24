@@ -1,6 +1,7 @@
 "use strict";
 // Pilot only. No audio or evaluation content persisted; cap attempts globally.
 const {onCall, HttpsError} = require("firebase-functions/v2/https");
+const {SUPPORTED_AZURE_LOCALES}=require("./pronunciation_azure");
 const {defineSecret} = require("firebase-functions/params");
 const {effectiveSignInProvider,isRealMemberProvider} = require("./member_registry");
 const geminiKey = defineSecret("GEMINI_API_KEY");
@@ -22,8 +23,10 @@ function parseTake(data) {
   for(let i=44;i<wav.length;i+=2){const n=wav.readInt16LE(i)/32768;sum+=n*n;}
   if(Math.sqrt(sum/((wav.length-44)/2))<0.002) throw new Error("quiet");
   const locale=data?.locale??"en-US";
-  if(locale!=="en-US"&&locale!=="ko-KR")throw Error("invalid-locale");
-  return {text,wav,letter:data.letter===true,locale};
+  if(!SUPPORTED_AZURE_LOCALES.has(locale))throw Error("invalid-locale");
+  const letter=data.letter===true;
+  const prosody=locale==="en-US"&&!letter&&data.prosody===true;
+  return {text,wav,letter,locale,prosody};
 }
 function parseCoach(body) {
   const part=body?.candidates?.[0]?.content?.parts?.find(p=>typeof p.text==="string" && !p.thought);

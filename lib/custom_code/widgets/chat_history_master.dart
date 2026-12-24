@@ -73,6 +73,7 @@ import '/custom_code/services/p2_voice_styles.dart';
 import '/custom_code/services/speech_reconstruction.dart';
 import '/custom_code/services/duo_study_state.dart';
 import '/custom_code/services/duo_original_voice.dart';
+import '/custom_code/services/azure_practice_locale.dart';
 import '/custom_code/services/history_text_model.dart';
 import '/custom_code/services/talk_ui_localization.dart';
 import '/custom_code/services/origin_surface_localization.dart';
@@ -5152,6 +5153,9 @@ RULES — follow exactly:
         final text = caption ?? (translated.isEmpty
             ? (data['original_text'] ?? '').toString().trim() : translated);
         if (text.isEmpty) continue;
+        final practiceLanguage = caption != null || translated.isNotEmpty
+            ? _sessionTargetLangName() : _sessionNativeLangName();
+        final practiceLocale = azurePracticeLocale(practiceLanguage);
         bool current() => mounted && _voicePracticeOpen &&
             FirebaseAuth.instance.currentUser?.uid == user.uid;
         targets.add(PracticeTarget(text, () async {
@@ -5176,7 +5180,8 @@ RULES — follow exactly:
           } finally {
             await releaseDuoOriginalVoiceFile(file);
           }
-        }, valid: () => current() && (caption == null || _canPlayOriginalLine(data))));
+        }, locale: practiceLocale ?? '', enableProsody: practiceLocale == 'en-US',
+            valid: () => current() && (caption == null || _canPlayOriginalLine(data))));
       }
       if (targets.isNotEmpty) {
         await showPractice(context, targets, study: true, evaluate: true, revoked: _practiceRevoked);

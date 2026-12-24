@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stealth_vox/custom_code/widgets/pronunciation_practice.dart';
 import 'package:stealth_vox/custom_code/actions/billing_ticker.dart';
 import 'package:stealth_vox/custom_code/services/practice_ui_copy.dart';
+import 'package:stealth_vox/custom_code/services/azure_practice_locale.dart';
 import 'package:stealth_vox/custom_code/services/guide_ui_localization.dart';
 
 class _PlaybackProbe extends AudioplayersPlatformInterface {
@@ -50,6 +51,77 @@ class _PlaybackProbe extends AudioplayersPlatformInterface {
 }
 
 void main() {
+  test('Azure locale routing matches supported study languages', () {
+    for (final pair in {
+      'English': 'en-US',
+      'Korean': 'ko-KR',
+      'Japanese': 'ja-JP',
+      'Chinese': 'zh-CN',
+      'Spanish': 'es-ES',
+      'French': 'fr-FR',
+      'German': 'de-DE',
+      'Italian': 'it-IT',
+      'Portuguese': 'pt-BR',
+      'Russian': 'ru-RU',
+      'Vietnamese': 'vi-VN',
+      'Thai': 'th-TH',
+      'Hindi': 'hi-IN',
+      'Arabic': 'ar-SA',
+      'Dutch': 'nl-NL',
+      'es-MX': 'es-MX',
+    }.entries) {
+      expect(azurePracticeLocale(pair.key), pair.value);
+    }
+    expect(azurePracticeLocale('Indonesian'), isNull);
+    expect(azurePracticeLocale('Unknown'), isNull);
+    expect(azurePronunciationLocales.length, 33);
+  });
+
+  testWidgets('Azure breakdown shows three real scores and omits missing ones',
+      (tester) async {
+    tester.binding.platformDispatcher.localeTestValue = const Locale('en');
+    addTearDown(tester.binding.platformDispatcher.clearLocaleTestValue);
+    Future<void> show(Map<String, dynamic> scores) =>
+        tester.pumpWidget(MaterialApp(
+            home: Scaffold(body: PracticeScoreBreakdown(scores: scores))));
+    await show(
+        {'accuracy': 94.2, 'fluency': 81, 'completeness': 100, 'prosody': 72});
+    expect(find.text('Accuracy 94.2'), findsOneWidget);
+    expect(find.text('Fluency 81.0'), findsOneWidget);
+    expect(find.text('Completeness 100.0'), findsOneWidget);
+    expect(find.text('Prosody 72.0'), findsOneWidget);
+    await show({'accuracy': 70, 'fluency': null, 'completeness': 0});
+    expect(find.text('Accuracy 70.0'), findsOneWidget);
+    expect(find.textContaining('Fluency'), findsNothing);
+    expect(find.text('Completeness 0.0'), findsOneWidget);
+    expect(find.textContaining('Prosody'), findsNothing);
+  });
+
+  testWidgets('prosody tips show only actual errors in the phone language',
+      (tester) async {
+    tester.binding.platformDispatcher.localeTestValue = const Locale('ko');
+    addTearDown(tester.binding.platformDispatcher.clearLocaleTestValue);
+    Future<void> show(Map<String, dynamic> scores) => tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: PracticeProsodyTips(scores: scores))));
+    final words = [
+      {'word': 'want', 'breakBefore': 'unexpectedBreak'},
+      {'word': 'home', 'breakBefore': 'missingBreak'},
+      {'word': 'go', 'breakBefore': null},
+    ];
+    await show({'prosody': 72, 'prosodyMonotone': true, 'words': words});
+    expect(find.text(practiceUiForLocale('ko', 'monotone')), findsOneWidget);
+    expect(
+        find.text(practiceUiForLocale('ko', 'unexpectedBreak')
+            .replaceAll('{word}', 'want')),
+        findsOneWidget);
+    expect(
+        find.text(practiceUiForLocale('ko', 'missingBreak')
+            .replaceAll('{word}', 'home')),
+        findsOneWidget);
+    expect(find.textContaining('go'), findsNothing);
+    await show({'words': words});
+    expect(find.text(practiceUiForLocale('ko', 'speakingTips')), findsNothing);
+  });
   testWidgets('practice billing dot mirrors assessment without starting timer',
       (tester) async {
     final initial = BillingTicker.instance.billingState.value;
@@ -153,6 +225,10 @@ void main() {
       expect(practiceUiForLocale(code, 'azure'), contains('Azure'));
       expect(practiceUiForLocale(code, 'notice'), isNot('notice'));
       expect(practiceUiForLocale(code, 'record'), isNot('record'));
+      expect(practiceUiForLocale(code, 'fluency'), isNot('fluency'));
+      expect(practiceUiForLocale(code, 'completeness'), isNot('completeness'));
+      expect(practiceUiForLocale(code, 'prosody'), isNot('prosody'));
+      expect(practiceUiForLocale(code, 'unexpectedBreak'), contains('{word}'));
       expect(practiceUiForLocale(code, 'languages'), isNot('languages'));
     }
     expect(practiceUiForLocale('en', 'title'), 'Pronunciation practice');

@@ -15,11 +15,15 @@ import '../actions/billing_ticker.dart';
 
 class PracticeTarget {
   const PracticeTarget(this.text, this.load,
-      {this.reading, this.valid, this.locale = "en-US"});
+      {this.reading,
+      this.valid,
+      this.locale = "en-US",
+      this.enableProsody = false});
   final String text;
   final Future<Uint8List?> Function() load;
   final String? reading;
   final String locale;
+  final bool enableProsody;
   final bool Function()? valid;
 }
 
@@ -308,6 +312,7 @@ class _PronunciationListState extends State<PronunciationList> {
                       final target = PracticeTarget(
                           row['text'], () => _asset(row['id'], assetDirectory),
                           locale: locale,
+                          enableProsody: !korean && kind != 'letter',
                           reading: row['reading'] ??
                               (!korean && kind == 'letter'
                                   ? '영어 글자 이름 한 개'
@@ -378,6 +383,86 @@ Future<void> showPractice(BuildContext context, List<PracticeTarget> targets,
               child: _Sheet(targets, study, evaluate, revoked),
             ),
           ));
+}
+
+/// Shows only scores provided by Azure; an unavailable score is not zero.
+class PracticeScoreBreakdown extends StatelessWidget {
+  const PracticeScoreBreakdown({super.key, required this.scores});
+
+  final Map<String, dynamic> scores;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 16,
+      runSpacing: 8,
+      children: [
+        for (final key in ['accuracy', 'fluency', 'completeness', 'prosody'])
+          if (scores[key] is num && (scores[key] as num).isFinite)
+            Text(
+              '${practiceUi(context, key)} ${(scores[key] as num).toStringAsFixed(1)}',
+              style: const TextStyle(
+                color: Color(0xFF4FD0BD),
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+      ],
+    );
+  }
+}
+
+/// Uses only the explicit error fields returned by Azure (no inferred feedback).
+class PracticeProsodyTips extends StatelessWidget {
+  const PracticeProsodyTips({super.key, required this.scores});
+
+  final Map<String, dynamic> scores;
+
+  @override
+  Widget build(BuildContext context) {
+    if (scores['prosody'] is! num || !(scores['prosody'] as num).isFinite) {
+      return const SizedBox.shrink();
+    }
+    final tips = <String>[];
+    if (scores['prosodyMonotone'] == true) {
+      tips.add(practiceUi(context, 'monotone'));
+    }
+    final words = scores['words'];
+    if (words is List) {
+      for (final word in words.whereType<Map>()) {
+        final name = word['word'];
+        final flag = word['breakBefore'];
+        if (name is String &&
+            name.isNotEmpty &&
+            (flag == 'unexpectedBreak' || flag == 'missingBreak')) {
+          tips.add(
+              practiceUi(context, flag as String).replaceAll('{word}', name));
+        }
+      }
+    }
+    if (tips.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(practiceUi(context, 'speakingTips'),
+              style: const TextStyle(
+                  color: Color(0xFF111D2D),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          for (final tip in tips)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(tip,
+                  style:
+                      const TextStyle(color: Color(0xFF66717D), fontSize: 13)),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Sheet extends StatefulWidget {
@@ -607,7 +692,7 @@ class _SheetState extends State<_Sheet> {
   }
 
   Future<void> evaluate() async {
-    if (busy || evaluating) return;
+    if (busy || evaluating || target?.locale.isEmpty != false) return;
     if (evaluationResult != null) {
       await showAssessment();
       return;
@@ -643,6 +728,7 @@ class _SheetState extends State<_Sheet> {
           .call<Map<String, dynamic>>({
         'reference': item.text,
         'locale': item.locale,
+        'prosody': item.enableProsody && item.locale == 'en-US',
         'letter': item.reading == '영어 글자 이름 한 개',
         'wav': base64Encode(audio),
         'requestId': evaluationRequestId,
@@ -738,10 +824,7 @@ class _SheetState extends State<_Sheet> {
                     style: TextStyle(fontSize: 14, color: Color(0xFFB5C3D3))),
               ])),
               const SizedBox(height: 10),
-              Text(
-                  '${t('accuracy')} ${(data['accuracy'] as num).toStringAsFixed(1)}',
-                  style: const TextStyle(
-                      color: _teal, fontSize: 14, fontWeight: FontWeight.w600)),
+              PracticeScoreBreakdown(scores: data),
             ]),
           ),
           const SizedBox(height: 18),
@@ -769,6 +852,7 @@ class _SheetState extends State<_Sheet> {
                 ]),
               ),
           ]),
+          PracticeProsodyTips(scores: data),
         ]);
   }
 
@@ -902,7 +986,7 @@ class _SheetState extends State<_Sheet> {
           icon: const Icon(Icons.compare_arrows_rounded, size: 20),
           label: Text(t('compare')),
         ),
-        if (_isPracticeMember()) ...[
+        if (_isPracticeMember() && target?.locale.isNotEmpty == true) ...[
           const SizedBox(height: 8),
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
@@ -1076,7 +1160,10 @@ class _SheetState extends State<_Sheet> {
                   const SizedBox(height: 14),
                   const Divider(color: _line, height: 1),
                   const SizedBox(height: 10),
-                  Text(t('notice'),
+                  Text(
+                      t(target?.locale.isEmpty == true
+                          ? 'unsupportedAssessment'
+                          : 'notice'),
                       textAlign: TextAlign.start,
                       style: const TextStyle(
                           color: _muted, fontSize: 12, height: 1.42)),

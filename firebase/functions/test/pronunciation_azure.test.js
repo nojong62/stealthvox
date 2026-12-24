@@ -18,3 +18,41 @@ test("Korean requests use ko-KR with exact Korean reference; omitted locale rema
  await check(undefined,"en-US");
  await assert.rejects(check("en-US&format=bad","en-US"),/invalid-locale/);
 });
+
+test("prosody is opt-in only for English non-letter requests",async()=>{
+ const check=async(take,expected)=>requestAzure({key:"test",region:"koreacentral",take:{text:"Good morning.",wav:wav(),...take},fetchImpl:async(url,opt)=>{
+   const payload=JSON.parse(Buffer.from(opt.headers["Pronunciation-Assessment"],"base64"));
+   assert.equal(payload.EnableProsodyAssessment,expected);
+   return {ok:true,json:async()=>result};
+ }});
+ await check({},undefined);
+ await check({locale:"en-US",prosody:true},true);
+ await check({locale:"ko-KR",prosody:true},undefined);
+ await check({locale:"en-US",prosody:true,letter:true},undefined);
+});
+test("extracts Azure prosody, explicit word breaks and whole-utterance monotone",()=>{
+ const raw={RecognitionStatus:"Success",NBest:[{PronScore:86,AccuracyScore:83,FluencyScore:90,CompletenessScore:100,ProsodyScore:71.4,Words:[
+  {Word:"I",AccuracyScore:90,Feedback:{Prosody:{Intonation:{ErrorTypes:["Monotone"]}}}},
+  {Word:"want",AccuracyScore:85,Feedback:{Prosody:{Break:{UnexpectedBreak:{Confidence:0.9},MissingBreak:{Confidence:0.1}}}}},
+  {Word:"to",PronunciationAssessment:{AccuracyScore:91,Feedback:{Prosody:{Break:{MissingBreak:{Confidence:0.9}}}}}},
+  {Word:"go",AccuracyScore:82,Feedback:{Prosody:{Break:{UnexpectedBreak:{Confidence:0.75}}}}},
+  {Word:"home",AccuracyScore:92,Feedback:{Prosody:{Break:{UnexpectedBreak:{Confidence:0.9},MissingBreak:{Confidence:0.9}}}}}
+ ]}]};
+ const r=azureResult(raw);
+ assert.equal(r.prosody,71.4);
+ assert.equal(r.prosodyMonotone,true);
+ assert.deepEqual(r.words.map(w=>w.breakBefore),[null,"unexpectedBreak","missingBreak",null,null]);
+ assert.equal(azureResult(result).prosody,null);
+ assert.equal(azureResult(result).prosodyMonotone,false);
+});
+
+test("the supported locales use their own recognition language without prosody",async()=>{
+ for(const locale of ["ja-JP","zh-CN","es-ES","fr-FR","de-DE","pt-BR","ru-RU","vi-VN","th-TH","hi-IN","ar-SA","nl-NL"]){
+  await requestAzure({key:"test",region:"koreacentral",take:{text:"example",wav:wav(),locale,prosody:true},fetchImpl:async(url,opt)=>{
+   assert.equal(new URL(url).searchParams.get("language"),locale);
+   assert.equal(JSON.parse(Buffer.from(opt.headers["Pronunciation-Assessment"],"base64")).EnableProsodyAssessment,undefined);
+   return {ok:true,json:async()=>result};
+  }});
+ }
+ await assert.rejects(()=>requestAzure({key:"test",region:"koreacentral",take:{text:"bad",wav:wav(),locale:"id-ID"}}),/invalid-locale/);
+});
