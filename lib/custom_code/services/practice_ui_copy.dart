@@ -27,6 +27,11 @@ const _practiceCopy = <String, Map<String, String>>{
     "fluency": "Fluency",
     "completeness": "Completeness",
     "prosody": "Prosody",
+    "phonemeAccuracy": "Sound accuracy",
+    "heardCandidate": "Heard candidate",
+    "soundPosition": "Sound {n}",
+    "unnamedPhonemes":
+        "Some languages return scores by sound position without phoneme names.",
     "unsupportedAssessment":
         "Azure does not support assessment for this language. Listening and recording are available.",
     "speakingTips": "Speaking tips",
@@ -77,6 +82,10 @@ const _practiceCopy = <String, Map<String, String>>{
     "fluency": "유창성",
     "completeness": "완성도",
     "prosody": "운율",
+    "phonemeAccuracy": "음소별 정확도",
+    "heardCandidate": "감지된 발음 후보",
+    "soundPosition": "소리 {n}",
+    "unnamedPhonemes": "일부 언어는 음소 이름 없이 소리 순서와 점수만 제공됩니다.",
     "unsupportedAssessment":
         "이 언어는 Azure 발음 평가를 지원하지 않습니다. 듣기와 녹음은 이용할 수 있습니다.",
     "speakingTips": "말하기 조언",
@@ -126,6 +135,10 @@ const _practiceCopy = <String, Map<String, String>>{
     "fluency": "流暢さ",
     "completeness": "完全性",
     "prosody": "韻律",
+    "phonemeAccuracy": "音素別の正確さ",
+    "heardCandidate": "検出された発音候補",
+    "soundPosition": "音 {n}",
+    "unnamedPhonemes": "一部の言語では音素名に代わり順番と点数が表示されます。",
     "unsupportedAssessment": "この言語は Azure の発音評価に対応していません。聞く・録音は利用できます。",
     "speakingTips": "話し方のヒント",
     "unexpectedBreak": "{word} の前で途切れずに話しましょう。",
@@ -174,6 +187,10 @@ const _practiceCopy = <String, Map<String, String>>{
     "fluency": "流利度",
     "completeness": "完整度",
     "prosody": "韵律",
+    "phonemeAccuracy": "音素准确度",
+    "heardCandidate": "识别出的发音候选",
+    "soundPosition": "音素 {n}",
+    "unnamedPhonemes": "部分语言仅提供音素顺序和分数，不提供名称。",
     "unsupportedAssessment": "Azure 暂不支持该语言的发音评估。仍可听读和录音。",
     "speakingTips": "口语建议",
     "unexpectedBreak": "在 {word} 前尽量不要停顿。",
@@ -222,6 +239,11 @@ const _practiceCopy = <String, Map<String, String>>{
     "fluency": "Fluidez",
     "completeness": "Completitud",
     "prosody": "Prosodia",
+    "phonemeAccuracy": "Precisión por fonema",
+    "heardCandidate": "Sonido detectado probable",
+    "soundPosition": "Sonido {n}",
+    "unnamedPhonemes":
+        "Algunos idiomas solo devuelven la posición y la puntuación del sonido.",
     "unsupportedAssessment":
         "Azure no admite la evaluación de este idioma. Puedes escuchar y grabar.",
     "speakingTips": "Consejos de habla",
@@ -272,6 +294,11 @@ const _practiceCopy = <String, Map<String, String>>{
     "fluency": "Fluidité",
     "completeness": "Exhaustivité",
     "prosody": "Prosodie",
+    "phonemeAccuracy": "Précision par phonème",
+    "heardCandidate": "Son détecté probable",
+    "soundPosition": "Son {n}",
+    "unnamedPhonemes":
+        "Certaines langues indiquent uniquement la position et la note du son.",
     "unsupportedAssessment":
         "Azure ne prend pas en charge cette langue pour l’évaluation. L’écoute et l’enregistrement restent disponibles.",
     "speakingTips": "Conseils à l’oral",
@@ -322,6 +349,11 @@ const _practiceCopy = <String, Map<String, String>>{
     "fluency": "Flüssigkeit",
     "completeness": "Vollständigkeit",
     "prosody": "Prosodie",
+    "phonemeAccuracy": "Lautgenauigkeit",
+    "heardCandidate": "Erkannter Lautkandidat",
+    "soundPosition": "Laut {n}",
+    "unnamedPhonemes":
+        "Einige Sprachen liefern nur Lautposition und Punktzahl.",
     "unsupportedAssessment":
         "Azure unterstützt die Bewertung dieser Sprache nicht. Hören und Aufnehmen ist möglich.",
     "speakingTips": "Sprechhinweise",
@@ -372,6 +404,11 @@ const _practiceCopy = <String, Map<String, String>>{
     "fluency": "प्रवाह",
     "completeness": "पूर्णता",
     "prosody": "लय और स्वर",
+    "phonemeAccuracy": "ध्वनि की शुद्धता",
+    "heardCandidate": "संभावित सुनी गई ध्वनि",
+    "soundPosition": "ध्वनि {n}",
+    "unnamedPhonemes":
+        "कुछ भाषाएँ ध्वनि का नाम नहीं, केवल क्रम और अंक देती हैं।",
     "unsupportedAssessment":
         "Azure इस भाषा का उच्चारण मूल्यांकन नहीं करता। सुनना और रिकॉर्ड करना उपलब्ध है।",
     "speakingTips": "बोलने की सलाह",
@@ -422,6 +459,11 @@ const _practiceCopy = <String, Map<String, String>>{
     "fluency": "Беглость",
     "completeness": "Полнота",
     "prosody": "Просодия",
+    "phonemeAccuracy": "Точность по фонемам",
+    "heardCandidate": "Предполагаемый звук",
+    "soundPosition": "Звук {n}",
+    "unnamedPhonemes":
+        "Некоторые языки возвращают только позицию звука и оценку.",
     "unsupportedAssessment":
         "Azure не поддерживает оценку этого языка. Можно слушать и записывать.",
     "speakingTips": "Советы по речи",
@@ -473,6 +515,11 @@ const _practiceCopy = <String, Map<String, String>>{
     "fluency": "Fluência",
     "completeness": "Completude",
     "prosody": "Prosódia",
+    "phonemeAccuracy": "Precisão por fonema",
+    "heardCandidate": "Som detectado provável",
+    "soundPosition": "Som {n}",
+    "unnamedPhonemes":
+        "Alguns idiomas retornam apenas a posição e a pontuação do som.",
     "unsupportedAssessment":
         "A Azure não avalia este idioma. Ainda é possível ouvir e gravar.",
     "speakingTips": "Dicas de fala",
@@ -523,6 +570,11 @@ const _practiceCopy = <String, Map<String, String>>{
     "fluency": "Fluidità",
     "completeness": "Completezza",
     "prosody": "Prosodia",
+    "phonemeAccuracy": "Precisione per fonema",
+    "heardCandidate": "Suono rilevato probabile",
+    "soundPosition": "Suono {n}",
+    "unnamedPhonemes":
+        "Alcune lingue restituiscono solo la posizione e il punteggio del suono.",
     "unsupportedAssessment":
         "Azure non supporta la valutazione di questa lingua. Puoi ascoltare e registrare.",
     "speakingTips": "Consigli di pronuncia",
@@ -574,6 +626,11 @@ const _practiceCopy = <String, Map<String, String>>{
     "fluency": "Vloeiendheid",
     "completeness": "Volledigheid",
     "prosody": "Prosodie",
+    "phonemeAccuracy": "Klanknauwkeurigheid",
+    "heardCandidate": "Waarschijnlijke gehoorde klank",
+    "soundPosition": "Klank {n}",
+    "unnamedPhonemes":
+        "Sommige talen geven alleen de klankpositie en score terug.",
     "unsupportedAssessment":
         "Azure ondersteunt deze taal niet voor beoordeling. Luisteren en opnemen kan wel.",
     "speakingTips": "Spreektips",

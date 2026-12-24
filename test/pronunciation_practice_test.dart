@@ -97,30 +97,54 @@ void main() {
     expect(find.textContaining('Prosody'), findsNothing);
   });
 
-  testWidgets('prosody tips show only actual errors in the phone language',
+  testWidgets('phoneme results show real scores and only actual candidates',
       (tester) async {
     tester.binding.platformDispatcher.localeTestValue = const Locale('ko');
     addTearDown(tester.binding.platformDispatcher.clearLocaleTestValue);
-    Future<void> show(Map<String, dynamic> scores) => tester.pumpWidget(
-        MaterialApp(home: Scaffold(body: PracticeProsodyTips(scores: scores))));
-    final words = [
-      {'word': 'want', 'breakBefore': 'unexpectedBreak'},
-      {'word': 'home', 'breakBefore': 'missingBreak'},
-      {'word': 'go', 'breakBefore': null},
-    ];
-    await show({'prosody': 72, 'prosodyMonotone': true, 'words': words});
-    expect(find.text(practiceUiForLocale('ko', 'monotone')), findsOneWidget);
-    expect(
-        find.text(practiceUiForLocale('ko', 'unexpectedBreak')
-            .replaceAll('{word}', 'want')),
+    Future<void> show(Map<String, dynamic> scores) =>
+        tester.pumpWidget(MaterialApp(
+            home: Scaffold(body: PracticePhonemeBreakdown(scores: scores))));
+    await show({
+      'prosodyMonotone': true,
+      'words': [
+        {
+          'word': 'world',
+          'breakBefore': 'missingBreak',
+          'phonemes': [
+            {'phoneme': 'w', 'accuracy': 91.2},
+            {'phoneme': 'r', 'accuracy': 61.3, 'candidatePhoneme': 'l'},
+            {'phoneme': 'd', 'accuracy': null},
+          ]
+        },
+        {
+          'word': 'another',
+          'phonemes': [
+            {'phoneme': '', 'position': 2, 'accuracy': 80},
+          ]
+        },
+      ]
+    });
+    expect(find.text(practiceUiForLocale('ko', 'phonemeAccuracy')),
         findsOneWidget);
-    expect(
-        find.text(practiceUiForLocale('ko', 'missingBreak')
-            .replaceAll('{word}', 'home')),
+    expect(find.text('/w/'), findsOneWidget);
+    expect(find.text('91.2'), findsOneWidget);
+    expect(find.text('/r/'), findsOneWidget);
+    expect(find.text('61.3'), findsOneWidget);
+    expect(find.text('${practiceUiForLocale('ko', 'heardCandidate')} /l/'),
         findsOneWidget);
-    expect(find.textContaining('go'), findsNothing);
-    await show({'words': words});
+    expect(find.text('/d/'), findsNothing);
+    expect(
+        find.text(
+            practiceUiForLocale('ko', 'soundPosition').replaceAll('{n}', '2')),
+        findsOneWidget);
     expect(find.text(practiceUiForLocale('ko', 'speakingTips')), findsNothing);
+    await show({
+      'words': [
+        {'word': 'world', 'phonemes': []}
+      ]
+    });
+    expect(
+        find.text(practiceUiForLocale('ko', 'phonemeAccuracy')), findsNothing);
   });
   testWidgets('practice billing dot mirrors assessment without starting timer',
       (tester) async {
@@ -228,7 +252,9 @@ void main() {
       expect(practiceUiForLocale(code, 'fluency'), isNot('fluency'));
       expect(practiceUiForLocale(code, 'completeness'), isNot('completeness'));
       expect(practiceUiForLocale(code, 'prosody'), isNot('prosody'));
-      expect(practiceUiForLocale(code, 'unexpectedBreak'), contains('{word}'));
+      expect(practiceUiForLocale(code, 'phonemeAccuracy'),
+          isNot('phonemeAccuracy'));
+      expect(practiceUiForLocale(code, 'soundPosition'), contains('{n}'));
       expect(practiceUiForLocale(code, 'languages'), isNot('languages'));
     }
     expect(practiceUiForLocale('en', 'title'), 'Pronunciation practice');

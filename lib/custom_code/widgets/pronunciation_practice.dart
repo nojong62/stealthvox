@@ -412,57 +412,125 @@ class PracticeScoreBreakdown extends StatelessWidget {
   }
 }
 
-/// Uses only the explicit error fields returned by Azure (no inferred feedback).
-class PracticeProsodyTips extends StatelessWidget {
-  const PracticeProsodyTips({super.key, required this.scores});
-
+/// Exact sound-level results returned by Azure, not inferred corrections.
+class PracticePhonemeBreakdown extends StatelessWidget {
+  const PracticePhonemeBreakdown({super.key, required this.scores});
   final Map<String, dynamic> scores;
+
+  String _soundLabel(BuildContext context, Map ph, int index) {
+    final sound = ph['phoneme'];
+    if (sound is String && sound.trim().isNotEmpty) return '/$sound/';
+    final position = ph['position'];
+    return practiceUi(context, 'soundPosition').replaceAll('{n}',
+        (position is int && position > 0 ? position : index + 1).toString());
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (scores['prosody'] is! num || !(scores['prosody'] as num).isFinite) {
-      return const SizedBox.shrink();
-    }
-    final tips = <String>[];
-    if (scores['prosodyMonotone'] == true) {
-      tips.add(practiceUi(context, 'monotone'));
-    }
+    final rows = <({String word, List<Map> phonemes})>[];
     final words = scores['words'];
     if (words is List) {
-      for (final word in words.whereType<Map>()) {
-        final name = word['word'];
-        final flag = word['breakBefore'];
-        if (name is String &&
-            name.isNotEmpty &&
-            (flag == 'unexpectedBreak' || flag == 'missingBreak')) {
-          tips.add(
-              practiceUi(context, flag as String).replaceAll('{word}', name));
-        }
+      for (final item in words.whereType<Map>()) {
+        final name = item['word'];
+        final phones = item['phonemes'];
+        if (name is! String || name.isEmpty || phones is! List) continue;
+        final measured = phones.whereType<Map>().where((p) {
+          final score = p['accuracy'];
+          return score is num && score.isFinite && score >= 0 && score <= 100;
+        }).toList();
+        if (measured.isNotEmpty) rows.add((word: name, phonemes: measured));
       }
     }
-    if (tips.isEmpty) return const SizedBox.shrink();
+    if (rows.isEmpty) return const SizedBox.shrink();
+    final unnamed = rows.any((row) => row.phonemes.any((ph) =>
+        ph['phoneme'] is! String || (ph['phoneme'] as String).trim().isEmpty));
     return Padding(
       padding: const EdgeInsets.only(top: 18),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(practiceUi(context, 'speakingTips'),
+          Text(practiceUi(context, 'phonemeAccuracy'),
               style: const TextStyle(
                   color: Color(0xFF111D2D),
                   fontSize: 14,
                   fontWeight: FontWeight.w700)),
+          if (unnamed) ...[
+            const SizedBox(height: 5),
+            Text(practiceUi(context, 'unnamedPhonemes'),
+                style: const TextStyle(color: Color(0xFF66717D), fontSize: 12)),
+          ],
           const SizedBox(height: 8),
-          for (final tip in tips)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Text(tip,
-                  style:
-                      const TextStyle(color: Color(0xFF66717D), fontSize: 13)),
+          for (final row in rows)
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                  color: Colors.white,
+                  border: Border.all(color: const Color(0xFFDEDCD3)),
+                  borderRadius: BorderRadius.circular(12)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(row.word,
+                      style: const TextStyle(
+                          color: Color(0xFF111D2D),
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14)),
+                  const SizedBox(height: 7),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    for (var i = 0; i < row.phonemes.length; i++)
+                      _SoundScore(
+                        label: _soundLabel(context, row.phonemes[i], i),
+                        score: row.phonemes[i]['accuracy'] as num,
+                        candidate: row.phonemes[i]['candidatePhoneme'] is String
+                            ? row.phonemes[i]['candidatePhoneme'] as String
+                            : null,
+                      ),
+                  ]),
+                ],
+              ),
             ),
         ],
       ),
     );
   }
+}
+
+class _SoundScore extends StatelessWidget {
+  const _SoundScore({required this.label, required this.score, this.candidate});
+  final String label;
+  final num score;
+  final String? candidate;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF2F6F5),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label,
+                style: const TextStyle(
+                    color: Color(0xFF111D2D),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700)),
+            Text(score.toStringAsFixed(1),
+                style: const TextStyle(
+                    color: Color(0xFF167F75),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600)),
+            if (candidate != null &&
+                candidate!.isNotEmpty &&
+                '/$candidate/' != label)
+              Text('${practiceUi(context, 'heardCandidate')} /$candidate/',
+                  style:
+                      const TextStyle(color: Color(0xFF66717D), fontSize: 11)),
+          ],
+        ),
+      );
 }
 
 class _Sheet extends StatefulWidget {
@@ -852,7 +920,7 @@ class _SheetState extends State<_Sheet> {
                 ]),
               ),
           ]),
-          PracticeProsodyTips(scores: data),
+          PracticePhonemeBreakdown(scores: data),
         ]);
   }
 

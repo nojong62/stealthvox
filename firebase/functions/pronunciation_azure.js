@@ -53,10 +53,17 @@ function azureResult(raw) {
       }
       return {word:String(w.Word||"").slice(0,100),accuracy:score(a.AccuracyScore),breakBefore,
         errorType:String(a.ErrorType||"None").slice(0,40),
-        phonemes:(w.Phonemes||[]).slice(0,50).map(ph=>({
-          phoneme:String(ph.Phoneme||"").slice(0,30),
-          accuracy:score((ph.PronunciationAssessment||ph).AccuracyScore)
-        })).filter(ph=>ph.phoneme&&ph.accuracy!==null)};
+        phonemes:(Array.isArray(w.Phonemes)?w.Phonemes:[]).slice(0,50).map((ph,i)=>{
+          const a=ph.PronunciationAssessment||ph;
+          const phoneme=typeof ph.Phoneme==="string"?ph.Phoneme.slice(0,30):"";
+          const candidates=a.NBestPhonemes??ph.NBestPhonemes;
+          const ranked=(Array.isArray(candidates)?candidates:[])
+            .filter(c=>typeof c?.Phoneme==="string"&&c.Phoneme.trim()&&score(c.Score)!==null)
+            .sort((a,b)=>b.Score-a.Score);
+          const top=ranked[0]?.Phoneme;
+          return {phoneme,position:i+1,accuracy:score(a.AccuracyScore),
+            candidatePhoneme:phoneme&&top&&top!==phoneme?top.slice(0,30):null};
+        }).filter(ph=>ph.accuracy!==null)};
     })};
 }
 async function requestAzure({key,region,take,fetchImpl=fetch}) {
@@ -66,6 +73,7 @@ async function requestAzure({key,region,take,fetchImpl=fetch}) {
   const b=toAzureWav(take.wav);
   const params=Buffer.from(JSON.stringify({ReferenceText:take.text,GradingSystem:"HundredMark",
     Granularity:"Phoneme",Dimension:"Comprehensive",EnableMiscue:true,
+    ...(locale==="en-US"&&{PhonemeAlphabet:"IPA",NBestPhonemeCount:5}),
     ...(locale==="en-US"&&!take.letter&&take.prosody===true&&{EnableProsodyAssessment:true})})).toString("base64");
   const response=await fetchImpl("https://"+region+".stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language="+locale+"&format=detailed",{
     method:"POST",headers:{"Ocp-Apim-Subscription-Key":key,"Content-Type":"audio/wav; codecs=audio/pcm; samplerate=16000","Pronunciation-Assessment":params,"Accept":"application/json"},
