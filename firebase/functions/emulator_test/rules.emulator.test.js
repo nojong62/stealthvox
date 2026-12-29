@@ -158,3 +158,28 @@ test("duo room: clients cannot write billing-decision fields (create or update)"
     { hostCoversPartner: { booleanValue: true } }, ["hostCoversPartner"]);
   assert.equal(ok, 200);
 });
+
+
+test("private invite: waiting reservation is atomic and cannot activate billing seat before host returns", async () => {
+  const path = "duo_sessions/private_invite_wait_test";
+  const host = "private_h", guest = "private_g", outsider = "private_x";
+  const now = Date.now();
+  const until = new Date(now + 1800000).toISOString();
+  const expiry = admin.firestore.Timestamp.fromMillis(now + 1800000);
+  await db.doc(path).set({hostUid:host, isDuoEnabled:true, isPartnerJoined:false,
+    mode:"direct", privateInviteWaiting:true, privateInviteExpiresAt:expiry});
+  const join = uid => ({partnerUid:{stringValue:uid}, isPartnerJoined:{booleanValue:true}});
+  const claim = uid => ({privatePendingGuestUid:{stringValue:uid}, privatePendingGuestUntil:{timestampValue:until}});
+  const mask = ["privatePendingGuestUid","privatePendingGuestUntil"];
+  const joinMask = ["partnerUid","isPartnerJoined"];
+  assert.equal(await clientPatch(guest,path,join(guest),joinMask),403);
+  assert.equal(await clientPatch(guest,path,{...claim(guest),privatePendingGuestUntil:{timestampValue:new Date(now+1801000).toISOString()}},mask),403);
+  assert.equal(await clientPatch(guest,path,claim(guest),mask),200);
+  assert.equal(await clientPatch(outsider,path,claim(outsider),mask),403);
+  assert.equal(await clientPatch(guest,path,{...claim(guest),privatePendingGuestUntil:{timestampValue:new Date(now+1801000).toISOString()}},mask),403);
+  assert.equal(await clientPatch(guest,path,{privateInviteWaiting:{booleanValue:false}},["privateInviteWaiting"]),403);
+  assert.equal((await db.doc(path).get()).get("isPartnerJoined"),false);
+  assert.equal(await clientPatch(host,path,{privateInviteWaiting:{booleanValue:false}},["privateInviteWaiting"]),200);
+  assert.equal(await clientPatch(outsider,path,join(outsider),joinMask),403);
+  assert.equal(await clientPatch(guest,path,join(guest),joinMask),200);
+});

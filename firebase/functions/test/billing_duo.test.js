@@ -200,3 +200,15 @@ test("cover approval: guest in grace (lease over, stale reservation) counts as o
   // 임대가 끝남(유예 중) → 승인
   assert.equal((await duo.approveCover({ ...a, db: mk(T0 - 1000) })).ok, true);
 });
+
+
+test("private invite: reserved guest and away host cannot start billing", async () => {
+  const db = world({isPartnerJoined:false, privateInviteWaiting:true, privatePendingGuestUid:"g"});
+  assert.equal((await startDuo(db, "h")).reason, "not_joined");
+  assert.equal((await startDuo(db, "g")).reason, "not_joined");
+  assert.equal([...db.docs.keys()].some(k => k.startsWith("billing_sessions/")), false);
+  db.docs.set("duo_sessions/r1", {...db.docs.get("duo_sessions/r1"), isPartnerJoined:true});
+  assert.equal((await startDuo(db, "g")).reason, "not_joined");
+  db.docs.set("duo_sessions/r1", {...db.docs.get("duo_sessions/r1"), privateInviteWaiting:false});
+  assert.equal((await startDuo(db, "g")).ok, true);
+});

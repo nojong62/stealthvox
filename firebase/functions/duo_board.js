@@ -1196,6 +1196,55 @@ exports.expireInactiveDuoBoardPosts = functions.pubsub
           initialized + ' inactive posts.');
       return null;
     });
+// Waiting guests have reserved an invite, not joined a billable call.
+function privateInvitePushPending(before, after, now) {
+  const uid = String(after.privatePendingGuestUid || '');
+  const until = millis(after.privatePendingGuestUntil);
+  return Boolean(after.privateInviteWaiting === true && after.isDuoEnabled === true &&
+    after.isPartnerJoined !== true && uid && uid !== after.hostUid &&
+    until > now && millis(after.privateInviteExpiresAt) > now &&
+    (before.privatePendingGuestUid !== uid ||
+      millis(before.privatePendingGuestUntil) !== until));
+}
+
+exports.notifyPrivateDuoInviteWaiting = functions.firestore
+    .document('duo_sessions/{roomId}')
+    .onUpdate(async (change, context) => {
+      const before = change.before.data() || {};
+      const after = change.after.data() || {};
+      if (!privateInvitePushPending(before, after, Date.now())) return null;
+      const fresh = (await change.after.ref.get()).data() || {};
+      if (fresh.privatePendingGuestUid !== after.privatePendingGuestUid ||
+          millis(fresh.privatePendingGuestUntil) !== millis(after.privatePendingGuestUntil) ||
+          !privateInvitePushPending(before, fresh, Date.now())) return null;
+      const tokens = await db().collection('users').doc(fresh.hostUid)
+          .collection('fcm_tokens').get();
+      await Promise.all(tokens.docs.filter(doc => doc.get('token')).map(async doc => {
+        const ttl = millis(fresh.privatePendingGuestUntil) - Date.now();
+        if (ttl <= 0) return;
+        const [title, body] = pushCopyFor(doc.get('systemLanguage') || doc.get('chatLanguage'));
+        try {
+          await admin.messaging().send({
+            token: doc.get('token'),
+            notification: {title, body},
+            data: {type: 'duo_private_invite', roomId: context.params.roomId},
+            android: {priority: 'high', ttl, collapseKey: context.params.roomId,
+              notification: {tag: context.params.roomId, defaultSound: true, defaultVibrateTimings: true}},
+          });
+        } catch (error) {
+          const code = error?.errorInfo?.code || error?.code || '';
+          if (code === 'messaging/registration-token-not-registered' ||
+              code === 'messaging/invalid-registration-token') {
+            await doc.ref.delete().catch(() => null);
+          } else {
+            console.warn('[PrivateDuo] push failed: ' + code);
+          }
+        }
+      }));
+      return null;
+    });
+exports.privateInvitePushPending = privateInvitePushPending;
+
 // Acceptance alone is not enough; the partner must enter the call.
 exports.completeDuoBoardPostOnJoin = functions.firestore
     .document('duo_sessions/{roomId}')

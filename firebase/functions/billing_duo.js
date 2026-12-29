@@ -80,7 +80,8 @@ async function resolveDuo({ tx, db, uid, roomId, callerIsMember, requestedTier }
   const partnerUid = String(room.partnerUid || "");
   const callerIsHost = hostUid === uid;
   if (!callerIsHost && partnerUid !== uid) return { ok: false, reason: "not_participant" };
-  if (room.isPartnerJoined !== true || !partnerUid) return { ok: false, reason: "not_joined" };
+  if (room.isPartnerJoined !== true || !partnerUid ||
+      room.privateInviteWaiting === true) return { ok: false, reason: "not_joined" };
 
   // 상대 쪽 회원 여부만 장부에서 읽는다(내 쪽은 토큰으로 안다).
   const otherUid = callerIsHost ? partnerUid : hostUid;

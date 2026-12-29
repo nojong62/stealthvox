@@ -1,3 +1,4 @@
+import '/custom_code/services/duo_board_push_service.dart';
 import '/custom_code/services/secure_ai_gateway.dart';
 // Automatic FlutterFlow imports
 import '/custom_code/services/taste_trial.dart';
@@ -225,7 +226,8 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
     try {
       // The board post belongs to the Duo room that is already open. Closing
       // that room before accepting would invalidate the match we just made.
-      if (_currentMode == 1 && _aiBoardSession == null) {
+      if (_currentMode == 1 && _aiBoardSession == null &&
+          (!match.privateInvite || DuoBoardPushService.activePrivateRoomId == match.roomId)) {
         dismissRoutesAbove(context);
         return;
       }

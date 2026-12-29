@@ -13,6 +13,7 @@ import '/custom_code/actions/billing_ticker.dart';
 import 'duo_board_host_presence.dart';
 import 'duo_board_service.dart';
 import 'duo_invite_localization.dart';
+import 'private_duo_invite_open_guard.dart';
 
 typedef DuoBoardRequestOpened = Future<void> Function(DuoBoardHostMatch match);
 
@@ -29,6 +30,67 @@ class DuoBoardPushService {
   static bool _requestPollInFlight = false;
   static DuoBoardRequestOpened? _onOpened;
   static final Set<String> _handledRequests = <String>{};
+  static final _privateOpenGuard = PrivateDuoInviteOpenGuard();
+  static String? activePrivateRoomId;
+  static BuildContext Function()? _privateContext;
+  static StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _privateWatch;
+  static Timer? _privateWatchExpiry;
+  static String? _privatePendingRoom;
+  static String? _privatePendingOwner;
+  static DateTime? _privatePendingExpiry;
+
+  static String? get pendingPrivateRoomId {
+    if (_privatePendingOwner != FirebaseAuth.instance.currentUser?.uid ||
+        _privatePendingExpiry?.isAfter(DateTime.now()) != true) return null;
+    return _privatePendingRoom;
+  }
+
+  static void clearPrivateInvite(String roomId) {
+    _privateOpenGuard.release(roomId);
+    if (_privatePendingRoom != roomId) return;
+    _privatePendingRoom = null;
+    _privatePendingOwner = null;
+    _privatePendingExpiry = null;
+    _privateWatchExpiry?.cancel();
+    _privateWatchExpiry = null;
+    unawaited(_privateWatch?.cancel());
+    _privateWatch = null;
+  }
+
+  static void watchPrivateInvite(String roomId, DateTime expiry) {
+    unawaited(_privateWatch?.cancel());
+    _privateWatchExpiry?.cancel();
+    final duration = expiry.difference(DateTime.now());
+    if (duration <= Duration.zero) {
+      clearPrivateInvite(roomId);
+      return;
+    }
+    _privatePendingRoom = roomId;
+    _privatePendingOwner = FirebaseAuth.instance.currentUser?.uid;
+    _privatePendingExpiry = expiry;
+    _privateWatch = FirebaseFirestore.instance.collection('duo_sessions').doc(roomId)
+        .snapshots().listen((snap) {
+      final data = snap.data();
+      if (!snap.metadata.isFromCache && data?['privateInviteWaiting'] != true) {
+        _privateOpenGuard.release(roomId);
+      }
+      if (data == null || data['isDuoEnabled'] != true || data['isPartnerJoined'] == true) {
+        if (!snap.metadata.isFromCache) clearPrivateInvite(roomId);
+        return;
+      }
+      if (data['privateInviteWaiting'] == true &&
+          data['privatePendingGuestUid'] is String &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        final context = _privateContext?.call();
+        if (context != null && context.mounted) {
+          unawaited(_promptPrivate(roomId, context));
+        }
+      }
+    }, onError: (Object error) {
+      debugPrint('[PrivateDuo] watcher failed: ${error.runtimeType}');
+    });
+    _privateWatchExpiry = Timer(duration, () => clearPrivateInvite(roomId));
+  }
 
   static Future<bool> get isAuthorized async {
     final settings = await FirebaseMessaging.instance.getNotificationSettings();
@@ -83,6 +145,7 @@ class DuoBoardPushService {
       'token': token,
       'platform': defaultTargetPlatform.name,
       'chatLanguage': FFAppState().chatLang,
+      'systemLanguage': WidgetsBinding.instance.platformDispatcher.locale.languageCode,
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }
@@ -112,7 +175,7 @@ class DuoBoardPushService {
     final user = FirebaseAuth.instance.currentUser;
     await _tokenSubscription?.cancel();
     _tokenSubscription = null;
-    if (user == null || user.isAnonymous) return;
+    if (user == null) return;
     try {
       final messaging = FirebaseMessaging.instance;
       final token = await messaging.getToken();
@@ -150,6 +213,8 @@ class DuoBoardPushService {
     } catch (error) {
       debugPrint('[DuoBoard] sign-out cleanup timed out: ${error.runtimeType}');
     }
+    final pending = _privatePendingRoom;
+    if (pending != null) clearPrivateInvite(pending);
     await FirebaseAuth.instance.signOut();
   }
 
@@ -158,12 +223,17 @@ class DuoBoardPushService {
     required DuoBoardRequestOpened onOpened,
   }) async {
     _onOpened = onOpened;
+    _privateContext = context;
     await _openedSubscription?.cancel();
     await _foregroundSubscription?.cancel();
     _openedSubscription = FirebaseMessaging.onMessageOpenedApp.listen(
       (message) => _handle(message, context()),
     );
     _foregroundSubscription = FirebaseMessaging.onMessage.listen((message) {
+      if (message.data['type'] == 'duo_private_invite') {
+        unawaited(_promptPrivate(message.data['roomId']?.toString(), context()));
+        return;
+      }
       final requestId = message.data['requestId']?.toString();
       if (requestId == null || requestId.isEmpty) return;
       unawaited(_prompt(requestId, context()));
@@ -183,10 +253,100 @@ class DuoBoardPushService {
 
   static Future<void> _handle(
       RemoteMessage message, BuildContext context) async {
+    if (message.data['type'] == 'duo_private_invite') {
+      await _openPrivate(message.data['roomId']?.toString(), context);
+      return;
+    }
     if (message.data['type'] != 'duo_board_request') return;
     final requestId = message.data['requestId']?.toString();
     if (requestId == null || requestId.isEmpty) return;
     await _prompt(requestId, context);
+  }
+
+  static Future<bool> _privateStillWaiting(String roomId) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return false;
+    final room = await FirebaseFirestore.instance.collection('duo_sessions').doc(roomId).get();
+    final data = room.data();
+    final until = data?['privatePendingGuestUntil'];
+    final expiry = data?['privateInviteExpiresAt'];
+    final now = DateTime.now();
+    return data?['hostUid'] == uid && data?['isDuoEnabled'] == true &&
+        data?['isPartnerJoined'] != true &&
+        data?['privateInviteWaiting'] == true &&
+        data?['privatePendingGuestUid'] is String &&
+        until is Timestamp && until.toDate().isAfter(now) &&
+        expiry is Timestamp && expiry.toDate().isAfter(now);
+  }
+
+  static Future<void> _openPrivate(String? roomId, BuildContext context) async {
+    if (roomId == null || roomId.isEmpty || !context.mounted) return;
+    final attempt = _privateOpenGuard.begin(roomId);
+    if (attempt == null) return;
+    var opened = false;
+    try {
+      if (!await _privateStillWaiting(roomId) || !context.mounted) return;
+      final onOpened = _onOpened;
+      if (onOpened == null) return;
+      await onOpened(DuoBoardHostMatch(
+        roomId: roomId, requestId: '', historyPath: '', privateInvite: true,
+      ));
+      opened = true;
+      // Hold until Firestore confirms the host is ready. The fallback permits
+      // a retry if a navigation did not complete.
+      Timer(const Duration(seconds: 15),
+          () => _privateOpenGuard.releaseAttempt(roomId, attempt));
+    } catch (error) {
+      debugPrint('[PrivateDuo] open failed: ${error.runtimeType}');
+    } finally {
+      if (!opened) _privateOpenGuard.releaseAttempt(roomId, attempt);
+    }
+  }
+
+  static Future<void> _promptPrivate(String? roomId, BuildContext context) async {
+    if (roomId == null || roomId.isEmpty || !context.mounted ||
+        activePrivateRoomId == roomId || _privateOpenGuard.isOpening(roomId)) {
+      return;
+    }
+    final key = 'private:$roomId';
+    if (!_handledRequests.add(key)) return;
+    try {
+      if (!await _privateStillWaiting(roomId) || !context.mounted ||
+          activePrivateRoomId == roomId || _privateOpenGuard.isOpening(roomId)) {
+        return;
+      }
+      final copy = DuoInviteCopy.forSystemLocale();
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(copy['requestArrived']),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(copy['busyNow'])),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(copy['acceptDuo'])),
+          ],
+        ),
+      );
+      if (accepted == true && context.mounted) {
+        await _openPrivate(roomId, context);
+      } else if (accepted == false) {
+        final uid = FirebaseAuth.instance.currentUser?.uid;
+        final ref = FirebaseFirestore.instance.collection('duo_sessions').doc(roomId);
+        await FirebaseFirestore.instance.runTransaction((tx) async {
+          final data = (await tx.get(ref)).data();
+          if (uid != null && data?['hostUid'] == uid &&
+              data?['privateInviteWaiting'] == true && data?['isPartnerJoined'] != true) {
+            tx.update(ref, {
+              'privatePendingGuestUid': FieldValue.delete(),
+              'privatePendingGuestUntil': FieldValue.delete(),
+            });
+          }
+        });
+      }
+    } catch (error) {
+      debugPrint('[PrivateDuo] prompt failed: ${error.runtimeType}');
+    } finally {
+      _handledRequests.remove(key);
+    }
   }
 
   static Future<void> _watchRequests(

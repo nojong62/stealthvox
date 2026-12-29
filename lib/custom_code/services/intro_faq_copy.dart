@@ -13,6 +13,7 @@
 import 'dart:ui' show PlatformDispatcher;
 
 import 'duo_original_voice_help.dart';
+import 'duo_invite_localization.dart';
 import 'system_ui_language.dart';
 
 class IntroFaqCopy {
@@ -31,8 +32,10 @@ class IntroFaqCopy {
     final copy = _copies[code] ?? _copies['en']!;
     final voiceHelp =
         DuoOriginalVoiceHelp.forLanguage(systemUiLanguageNameForCode(code));
+    final inviteHelp = DuoInviteCopy.forLocaleCode(code);
     return IntroFaqCopy._(copy.title, [
       ...copy.items,
+      [inviteHelp.privateManualTitle, inviteHelp.privateManualAnswer],
       [voiceHelp.question, voiceHelp.answer],
     ]);
   }

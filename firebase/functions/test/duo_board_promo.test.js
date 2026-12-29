@@ -134,3 +134,19 @@ test("study allowance is never available for a guest Duo board request", async (
   docs["users/a"].tasteTrialQuota.talk = 1;
   assert.equal(await reason(), null);
 });
+
+
+test('private invite push only for a new, live reservation while host is away', () => {
+  const {privateInvitePushPending} = require('../duo_board');
+  const now = 10000;
+  const ts = ms => ({toMillis: () => ms});
+  const room = {hostUid:'h', privateInviteWaiting:true, isDuoEnabled:true,
+    isPartnerJoined:false, privatePendingGuestUid:'g',
+    privatePendingGuestUntil:ts(now + 1000), privateInviteExpiresAt:ts(now + 3000)};
+  assert.equal(privateInvitePushPending({}, room, now), true);
+  assert.equal(privateInvitePushPending(room, room, now), false);
+  assert.equal(privateInvitePushPending({}, {...room, privateInviteWaiting:false}, now), false);
+  assert.equal(privateInvitePushPending({}, {...room, isPartnerJoined:true}, now), false);
+  assert.equal(privateInvitePushPending({}, {...room, privatePendingGuestUntil:ts(now)}, now), false);
+  assert.equal(privateInvitePushPending({}, {...room, privatePendingGuestUid:'h'}, now), false);
+});

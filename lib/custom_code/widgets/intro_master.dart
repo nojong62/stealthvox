@@ -15,6 +15,7 @@ import 'dart:async';
 import '/custom_code/services/guest_funnel.dart';
 import 'dart:math' as math;
 import 'auth_progress_view.dart';
+import 'intro_pronunciation_links.dart';
 import 'duo_board_sheet.dart';
 import '/custom_code/services/ai_board_invite.dart';
 import '/custom_code/services/duo_board_human_preference.dart';
@@ -1940,7 +1941,7 @@ class _IntroMasterState extends State<IntroMaster>
   /// 임을 알린다. 흔들림은 숨보다 두 배 빠르되 ±1.6px·±0.9°로 얕게 둔다 —
   /// 크게 흔들면 글자가 읽히지 않는다(소리 구슬과 같은 시계를 쓴다).
   Widget _buildWelcomeTagline() {
-    final copy = IntroWelcomePageCopy.forSystemLocale();
+
     return AnimatedBuilder(
       animation: _welcomeMotionController,
       builder: (context, child) {
@@ -1956,31 +1957,7 @@ class _IntroMasterState extends State<IntroMaster>
           ),
         );
       },
-      child: GestureDetector(
-        key: _taglineKey,
-        behavior: HitTestBehavior.opaque,
-        // 팝업(3장 교대) 비활성 — 내용은 _kTaglinePitches에 그대로 둔다(2026-12-03).
-        onTap: null,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
-          decoration: BoxDecoration(
-            color: const Color(0xFF171719),
-            borderRadius: BorderRadius.circular(99),
-            border: Border.all(color: const Color(0xFFD8D8DC), width: 1),
-          ),
-          child: Text(
-            copy['tagline']!,
-            maxLines: 1,
-            textScaler: _cappedScaler(context, 1.0),
-            style: const TextStyle(
-              color: Color(0xFF52D4C3),
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.0,
-            ),
-          ),
-        ),
-      ),
+      child: IntroPronunciationLinks(key: _taglineKey),
     );
   }
 
