@@ -1203,7 +1203,7 @@ function privateInvitePushPending(before, after, now) {
   return Boolean(after.privateInviteWaiting === true && after.isDuoEnabled === true &&
     after.isPartnerJoined !== true && uid && uid !== after.hostUid &&
     until > now && millis(after.privateInviteExpiresAt) > now &&
-    (before.privatePendingGuestUid !== uid ||
+    (before.privateReservationId !== after.privateReservationId || before.privatePendingGuestUid !== uid ||
       millis(before.privatePendingGuestUntil) !== until));
 }
 
@@ -1214,7 +1214,7 @@ exports.notifyPrivateDuoInviteWaiting = functions.firestore
       const after = change.after.data() || {};
       if (!privateInvitePushPending(before, after, Date.now())) return null;
       const fresh = (await change.after.ref.get()).data() || {};
-      if (fresh.privatePendingGuestUid !== after.privatePendingGuestUid ||
+      if (fresh.privateReservationId !== after.privateReservationId || fresh.privatePendingGuestUid !== after.privatePendingGuestUid ||
           millis(fresh.privatePendingGuestUntil) !== millis(after.privatePendingGuestUntil) ||
           !privateInvitePushPending(before, fresh, Date.now())) return null;
       const tokens = await db().collection('users').doc(fresh.hostUid)
@@ -1227,7 +1227,7 @@ exports.notifyPrivateDuoInviteWaiting = functions.firestore
           await admin.messaging().send({
             token: doc.get('token'),
             notification: {title, body},
-            data: {type: 'duo_private_invite', roomId: context.params.roomId},
+            data: {type: 'duo_private_invite', roomId: context.params.roomId, reservationId: String(fresh.privateReservationId || '')},
             android: {priority: 'high', ttl, collapseKey: context.params.roomId,
               notification: {tag: context.params.roomId, defaultSound: true, defaultVibrateTimings: true}},
           });

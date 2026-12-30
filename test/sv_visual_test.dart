@@ -1,3 +1,4 @@
+import 'package:stealth_vox/custom_code/services/extra_ui_copy.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -374,7 +375,7 @@ void main() {
       final header = tester.getSize(find.byType(SvTalkHeader));
       expect(header.height, lessThan(48));
       await capture(tester, 'talk-components');
-      await press(tester, find.byTooltip('체험 제작'));
+      await press(tester, find.byTooltip(extraUi('trialAuthor')));
       await press(tester, find.text('Step 1'));
       expect(step, ListeningStep.step2);
       await press(tester, find.byIcon(Icons.chevron_left_rounded));

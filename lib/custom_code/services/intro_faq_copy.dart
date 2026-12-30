@@ -10,7 +10,6 @@
 // 버튼·모드 이름은 앱 화면의 라벨(`talk_ui_localization.dart`)과 맞춘다.
 // ====================================================================
 
-import 'dart:ui' show PlatformDispatcher;
 
 import 'duo_original_voice_help.dart';
 import 'duo_invite_localization.dart';
@@ -25,7 +24,7 @@ class IntroFaqCopy {
   final List<List<String>> items;
 
   static IntroFaqCopy forSystemLocale() =>
-      forLanguageCode(PlatformDispatcher.instance.locale.languageCode);
+      forLanguageCode(appUiLanguageCode());
 
   static IntroFaqCopy forLanguageCode(String languageCode) {
     final code = languageCode.toLowerCase();

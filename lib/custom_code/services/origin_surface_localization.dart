@@ -25,7 +25,7 @@ class OriginSurfaceCopy {
       _languages.contains(language.trim()) ? language.trim() : 'English');
 
   static OriginSurfaceCopy forSystemLocale() =>
-      forLanguage(systemUiLanguageName());
+      forLanguage(appUiLanguageName());
 
   /// 언어 저장값(영문 이름) → 이 화면 언어로 적은 언어 이름. 문구 틀에
   /// 끼워 넣는 용도라 격변화가 없는 주격이다(러시아어 틀이 "на языке: X").
@@ -3796,4 +3796,22 @@ class OriginSurfaceCopy {
       'Afspelen…'
     ],
   };
+}
+
+/// Safe localized auth errors: never expose provider messages or technical data.
+String localizedAuthError(String code, {bool entry = false}) {
+  final copy = entry
+      ? OriginSurfaceCopy.forLanguage(systemUiLanguageName())
+      : OriginSurfaceCopy.forSystemLocale();
+  return copy[switch (code.toLowerCase()) {
+    'invalid-email' => 'invalidEmail',
+    'weak-password' => 'weakPassword',
+    'email-already-in-use' => 'emailInUse',
+    'user-not-found' => 'accountNotFound',
+    'wrong-password' || 'invalid-credential' || 'invalid_login_credentials' =>
+      'incorrectCredentials',
+    'network-request-failed' => 'networkError',
+    'requires-recent-login' => 'securityRelogin',
+    _ => 'loginFailed',
+  }];
 }

@@ -1,3 +1,4 @@
+import '/custom_code/services/system_ui_language.dart';
 import '/custom_code/widgets/sv_design.dart';
 import 'dart:math' as math;
 
@@ -27,7 +28,7 @@ class _AuthProgressViewState extends State<AuthProgressView>
   late final AnimationController _controller;
 
   OriginSurfaceCopy get _copy =>
-      OriginSurfaceCopy.forSystemLocale();
+      OriginSurfaceCopy.forLanguage(systemUiLanguageName());
 
   List<String> get _steps => [
         _copy['checkingAccount'],
@@ -51,6 +52,7 @@ class _AuthProgressViewState extends State<AuthProgressView>
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     const textColor = Sv.ink, mutedColor = Sv.muted, panelColor = Colors.white;
 
     return AnimatedBuilder(

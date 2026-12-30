@@ -15,7 +15,7 @@ class CouponCopy {
   static CouponCopy forLanguage(String language) =>
       CouponCopy._(_copies[language.trim()] ?? _copies['English']!);
 
-  static CouponCopy forSystemLocale() => forLanguage(systemUiLanguageName());
+  static CouponCopy forSystemLocale() => forLanguage(appUiLanguageName());
 
   @visibleForTesting
   static Map<String, Map<String, String>> get table => _copies;

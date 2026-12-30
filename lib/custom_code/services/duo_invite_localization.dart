@@ -90,7 +90,7 @@ class DuoInviteCopy {
   static DuoInviteCopy forLanguage(String language) =>
       DuoInviteCopy._(_copies[language.trim()] ?? _english, language.trim());
 
-  static DuoInviteCopy forSystemLocale() => forLanguage(systemUiLanguageName());
+  static DuoInviteCopy forSystemLocale() => forLanguage(appUiLanguageName());
 
   static DuoInviteCopy forLocaleCode(String languageCode) =>
       forLanguage(systemUiLanguageNameForCode(languageCode));

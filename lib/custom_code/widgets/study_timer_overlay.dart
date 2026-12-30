@@ -61,6 +61,7 @@ class _StudyTimerOverlayState extends State<StudyTimerOverlay> {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     if (_showEndMessage) return _buildEndMessage();
     return Positioned(
       // 히스토리 상단 액션(연습/번역/역할) 아래의 빈 영역에 배치한다.

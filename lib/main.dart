@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart' as ui_auth;
 import '/custom_code/widgets/sv_design.dart';
 import 'dart:async';
 
@@ -143,6 +144,10 @@ void main() async {
 
   final appState = FFAppState(); // Initialize FFAppState
   await appState.initializePersistedState();
+  void bindUiUser(ui_auth.User? user) =>
+      appState.bindUiAccount(user?.uid,anonymous:user?.isAnonymous??false);
+  bindUiUser(ui_auth.FirebaseAuth.instance.currentUser);
+  ui_auth.FirebaseAuth.instance.userChanges().listen(bindUiUser);
 
   await revenue_cat.initialize(
     "",
@@ -239,11 +244,15 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
     _appStateNotifier = AppStateNotifier.instance;
     _router = createRouter(_appStateNotifier);
+    _router.routerDelegate.addListener(_syncUiRoute);
+    _appStateNotifier.addListener(_syncUiRoute);
+    AppUiLanguage.instance.changes.addListener(_scheduleUiLocaleRefresh);
     userStream = stealthVoxFirebaseUserStream()
       ..listen((user) {
         _appStateNotifier.update(user);
       });
     jwtTokenStream.listen((_) {});
+    _syncUiRoute();
     Future.delayed(
       Duration(milliseconds: 1000),
       () => _appStateNotifier.stopShowingSplashImage(),
@@ -262,6 +271,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             StealthRoomWidget.routeName,
             queryParameters: {
               'hostRoomId': serializeParam(match.roomId, ParamType.String),
+              if (match.hostReservation != null)
+                'hostReservation':
+                    serializeParam(match.hostReservation, ParamType.String),
               'hostHistoryPath':
                   serializeParam(match.historyPath, ParamType.String),
             }.withoutNulls,
@@ -277,10 +289,40 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _router.routerDelegate.removeListener(_syncUiRoute);
+    _appStateNotifier.removeListener(_syncUiRoute);
+    AppUiLanguage.instance.changes.removeListener(_scheduleUiLocaleRefresh);
+    AppUiLanguage.instance.setConversationActive(false);
+    AppUiLanguage.instance.setGuestConversationLanguage(null);
     authUserSub.cancel();
 
     super.dispose();
   }
+
+  bool _localeRefreshPending = false;
+
+  void _scheduleUiLocaleRefresh() {
+    if (_localeRefreshPending || !mounted) return;
+    _localeRefreshPending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _localeRefreshPending = false;
+      if (mounted) setState(() {});
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _syncUiRoute() {
+    final matches = _router.routerDelegate.currentConfiguration.matches;
+    final path = matches.isEmpty ? '/' : getRoute();
+    final active = path == '/'
+        ? _appStateNotifier.loggedIn
+        : path != IntroWidget.routePath && path != OnboardingWidget.routePath;
+    if(!active)FFAppState().invalidateLanguageDetection();
+    AppUiLanguage.instance.setConversationActive(active);
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) => _scheduleUiLocaleRefresh();
 
   void setThemeMode(ThemeMode mode) => safeSetState(() {
         _themeMode = mode;
@@ -299,6 +341,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: kSupportedSystemUiLocales,
+      locale: Locale(appUiLanguageCode()),
       theme: Sv.theme(),
       darkTheme: Sv.theme(),
       themeMode: _themeMode,

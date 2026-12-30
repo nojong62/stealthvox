@@ -296,52 +296,94 @@ service cloud.firestore {
               && resource.data.get('isDuoEnabled', false) == true
               && resource.data.get('ended_at', null) == null
               && request.time < resource.data.privateInviteExpiresAt
+              && request.auth.uid != resource.data.hostUid
+              && request.resource.data.partnerUid == request.auth.uid
+              && (!resource.data.keys().hasAny(['privateHostOwner'])
+                  || (resource.data.get('privatePendingGuestUid','') == request.auth.uid
+                    && resource.data.privateHostReadyAt is timestamp
+                    && request.time < resource.data.privateHostReadyAt + duration.value(45,'s')
+                    && request.resource.data.get('privateAdmissionId','') == resource.data.get('privateReservationId','')))
               && (!resource.data.keys().hasAny(['privatePendingGuestUntil'])
                   || request.time >= resource.data.privatePendingGuestUntil
                   || resource.data.get('privatePendingGuestUid', '') == request.auth.uid));
       }
 
       function privateInviteFieldsValid() {
-        let changed = request.resource.data.diff(resource.data).affectedKeys();
-        return !changed.hasAny(['privateInviteExpiresAt', 'privateInviteWaiting',
-                              'privatePendingGuestUid', 'privatePendingGuestUntil'])
-          || (resource.data.get('hostUid', '') == request.auth.uid
-              && (!changed.hasAny(['privatePendingGuestUid', 'privatePendingGuestUntil'])
-                  || !request.resource.data.keys().hasAny(['privatePendingGuestUid', 'privatePendingGuestUntil']))
-              && (!request.resource.data.keys().hasAny(['privateInviteExpiresAt'])
-                  || (request.resource.data.privateInviteExpiresAt is timestamp
-                      && request.resource.data.privateInviteExpiresAt <= request.time + duration.value(31, 'm')
-                      && request.resource.data.get('privateInviteWaiting', false) is bool)));
+        let old = resource.data;
+        let next = request.resource.data;
+        let changed = next.diff(old).affectedKeys();
+        let host = old.hostUid == request.auth.uid;
+        let guest = old.get('partnerUid','') == request.auth.uid;
+        return !changed.hasAny(['privatePendingGuestUid','privatePendingGuestUntil','privateReservationId'])
+          && (!changed.hasAny(['privateInviteExpiresAt'])
+              || (host && (!old.keys().hasAny(['privateInviteExpiresAt'])
+                    // Legacy hosts re-share by writing a fresh bounded expiry. The
+                    // v2 owner nonce locks the first expiry for upgraded clients.
+                    || (!old.keys().hasAny(['privateHostOwner','privatePendingGuestUid','privatePendingGuestUntil'])
+                        && !next.keys().hasAny(['privateHostOwner'])
+                        && old.get('isPartnerJoined', false) != true
+                        && old.get('ended_at', null) == null))
+                  && next.privateInviteExpiresAt is timestamp
+                  && next.privateInviteExpiresAt > request.time
+                  && next.privateInviteExpiresAt <= request.time + duration.value(30,'m')))
+          && (!old.keys().hasAny(['privateInviteExpiresAt'])
+              || (!changed.hasAny(['hostLang','hostNativeLang','hostTargetLang','mode','voice_tier'])
+                  && (!changed.hasAny(['isDuoEnabled']) || (host && next.isDuoEnabled == false))))
+          && (!changed.hasAny(['privateInviteWaiting','privateHostOwner','privateHostReadyAt'])
+              || (host && next.privateInviteWaiting is bool
+                && (!old.keys().hasAny(['privateHostOwner']) || next.privateHostOwner is string)
+                && (!next.keys().hasAny(['privateHostReadyAt']) ||
+                    (next.privateHostReadyAt == request.time && old.get('privatePendingGuestUid','') != ''))))
+          && (!changed.hasAny(['privateAdmissionId'])
+              || (next.partnerUid == request.auth.uid && next.isPartnerJoined == true
+                  && old.get('isPartnerJoined',false) == false && next.privateAdmissionId is string))
+          && (!changed.hasAny(['privateConfirmed','privateConnected'])
+              || (guest && old.isPartnerJoined && next.isPartnerJoined && old.isDuoEnabled
+                  && old.privatePendingGuestUid == request.auth.uid
+                  && old.privateReservationId == old.privateAdmissionId
+                  && next.privateConfirmed == old.privateReservationId
+                  && (!changed.hasAny(['privateConnected'])
+                      || (old.privateConfirmed == old.privateReservationId
+                          && next.privateConnected == old.privateReservationId))));
       }
 
       function privateGuestWaitUpdate() {
-        let changed = request.resource.data.diff(resource.data).affectedKeys();
-        return isAuth()
-          && request.auth.uid != resource.data.get('hostUid', '')
-          && resource.data.get('isPartnerJoined', false) != true
-          && changed.hasOnly(['privatePendingGuestUid', 'privatePendingGuestUntil'])
-          && resource.data.keys().hasAny(['privateInviteExpiresAt'])
-          && (
-            (resource.data.get('privatePendingGuestUid', '') == request.auth.uid
-              && !request.resource.data.keys().hasAny(['privatePendingGuestUid','privatePendingGuestUntil']))
-            || (resource.data.get('privateInviteWaiting', false) == true
-              && resource.data.get('isDuoEnabled', false) == true
-              && resource.data.get('ended_at', null) == null
-              && request.time < resource.data.privateInviteExpiresAt
-              && (!resource.data.keys().hasAny(['privatePendingGuestUntil'])
-                  || request.time >= resource.data.privatePendingGuestUntil)
-              && request.resource.data.privatePendingGuestUid == request.auth.uid
-              && request.resource.data.privatePendingGuestUntil is timestamp
-              && request.resource.data.privatePendingGuestUntil > request.time
-              && request.resource.data.privatePendingGuestUntil == resource.data.privateInviteExpiresAt)
-          );
+        let old = resource.data;
+        let next = request.resource.data;
+        let changed = next.diff(old).affectedKeys();
+        let pending = ['privatePendingGuestUid','privatePendingGuestUntil','privateReservationId'];
+        let host = request.auth.uid == old.get('hostUid','');
+        return isAuth() && old.keys().hasAny(['privateInviteExpiresAt']) && (
+          (changed.hasOnly(pending) && old.isPartnerJoined != true &&
+            ((host || old.get('privatePendingGuestUid','') == request.auth.uid)
+              && !next.keys().hasAny(pending)
+              || (!host && old.privateInviteWaiting == true && old.isDuoEnabled
+                && old.get('ended_at',null) == null && request.time < old.privateInviteExpiresAt
+                && (!old.keys().hasAny(['privatePendingGuestUntil']) || request.time >= old.privatePendingGuestUntil)
+                && next.privatePendingGuestUid == request.auth.uid
+                && next.privatePendingGuestUntil == old.privateInviteExpiresAt
+                && (!next.keys().hasAny(['privateReservationId']) ||
+                    (next.privateReservationId is string && next.privateReservationId.size() == 20)))))
+          || (!host && (old.get('privatePendingGuestUid','') == request.auth.uid ||
+                        (old.get('privateAdmissionId','') != '' && old.get('partnerUid','') == request.auth.uid))
+              && (!old.isPartnerJoined || old.get('partnerUid','') == request.auth.uid)
+              && !old.keys().hasAny(['privateConnected'])
+              && changed.hasOnly(['privatePendingGuestUid','privatePendingGuestUntil','privateReservationId',
+                    'privateHostReadyAt','privateInviteWaiting','isPartnerJoined','privateAdmissionId','privateConfirmed','partnerUid'])
+              && !next.keys().hasAny(['privatePendingGuestUid','privatePendingGuestUntil','privateReservationId',
+                    'privateHostReadyAt','privateAdmissionId','privateConfirmed'])
+              && (next.privateInviteWaiting == true ||
+                  (!old.keys().hasAny(['privateHostOwner']) && !changed.hasAny(['privateInviteWaiting'])))
+              && (!changed.hasAny(['partnerUid']) || !next.keys().hasAny(['partnerUid']))
+              && next.isPartnerJoined == false)
+        );
       }
 
       function isTakingFreeSeat() {
         return isAuth()
-          && privateInviteSeatAvailable()
           && resource.data.get('isPartnerJoined', false) != true
           && request.resource.data.partnerUid == request.auth.uid
+          && (!resource.data.keys().hasAny(['privateInviteExpiresAt']) || request.resource.data.isPartnerJoined == true)
           && (!resource.data.keys().hasAny(['webMatchExpiresAt'])
               || (resource.data.partnerUid == request.auth.uid
                   && request.time < resource.data.webMatchExpiresAt))
@@ -498,7 +540,11 @@ service cloud.firestore {
       allow list: if false;
       allow create: if isAuth()
         && request.resource.data.hostUid == request.auth.uid
-        && !request.resource.data.keys().hasAny(['privatePendingGuestUid', 'privatePendingGuestUntil'])
+        && !request.resource.data.keys().hasAny(['privatePendingGuestUid', 'privatePendingGuestUntil',
+            'privateReservationId','privateConfirmed','privateConnected','privateAdmissionId','privateHostReadyAt'])
+        && (!request.resource.data.keys().hasAny(['privateInviteExpiresAt'])
+            || (request.resource.data.privateInviteExpiresAt is timestamp
+              && request.resource.data.privateInviteExpiresAt <= request.time + duration.value(30,'m')))
         && interpreterNegotiationCreateValid();
       allow update: if privateGuestWaitUpdate() || (((isParticipant() && ownersUnchanged())
           || isTakingFreeSeat())

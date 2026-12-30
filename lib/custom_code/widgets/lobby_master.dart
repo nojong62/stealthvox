@@ -1,3 +1,4 @@
+import '/custom_code/services/extra_ui_copy.dart';
 import '/custom_code/widgets/sv_guide_disclosure.dart';
 import '/custom_code/widgets/sv_design.dart';
 import 'sv_entry.dart';
@@ -415,6 +416,7 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
           );
         return;
       }
+      FFAppState().confirmConversationUiLanguage();
       if (!guardBillingEntry(context)) return;
       if (currentUserReference == null) return;
 
@@ -1121,6 +1123,7 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
   // 짧아도 ENTER가 하단 줄에 가리거나 스크롤 밖으로 밀려나지 않는다.
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     var appState = FFAppState();
     // 🎙️ [VOICE-TIER] 잔액은 프리미엄 기준 초다. 기본 음성을 골랐으면 그
     //   등급으로 쓸 수 있는 시간(2배)을 보여 준다.
@@ -1244,7 +1247,7 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
           child: SvNav(
-            'SET UP · 2/5',
+            extraUi('setup') + ' · 2/5',
             trailing:
                 // 👤 등록 정보 — 스텔스룸 아래 줄에 있는 것과 같은 시트다.
                 Material(
@@ -1326,7 +1329,7 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
                   _surfaceCopy['selectLanguage'],
                   appState.chatLangRaw,
                   (val) {
-                    setState(() => appState.chatLang = val!);
+                    setState(() => appState.selectConversationLanguage(val!));
                     unawaited(DuoBoardPushService
                         .refreshChatLanguageForCurrentMember());
                   },

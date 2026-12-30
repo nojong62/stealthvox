@@ -1,3 +1,4 @@
+import '/custom_code/services/system_ui_language.dart';
 // ====================================================================
 // 🗣️ [FREE TALK] 처음부터 배우는 언어로 대화하는 방.
 // --------------------------------------------------------------------
@@ -23,7 +24,6 @@
 //   깨진다(실장님, 2026-10-25). 필드가 없는 방은 평소 방이다.
 // ====================================================================
 
-import 'dart:ui' show PlatformDispatcher;
 
 /// 방 문서에 적는 표시. Free Talk 방에만 붙는다.
 const String kHistoryFreeTalkField = 'free_talk';
@@ -64,7 +64,7 @@ class FreeTalkChoiceCopy {
   final String standardDesc;
 
   static FreeTalkChoiceCopy forSystemLocale() {
-    final code = PlatformDispatcher.instance.locale.languageCode.toLowerCase();
+    final code = appUiLanguageCode().toLowerCase();
     return _copies[code] ?? _copies['en']!;
   }
 

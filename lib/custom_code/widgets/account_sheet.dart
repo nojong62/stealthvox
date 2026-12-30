@@ -123,6 +123,7 @@ class _AccountSheetState extends State<_AccountSheet> {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     final user = FirebaseAuth.instance.currentUser;
     final createdAt = user?.metadata.creationTime;
 

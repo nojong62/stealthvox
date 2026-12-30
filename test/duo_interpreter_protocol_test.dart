@@ -115,9 +115,11 @@ void main() {
       final join = _region(
         duo,
         // 좌석 점유는 트랜잭션 안에서 한 번에 적는다.
-        "tx.update(_duoSessionRef!, <String, dynamic>{\n          'isPartnerJoined': true,",
-        "      });\n      // 호스트 언어는",
+        "tx.update(ref, <String, dynamic>{",
+        "return null;",
       );
+      expect(join, contains("'isPartnerJoined': true"));
+      expect(join, contains("'privateAdmissionId': _attemptId"));
       expect(join, contains("'partnerUid': guestUid"));
       expect(join, contains('kDuoPartnerCallablePcV2Field:'));
       expect(

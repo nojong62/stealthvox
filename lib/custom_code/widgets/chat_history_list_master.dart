@@ -1,3 +1,4 @@
+import '/custom_code/services/extra_ui_copy.dart';
 import '/custom_code/widgets/sv_guide_disclosure.dart';
 import '/custom_code/widgets/sv_design.dart';
 import '/custom_code/services/secure_ai_gateway.dart';
@@ -67,7 +68,7 @@ class _DeletionUiCopy {
       _DeletionUiCopy(_copies[language.trim()] ?? _copies['English']!);
 
   static _DeletionUiCopy forSystemLocale() =>
-      forLanguage(systemUiLanguageName());
+      forLanguage(appUiLanguageName());
 
   static const Map<String, Map<String, String>> _copies = {
     'English': {
@@ -579,6 +580,7 @@ backgroundColor:Sv.hero,
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     if (currentUserReference == null) {
       return Scaffold(
         backgroundColor: Sv.canvas,
@@ -2975,7 +2977,7 @@ RULES — follow exactly:
                 debugPrint('[DELETE-ROOM] failed (${e.runtimeType})');
                 if (e is StateError && mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('공부방 체험 원본 대화는 지울 수 없습니다')));
+                      SnackBar(content: Text(extraUi('trialDeleteBlocked'))));
                 }
               }
             },

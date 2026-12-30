@@ -1,3 +1,4 @@
+import '/custom_code/services/extra_ui_copy.dart';
 import '/custom_code/widgets/sv_design.dart';
 import 'sv_study.dart';
 import '/custom_code/services/secure_ai_gateway.dart';
@@ -229,22 +230,16 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
   /// 옛 기록에는 두 필드가 없다. 그때는 언어 이름 대신 필드가 무엇인지로
   /// 적는다 — 없는 언어 이름을 지어내는 것보다 낫다.
   String _langToggleTooltip() {
-    final String chat = (_sessionNativeLang ?? '').trim();
-    final String learn = (_sessionTargetLang ?? '').trim();
-    if (chat.isEmpty || learn.isEmpty) {
-      return _langDisplayMode == 0
-          ? '배울글만 보기'
-          : _langDisplayMode == 1
-              ? '원문만 보기'
-              : '원문+배울글 보기';
-    }
-    final String chatName = koreanLanguageDisplayName(chat);
-    final String learnName = koreanLanguageDisplayName(learn);
+    final chat = (_sessionNativeLang ?? '').trim();
+    final learn = (_sessionTargetLang ?? '').trim();
+    final chatName = chat.isEmpty ? extraUi('originalText') : _surfaceCopy.languageName(chat);
+    final learnName = learn.isEmpty ? extraUi('learningText') : _surfaceCopy.languageName(learn);
     return _langDisplayMode == 0
-        ? '$learnName만 보기'
+        ? extraUi('onlyLanguage', {'language': learnName})
         : _langDisplayMode == 1
-            ? '$chatName만 보기'
-            : '$chatName+$learnName 보기';
+            ? extraUi('onlyLanguage', {'language': chatName})
+            : extraUi('bothLanguages', {'first': chatName, 'second': learnName});
+
   }
 
   /// 이 세션이 동일 언어(Origin=Target)인지 — 기록별 언어값 기준.
@@ -2571,13 +2566,13 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
         // 대화는 멀쩡히 쌓여 있는데 번역만 실패한 경우를 "대화가 없다"고
         // 말하면 안 된다. 사용자는 기록이 날아간 줄 안다.
         _showRoomEntryToast(untranslatedCount > 0
-            ? "번역이 안 돼 연습할 수 없습니다. 대화 화면에서 '다시 시도'를 눌러 주세요"
-            : "아직 연습할 대화가 없습니다");
+            ? extraUi('translationPracticeFailed')
+            : extraUi('noPracticeConversation'));
         return;
       }
 
       if (untranslatedCount > 0) {
-        _showRoomEntryToast("$untranslatedCount개 줄은 번역이 안 돼 연습에서 빠졌습니다");
+        _showRoomEntryToast(extraUi('excludedUntranslated', {'count': '$untranslatedCount'}));
       }
 
       // 🧹 듀오만 맞장구를 걷어낸다. 저장된 대화는 그대로 두고 연습 재료만
@@ -4981,6 +4976,7 @@ RULES — follow exactly:
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     if (isLoadingRoom) {
       return const Scaffold(
           backgroundColor: Sv.canvas,
@@ -5017,7 +5013,7 @@ RULES — follow exactly:
               children: [
                 Padding(
                     padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-                    child: SvNav('PRACTICE · 5/5',
+                    child: SvNav('${extraUi('practice')} · 5/5',
                         backLabel: _surfaceCopy['chooseAgain'],
                         onBack: _backToStudySelect,
                         trailing: _buildStudyRoomPill())),
@@ -5142,11 +5138,11 @@ RULES — follow exactly:
     if (_voicePracticeOpen) return;
     final user = FirebaseAuth.instance.currentUser;
     if (user == null || user.isAnonymous) {
-      _showRoomEntryToast('회원 로그인 후 사용할 수 있습니다.');
+      _showRoomEntryToast(extraUi('practiceLogin'));
       return;
     }
     if (isBillingBusy || _activeDuoPeek || isLoadingRoom) {
-      _showRoomEntryToast('통화나 재생, 녹음을 종료한 뒤 다시 시도하세요.');
+      _showRoomEntryToast(extraUi('practiceBusy'));
       return;
     }
     _voicePracticeOpen = true;
@@ -5307,8 +5303,8 @@ RULES — follow exactly:
                     size: 28,
                   ),
             tooltip: isPracticeMode
-                ? "연습 종료"
-                : (_paidStudyAllowed ? "쉐도잉 연습 시작" : _studyAccess.gateLabel),
+                ? extraUi('endPractice')
+                : (_paidStudyAllowed ? extraUi('startShadowing') : _studyAccess.gateLabel),
             onPressed: _isEnteringPractice
                 ? null
                 : () {
@@ -6423,7 +6419,7 @@ RULES — follow exactly:
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SvNav('PRACTICE · 5/5',
+            SvNav('${extraUi('practice')} · 5/5',
                 onBack: _exitShadowing, trailing: _buildStudyRoomPill()),
             Sv.gap,
             Expanded(
@@ -6868,8 +6864,8 @@ RULES — follow exactly:
 
   String _practiceVoiceLabel(bool original) {
     final ko = Localizations.localeOf(context).languageCode == 'ko';
-    if (original) return ko ? '실제 상대 목소리' : 'Original voice';
-    return ko ? 'AI 목소리' : 'AI voice';
+    if (original) return extraUi('originalVoice');
+    return extraUi('aiVoice');
   }
 
   Widget _buildTurnPracticeScreen() {
@@ -6962,7 +6958,7 @@ RULES — follow exactly:
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
-                                isComplete ? "Practice 완료!" : "Practice",
+                                isComplete ? extraUi('practiceComplete') : extraUi('practice'),
                                 maxLines: 1,
                                 style: const TextStyle(
                                     color: Sv.muted,
@@ -9888,6 +9884,7 @@ class _BlinkingChevronState extends State<_BlinkingChevron>
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     return FadeTransition(
       opacity: Tween<double>(begin: 0.2, end: 1.0).animate(_controller),
       child: Icon(Icons.chevron_right_rounded, color: widget.color, size: 26),

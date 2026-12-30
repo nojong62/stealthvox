@@ -18,7 +18,7 @@ class DuoBuddyCopy {
   String hours(int n) => n <= 0 ? this['pushOff'] : fill('hoursN', {'n': '$n'});
 
   static DuoBuddyCopy forSystemLocale() =>
-      DuoBuddyCopy._(_copies[systemUiLanguageName().trim()] ?? _english);
+      DuoBuddyCopy._(_copies[appUiLanguageName().trim()] ?? _english);
 
   static const _english = <String, String>{
     'guestPostedPush':

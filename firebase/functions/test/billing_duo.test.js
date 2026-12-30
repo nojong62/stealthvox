@@ -212,3 +212,21 @@ test("private invite: reserved guest and away host cannot start billing", async 
   db.docs.set("duo_sessions/r1", {...db.docs.get("duo_sessions/r1"), privateInviteWaiting:false});
   assert.equal((await startDuo(db, "g")).ok, true);
 });
+
+test("private Duo billing requires the same admitted, confirmed and connected reservation on both sides", async () => {
+  const room = {hostUid:"h",partnerUid:"g",isDuoEnabled:true,isPartnerJoined:true,
+    privateHostOwner:"screen",privateHostReadyAt:1,privateReservationId:"lease",privatePendingGuestUid:"g",
+    privateAdmissionId:"lease",privateConfirmed:"lease",privateConnected:"lease",mode:"direct"};
+  for (const uid of ["h","g"]) {
+    const resolve = change => {
+      const db = new FakeDb({"duo_sessions/r":{...room,...change}});
+      return db.runTransaction(tx => duo.resolveDuo({tx,db,uid,roomId:"r",callerIsMember:true}));
+    };
+    for (const change of [{isPartnerJoined:false},{isDuoEnabled:false},{privateInviteWaiting:true},
+      {privateAdmissionId:"old"},{privateHostReadyAt:null},{privateReservationId:null},{privateConfirmed:null},{privateConnected:null},
+      {privateConnected:"old"},{privatePendingGuestUid:"other"},{ended_at:1}]) {
+      assert.equal((await resolve(change)).ok,false);
+    }
+    assert.equal((await resolve({})).ok,true);
+  }
+});

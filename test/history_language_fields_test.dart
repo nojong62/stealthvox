@@ -150,8 +150,10 @@ void main() {
     });
 
     test('만능통역 _myTarget', () {
-      expect(_read('lib/custom_code/widgets/routine_mode_duo.dart'),
-          contains(fallback));
+      final src = _read('lib/custom_code/widgets/routine_mode_duo.dart')
+          .replaceAll(RegExp(r'\s+'), ' ');
+      expect(src, contains('if (_pinnedTarget != null) return _pinnedTarget!;'));
+      expect(src, contains(fallback));
     });
   });
 }

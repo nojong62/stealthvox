@@ -1,3 +1,4 @@
+import '/custom_code/services/system_ui_language.dart';
 import '/custom_code/widgets/sv_design.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -18,6 +19,7 @@ import '../actions/billing_ticker.dart';
 class PracticeTarget {
   const PracticeTarget(this.text, this.load,
       {this.reading,
+      this.isLetter = false,
       this.valid,
       this.locale = "en-US",
       this.enableProsody = false,
@@ -25,6 +27,13 @@ class PracticeTarget {
   final String text;
   final Future<Uint8List?> Function() load;
   final String? reading;
+  final bool isLetter;
+  Map<String, dynamic> get assessmentFields => {
+        'reference': text,
+        'locale': locale,
+        'prosody': enableProsody && locale == 'en-US',
+        'letter': isLetter,
+      };
   final String locale;
   final bool enableProsody;
   final bool allowAssessment;
@@ -62,6 +71,7 @@ class PronunciationEntryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     return Padding(
       padding: const EdgeInsets.only(top: 18, bottom: 14),
       child: Material(
@@ -146,6 +156,7 @@ class PracticeBillingDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     return Tooltip(
       message: practiceUi(context, assessing ? 'processing' : 'free'),
       child: !assessing && lightSurface
@@ -201,8 +212,7 @@ class _PronunciationListState extends State<PronunciationList> {
       'it': 'Hangul',
       'nl': 'Hangul',
     };
-    return labels[View.of(context).platformDispatcher.locale.languageCode] ??
-        'Hangul';
+    return labels[appUiLanguageCode()] ?? 'Hangul';
   }
 
   @override
@@ -287,8 +297,7 @@ class _PronunciationListState extends State<PronunciationList> {
               final groupLabels = korean
                   ? (jsonDecode(snapshot.data![1]) as Map)['groups'] as Map
                   : const {};
-              final language =
-                  View.of(context).platformDispatcher.locale.languageCode;
+              final language = appUiLanguageCode();
               final labels =
                   (groupLabels[language] ?? groupLabels['en'] ?? {}) as Map;
               final assetDirectory = directory;
@@ -310,10 +319,8 @@ class _PronunciationListState extends State<PronunciationList> {
                           row['text'], () => _asset(row['id'], assetDirectory),
                           locale: locale,
                           enableProsody: !korean && kind != 'letter',
-                          reading: row['reading'] ??
-                              (!korean && kind == 'letter'
-                                  ? '영어 글자 이름 한 개'
-                                  : null));
+                          isLetter: !korean && kind == 'letter',
+                          reading: row['reading']);
                       final card = Card(
                         margin: const EdgeInsets.only(bottom: 7),
                         elevation: 0,
@@ -389,6 +396,7 @@ class PracticeScoreBreakdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     return Wrap(
       spacing: 16,
       runSpacing: 8,
@@ -430,6 +438,7 @@ class PracticePhonemeBreakdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     final rows = <({String word, List<Map> phonemes})>[];
     final words = scores['words'];
     if (words is List) {
@@ -560,7 +569,6 @@ class _SoundScore extends StatelessWidget {
 
 Future<void> showEnglishSoundGuide(
     BuildContext context, EnglishPhonemeGuide guide) async {
-  final language = View.of(context).platformDispatcher.locale.languageCode;
   await showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -572,7 +580,7 @@ Future<void> showEnglishSoundGuide(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(guide.instruction(language),
+              Text(guide.instruction(appUiCodeOf(ctx)),
                   style: const TextStyle(fontSize: 15, height: 1.5)),
               const SizedBox(height: 18),
               Text(practiceUi(ctx, 'focusPractice'),
@@ -896,10 +904,7 @@ class _SheetState extends State<_Sheet> {
               options:
                   HttpsCallableOptions(timeout: const Duration(seconds: 65)))
           .call<Map<String, dynamic>>({
-        'reference': item.text,
-        'locale': item.locale,
-        'prosody': item.enableProsody && item.locale == 'en-US',
-        'letter': item.reading == '영어 글자 이름 한 개',
+        ...item.assessmentFields,
         'wav': base64Encode(audio),
         'requestId': evaluationRequestId,
         'billingVersion': 2,
@@ -1193,144 +1198,143 @@ class _SheetState extends State<_Sheet> {
       ]);
 
   @override
-  Widget build(BuildContext context) => PopScope<void>(
-      canPop: !evaluating,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) release();
-      },
-      child: SafeArea(
-          top: false,
-          child: ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
-              children: [
-                Center(
-                    child: Container(
-                        width: 36,
-                        height: 4,
-                        decoration: BoxDecoration(
-                            color: Sv.line,
-                            borderRadius: BorderRadius.circular(4)))),
-                const SizedBox(height: 4),
-                Row(children: [
-                  Expanded(
-                      child: Text(t('title'),
-                          style: const TextStyle(
-                              color: _ink,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -.4))),
-                  PracticeBillingDot(
-                    assessing: evaluating,
-                    lightSurface: true,
-                  ),
-                  CloseButton(
-                      color: _muted,
-                      onPressed: evaluating
-                          ? null
-                          : () {
-                              cancel();
-                              Navigator.pop(context);
-                            }),
-                ]),
-                if (widget.study && widget.targets.length != 1)
-                  DropdownButton<PracticeTarget>(
-                      isExpanded: true,
-                      value: target,
-                      hint:
-                          Text(widget.targets.isEmpty ? t('empty') : t('pick')),
-                      items: widget.targets
-                          .map((item) => DropdownMenuItem(
-                              value: item,
-                              child: Text(item.text,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis)))
-                          .toList(),
-                      onTap: cancel,
-                      onChanged: evaluating
-                          ? null
-                          : (item) {
-                              cancel();
-                              setState(() {
-                                if (item != target) {
-                                  take = null;
-                                  evaluationRequestId = null;
-                                  evaluationResult = null;
-                                }
-                                target = item;
-                              });
-                            }),
-                if (target != null) ...[
+  Widget build(BuildContext context) {
+    appUiCodeOf(context);
+    return PopScope<void>(
+        canPop: !evaluating,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) release();
+        },
+        child: SafeArea(
+            top: false,
+            child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+                children: [
+                  Center(
+                      child: Container(
+                          width: 36,
+                          height: 4,
+                          decoration: BoxDecoration(
+                              color: Sv.line,
+                              borderRadius: BorderRadius.circular(4)))),
                   const SizedBox(height: 4),
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: Sv.card(),
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                              width: 23,
-                              height: 3,
-                              decoration: BoxDecoration(
-                                  color: _teal,
-                                  borderRadius: BorderRadius.circular(3))),
-                          const SizedBox(height: 10),
-                          Text(target!.text,
-                              style: TextStyle(
-                                  color: Sv.ink,
-                                  fontSize:
-                                      target!.text.contains(' ') ? 24 : 32,
-                                  height: 1.45,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -.35)),
-                          if (target!.reading != null &&
-                              (target!.reading == '영어 글자 이름 한 개' ||
-                                  View.of(context)
-                                          .platformDispatcher
-                                          .locale
-                                          .languageCode ==
-                                      'ko'))
-                            Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: Text(
-                                    target!.reading == '영어 글자 이름 한 개'
-                                        ? t('letter')
-                                        : target!.reading!,
-                                    style: const TextStyle(
-                                        color: Sv.muted, fontSize: 13))),
-                        ]),
-                  ),
-                  const SizedBox(height: 14),
-                  controls(),
-                  if (busy && !recording && !evaluating)
-                    TextButton(
-                        onPressed: cancel,
-                        child: Text(t('cancel'),
-                            style:
-                                const TextStyle(color: _green, fontSize: 13))),
-                  if (message.isNotEmpty && !busy)
-                    Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                            message.startsWith('charged:')
-                                ? t('charged')
-                                    .replaceAll('{n}', message.split(':').last)
-                                : t(message),
-                            textAlign: TextAlign.center,
-                            style:
-                                const TextStyle(color: _muted, fontSize: 13))),
-                  const SizedBox(height: 14),
-                  const Divider(color: _line, height: 1),
-                  const SizedBox(height: 10),
-                  Text(
-                      t(target?.allowAssessment == false
-                          ? 'free'
-                          : target?.locale.isEmpty == true
-                              ? 'unsupportedAssessment'
-                              : 'notice'),
-                      textAlign: TextAlign.start,
-                      style: const TextStyle(
-                          color: _muted, fontSize: 12, height: 1.42)),
-                ],
-              ])));
+                  Row(children: [
+                    Expanded(
+                        child: Text(t('title'),
+                            style: const TextStyle(
+                                color: _ink,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -.4))),
+                    PracticeBillingDot(
+                      assessing: evaluating,
+                      lightSurface: true,
+                    ),
+                    CloseButton(
+                        color: _muted,
+                        onPressed: evaluating
+                            ? null
+                            : () {
+                                cancel();
+                                Navigator.pop(context);
+                              }),
+                  ]),
+                  if (widget.study && widget.targets.length != 1)
+                    DropdownButton<PracticeTarget>(
+                        isExpanded: true,
+                        value: target,
+                        hint: Text(
+                            widget.targets.isEmpty ? t('empty') : t('pick')),
+                        items: widget.targets
+                            .map((item) => DropdownMenuItem(
+                                value: item,
+                                child: Text(item.text,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis)))
+                            .toList(),
+                        onTap: cancel,
+                        onChanged: evaluating
+                            ? null
+                            : (item) {
+                                cancel();
+                                setState(() {
+                                  if (item != target) {
+                                    take = null;
+                                    evaluationRequestId = null;
+                                    evaluationResult = null;
+                                  }
+                                  target = item;
+                                });
+                              }),
+                  if (target != null) ...[
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: Sv.card(),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                                width: 23,
+                                height: 3,
+                                decoration: BoxDecoration(
+                                    color: _teal,
+                                    borderRadius: BorderRadius.circular(3))),
+                            const SizedBox(height: 10),
+                            Text(target!.text,
+                                style: TextStyle(
+                                    color: Sv.ink,
+                                    fontSize:
+                                        target!.text.contains(' ') ? 24 : 32,
+                                    height: 1.45,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -.35)),
+                            if (target!.isLetter ||
+                                (target!.reading != null &&
+                                    appUiLanguageCode() == 'ko'))
+                              Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Text(
+                                      target!.isLetter
+                                          ? t('letter')
+                                          : target!.reading!,
+                                      style: const TextStyle(
+                                          color: Sv.muted, fontSize: 13))),
+                          ]),
+                    ),
+                    const SizedBox(height: 14),
+                    controls(),
+                    if (busy && !recording && !evaluating)
+                      TextButton(
+                          onPressed: cancel,
+                          child: Text(t('cancel'),
+                              style: const TextStyle(
+                                  color: _green, fontSize: 13))),
+                    if (message.isNotEmpty && !busy)
+                      Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                              message.startsWith('charged:')
+                                  ? t('charged').replaceAll(
+                                      '{n}', message.split(':').last)
+                                  : t(message),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                  color: _muted, fontSize: 13))),
+                    const SizedBox(height: 14),
+                    const Divider(color: _line, height: 1),
+                    const SizedBox(height: 10),
+                    Text(
+                        t(target?.allowAssessment == false
+                            ? 'free'
+                            : target?.locale.isEmpty == true
+                                ? 'unsupportedAssessment'
+                                : 'notice'),
+                        textAlign: TextAlign.start,
+                        style: const TextStyle(
+                            color: _muted, fontSize: 12, height: 1.42)),
+                  ],
+                ])));
+  }
 }

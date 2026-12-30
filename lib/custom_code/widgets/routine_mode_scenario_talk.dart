@@ -1301,6 +1301,7 @@ $finalLanguageRule''';
 
   @override
   void dispose() {
+    FFAppState().invalidateLanguageDetection();
     _isDisposing = true;
     // 💾 24시간·200MB·40MB는 근거 있는 값이 아니라 보호용 출발점이다.
     //   이 줄이 쌓여야 실제 값으로 바꿀 수 있다.
@@ -5109,6 +5110,7 @@ $finalLanguageRule''';
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     final bottomPad = MediaQuery.of(context).viewPadding.bottom == 0
         ? 24.0
         : MediaQuery.of(context).viewPadding.bottom + 8.0;
@@ -5251,9 +5253,7 @@ $finalLanguageRule''';
       primary: !_freeTalk
           ? ListeningStepSwitch(
               step: _listeningStep,
-              replyLanguage: _listeningStep == ListeningStep.step1
-                  ? _targetLangName()
-                  : _nativeLangName(),
+              replyLanguage: _spokenLangName(),
               enabled: listeningStep2Available(
                 nativeLang: _nativeLangName(),
                 targetLang: _targetLangName(),

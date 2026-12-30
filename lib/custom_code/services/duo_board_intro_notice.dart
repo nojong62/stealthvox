@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'duo_invite_localization.dart';
 import 'system_ui_language.dart';
 
@@ -22,7 +21,7 @@ class DuoBoardIntroNoticeCopy {
   final String promoBody;
 
   static DuoBoardIntroNoticeCopy forSystemLocale() => forLanguageCode(
-        PlatformDispatcher.instance.locale.languageCode,
+        appUiLanguageCode(),
       );
 
   static DuoBoardIntroNoticeCopy forLanguageCode(String languageCode) =>
@@ -162,7 +161,7 @@ class DuoBoardGuidePageCopy {
   DuoBoardGuidePageCopy._();
 
   static Map<String, String> forSystemLocale() =>
-      forLanguageCode(PlatformDispatcher.instance.locale.languageCode);
+      forLanguageCode(appUiLanguageCode());
 
   static Map<String, String> forLanguageCode(String languageCode) {
     final code = languageCode.trim().toLowerCase();
@@ -415,7 +414,7 @@ class IntroWelcomePageCopy {
   IntroWelcomePageCopy._();
 
   static Map<String, String> forSystemLocale() =>
-      forLanguageCode(PlatformDispatcher.instance.locale.languageCode);
+      forLanguageCode(appUiLanguageCode());
 
   static Map<String, String> forLanguageCode(String code) =>
       _copies[code.toLowerCase()] ?? _copies['en']!;
@@ -645,7 +644,7 @@ class StudyTrialGuideCopy {
   StudyTrialGuideCopy._();
 
   static Map<String, String> forSystemLocale() {
-    final code = PlatformDispatcher.instance.locale.languageCode.toLowerCase();
+    final code = appUiLanguageCode().toLowerCase();
     return _copies[code] ?? _copies['en']!;
   }
 
@@ -884,7 +883,7 @@ class StudyTrialGuideCopy {
 class IntroTaglinePitchCopy {
   static List<String> forSystemLocale(int index) {
     final locale =
-        PlatformDispatcher.instance.locale.languageCode.toLowerCase();
+        appUiLanguageCode().toLowerCase();
     final pitches = _pitches[locale] ?? _pitches['en']!;
     return pitches[index % pitches.length];
   }

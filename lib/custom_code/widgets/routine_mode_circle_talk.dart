@@ -1,3 +1,4 @@
+import '/custom_code/services/extra_ui_copy.dart';
 import '/custom_code/widgets/sv_design.dart';
 import 'sv_talk.dart';
 import '/custom_code/services/taste_trial.dart';
@@ -1532,6 +1533,7 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
 
   @override
   void dispose() {
+    FFAppState().invalidateLanguageDetection();
     _debugSttInject?.cancel();
     _continuationPulse.dispose();
     // 🧹 [DISPOSE-GUARD] dispose 중에는 setState가 금지된다(위젯이 이미 defunct).
@@ -6619,6 +6621,7 @@ $userFixPolicy$finalLanguageRule''';
   // ====================================================================
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     final bottomPad = MediaQuery.of(context).viewPadding.bottom == 0
         ? 24.0
         : MediaQuery.of(context).viewPadding.bottom + 8.0;
@@ -6817,7 +6820,7 @@ $userFixPolicy$finalLanguageRule''';
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => _sendAuthorLine(),
               decoration: InputDecoration(
-                hintText: '유저 대사 (짧게)',
+                hintText: extraUi('shortUserLine'),
                 hintStyle: const TextStyle(color: Sv.muted),
                 isDense: true,
                 filled: true,
@@ -6845,9 +6848,7 @@ $userFixPolicy$finalLanguageRule''';
       primary: !_freeTalk && widget.aiBoardSession == null
           ? ListeningStepSwitch(
               step: _listeningStep,
-              replyLanguage: _listeningStep == ListeningStep.step1
-                  ? _targetLangName()
-                  : _nativeLangName(),
+              replyLanguage: _spokenLangName(),
               enabled: listeningStep2Available(
                 nativeLang: _nativeLangName(),
                 targetLang: _targetLangName(),

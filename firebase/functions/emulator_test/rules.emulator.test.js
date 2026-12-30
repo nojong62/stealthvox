@@ -183,3 +183,106 @@ test("private invite: waiting reservation is atomic and cannot activate billing 
   assert.equal(await clientPatch(outsider,path,join(outsider),joinMask),403);
   assert.equal(await clientPatch(guest,path,join(guest),joinMask),200);
 });
+
+test("private lease serializes contenders, expires readiness and protects ownership", async () => {
+  const path = "duo_sessions/private_lease_v2";
+  const ref = db.doc(path);
+  const until = new Date(Date.now() + 1700000);
+  const str = stringValue => ({stringValue});
+  const bool = booleanValue => ({booleanValue});
+  const time = date => ({timestampValue: date.toISOString()});
+  const patch = (uid, fields, deleted = []) =>
+    clientPatch(uid, path, fields, [...Object.keys(fields), ...deleted]);
+  const host = "leaseHost";
+  await ref.set({hostUid: host, hostLang: "Korean", hostTargetLang: "English",
+    voice_tier: "basic", mode: "interpreter", isDuoEnabled: true, isPartnerJoined: false});
+  assert.equal(await patch(host, {privateInviteExpiresAt: time(until), privateHostOwner: str("screen"),
+    privateInviteWaiting: bool(true)}), 200);
+  assert.equal(await patch(host, {privateInviteExpiresAt: time(new Date(+until+1000))}), 403);
+  assert.equal(await patch(host, {}, ["privateInviteExpiresAt"]), 403);
+  for (const field of ["hostLang","hostTargetLang","voice_tier","mode"]) {
+    assert.equal(await patch(host, {[field]: str("changed")}), 403);
+  }
+  const reserve = uid => patch(uid, {privateReservationId: str(uid.repeat(20)),
+    privatePendingGuestUid: str(uid), privatePendingGuestUntil: time(until)});
+  const results = await Promise.all(["a","b"].map(reserve));
+  assert.deepEqual([...results].sort(), [200,403]);
+  const uid = results[0] === 200 ? "a" : "b";
+  const other = uid === "a" ? "b" : "a";
+  const id = uid.repeat(20);
+  const join = token => patch(uid, {partnerUid: str(uid), isPartnerJoined: bool(true),
+    privateAdmissionId: str(token), partnerIsMember: bool(true), partnerLang: str("English"),
+    partnerInterpreterCallablePcV2: bool(false), partnerSameOriginDirectV1: bool(true)});
+  assert.equal(await join(id),403);
+  assert.equal(await patch(uid,{privateHostOwner:str("other")}),403);
+  assert.equal(await patch(host,{privateInviteWaiting:bool(false),privateHostReadyAt:time(new Date(Date.now()+50000))}),403);
+  await ref.update({privateInviteWaiting:false,privateHostReadyAt:new Date(Date.now()-60000)});
+  assert.equal(await join(id),403);
+  await ref.update({privateHostReadyAt:new Date()});
+  assert.equal(await join(other.repeat(20)),403);
+  assert.equal(await join(id),200);
+  const release = caller => patch(caller,{privateInviteWaiting:bool(true),isPartnerJoined:bool(false)},
+    ["privatePendingGuestUid","privatePendingGuestUntil","privateReservationId","privateHostReadyAt",
+     "privateConfirmed","privateAdmissionId","partnerUid"]);
+  assert.equal(await release(other),403);
+  assert.equal(await patch(host,{privateConfirmed:str(id)}),403);
+  assert.equal(await patch(uid,{privateConnected:str(id)}),403);
+  assert.equal(await release(uid),200);
+  assert.equal(await reserve(other),200);
+  assert.equal(await release(uid),403);
+  assert.equal((await ref.get()).get("privatePendingGuestUid"),other);
+  await ref.update({privateInviteExpiresAt:new Date(Date.now()-1000)});
+  assert.equal(await patch(other,{partnerUid:str(other),isPartnerJoined:bool(true)}),403);
+});
+
+test("foreground server-time grant, separate connection and legacy seat compatibility", async () => {
+  const host = "grantHost", guest = "grantGuest";
+  for (const legacy of [false, true]) {
+    const path = "duo_sessions/foreground_" + legacy;
+    const ref = db.doc(path);
+    const id = "N".repeat(20);
+    const value = stringValue => ({stringValue});
+    const patch = (uid, fields) => clientPatch(uid, path, fields, Object.keys(fields));
+    const until = new Date(Date.now()+1700000);
+    await ref.set({hostUid:host, isDuoEnabled:true, isPartnerJoined:false,
+      privateHostOwner:"screen", privateInviteExpiresAt:until, privateInviteWaiting:true});
+    assert.equal(await patch(guest, {
+      privatePendingGuestUid:value(guest), privatePendingGuestUntil:{timestampValue:until.toISOString()},
+      ...(!legacy && {privateReservationId:value(id)}),
+    }),200);
+    const commit = uid => fetch('http://' + HOST + '/v1/projects/' + PROJECT + '/databases/(default)/documents:commit', {
+      method:"POST",headers:{Authorization:'Bearer ' + jwtFor(uid),"Content-Type":"application/json"},
+      body:JSON.stringify({writes:[{
+        update:{name:'projects/' + PROJECT + '/databases/(default)/documents/' + path,
+          fields:{privateInviteWaiting:{booleanValue:false}}},
+        updateMask:{fieldPaths:["privateInviteWaiting"]},
+        updateTransforms:[{fieldPath:"privateHostReadyAt",setToServerValue:"REQUEST_TIME"}],
+      }]}),
+    });
+    assert.equal((await commit(guest)).status,403);
+    assert.equal((await commit(host)).status,200);
+    assert.equal(await patch(guest,{partnerUid:value(guest),isPartnerJoined:{booleanValue:true},
+        ...(!legacy && {privateAdmissionId:value(id)})}),200);
+    if (!legacy) {
+      assert.equal(await patch(guest,{privateConfirmed:value(id)}),200);
+      assert.equal(await patch(host,{privateConnected:value(id)}),403);
+      assert.equal(await patch(guest,{privateConnected:value(id)}),200);
+    }
+    assert.equal(await patch(guest,{isPartnerJoined:{booleanValue:false}}),200);
+  }
+});
+
+test("legacy unoccupied host may re-share during mixed-version rollout; leased host cannot renew", async () => {
+  const host = "legacyShareHost", guest = "legacyShareGuest";
+  const path = "duo_sessions/legacy_re_share";
+  const ref = db.doc(path);
+  const expiry = new Date(Date.now()+1200000);
+  const fresh = new Date(Date.now()+1700000);
+  const fields = {privateInviteExpiresAt:{timestampValue:fresh.toISOString()},privateInviteWaiting:{booleanValue:false}};
+  await ref.set({hostUid:host, isDuoEnabled:true, isPartnerJoined:false, privateInviteWaiting:true, privateInviteExpiresAt:expiry});
+  assert.equal(await clientPatch(guest,path,fields,Object.keys(fields)),403);
+  assert.equal(await clientPatch(host,path,fields,Object.keys(fields)),200);
+  await ref.update({privateHostOwner:"newHostOwner"});
+  const renew = {privateInviteExpiresAt:{timestampValue:new Date(Date.now()+1750000).toISOString()}};
+  assert.equal(await clientPatch(host,path,renew,Object.keys(renew)),403);
+});

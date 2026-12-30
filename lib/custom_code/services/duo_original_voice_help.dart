@@ -7,7 +7,7 @@ class DuoOriginalVoiceHelp {
   final String answer;
 
   static DuoOriginalVoiceHelp forSystemLocale() =>
-      forLanguage(systemUiLanguageName());
+      forLanguage(appUiLanguageName());
 
   static DuoOriginalVoiceHelp forLanguage(String language) =>
       _copies[language] ?? _copies['English']!;

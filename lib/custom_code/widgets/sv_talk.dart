@@ -1,3 +1,4 @@
+import '/custom_code/services/extra_ui_copy.dart';
 import 'package:flutter/material.dart';
 import '../actions/billing_ticker.dart';
 import '../services/lang_icon_painter.dart';
@@ -17,6 +18,7 @@ class SvTalkHeader extends StatelessWidget {
   final bool listening, responding;
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     // Conversation settings are selected before entering the room.
     // Keep only the topic as one compact line; speech gets the remaining space.
     final label = topic.isEmpty ? title : topic;
@@ -84,7 +86,7 @@ class SvTrialAuthorToggle extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
         constraints: const BoxConstraints.tightFor(width: 40, height: 48),
         padding: EdgeInsets.zero,
-        tooltip: '체험 제작',
+        tooltip: extraUi('trialAuthor'),
         onPressed: onTap,
         isSelected: active,
         icon: const Icon(Icons.edit_note_rounded, color: Sv.muted, size: 24),

@@ -1,3 +1,4 @@
+import '/custom_code/services/system_ui_language.dart';
 import 'package:flutter/material.dart';
 import '/backend/backend.dart';
 import '/backend/schema/structs/index.dart';
@@ -17,6 +18,8 @@ class FFAppState extends ChangeNotifier {
 
   static void reset() {
     _instance = FFAppState._internal();
+    AppUiLanguage.instance.setGuestConversationLanguage(null);
+    AppUiLanguage.instance.setConversationLanguage('');
   }
 
   Future initializePersistedState() async {
@@ -89,6 +92,12 @@ class FFAppState extends ChangeNotifier {
       _lastAuthProvider =
           prefs.getString('ff_lastAuthProvider') ?? _lastAuthProvider;
     });
+    _uiChoice = prefs.getString(uiChoiceKey) ?? '';
+    // The old schema seeded Chat Lang automatically. It cannot distinguish an
+    // actual user choice. Preserve the stored speech/learning preferences and
+    // wait for the next explicit selection or Enter instead of guessing.
+    _uiOtherDetected = false;
+    _syncConversationUiLanguage();
   }
 
   void update(VoidCallback callback) {
@@ -225,6 +234,53 @@ class FFAppState extends ChangeNotifier {
   /// 않은 상태이다.
   /// 로비 진입 전에는 Select로 보이고, 사용자가 고른 값은 보존된다.
   String _chatLang = '';
+  String _uiOwner = 'guest';
+  String get uiChoiceKey => 'ff_uiConversation.$_uiOwner';
+  String _uiChoice = '';
+  bool _uiOtherDetected = false;
+  bool get uiConversationConfirmed => _uiChoice.isNotEmpty;
+  int _languageGeneration = 0;
+  int get languageGeneration => _languageGeneration;
+  void invalidateLanguageDetection() {
+    _languageGeneration++;
+  }
+
+  // Never infer a UI selection from legacy device-wide speech preferences.
+  void bindUiAccount(String? uid, {bool anonymous = false}) {
+    final owner = uid == null || uid.isEmpty
+        ? 'guest'
+        : '${anonymous ? 'guest' : 'member'}.$uid';
+    if (_uiOwner == owner) return;
+    _uiOwner = owner;
+    invalidateLanguageDetection();
+    _uiChoice = prefs.getString(uiChoiceKey) ?? '';
+    _uiOtherDetected = false;
+    _syncConversationUiLanguage();
+  }
+
+  String get uiConversationLanguage {
+    if (_uiChoice != kOtherChatLanguage) return _uiChoice;
+    return _uiOtherDetected && _otherChatLang.isNotEmpty
+        ? _otherChatLang
+        : kOtherChatLanguage;
+  }
+
+  void _syncConversationUiLanguage() =>
+      AppUiLanguage.instance.setConversationLanguage(uiConversationLanguage);
+
+  void confirmConversationUiLanguage({bool resetOtherDetection = false}) {
+    if (_chatLang.trim().isEmpty) return;
+    invalidateLanguageDetection();
+    _uiChoice = _chatLang;
+    if (resetOtherDetection) _uiOtherDetected = false;
+    prefs.setString(uiChoiceKey, _uiChoice);
+    _syncConversationUiLanguage();
+  }
+
+  void selectConversationLanguage(String value) {
+    chatLang = value;
+    confirmConversationUiLanguage(resetOtherDetection: true);
+  }
 
   /// 실제로 말하는 언어 이름. 로비에서 "기타 언어"(`'Other'`)를 골랐으면
   /// 첫 마디에서 판정해 둔 언어(없으면 폰 시스템 언어로 짐작)를 돌려준다
@@ -240,8 +296,11 @@ class FFAppState extends ChangeNotifier {
   /// 로비에 저장된 값 그대로(`'Other'` 포함).
   String get chatLangRaw => _chatLang;
   set chatLang(String value) {
+    invalidateLanguageDetection();
+    if (_chatLang != value) _uiOtherDetected = false;
     _chatLang = value;
     prefs.setString('ff_chatLang', value);
+    _syncConversationUiLanguage();
   }
 
   /// 🌍 [OTHER-LANG] "기타 언어"로 판정된 실제 언어(영문 이름·ISO 코드).
@@ -249,7 +308,10 @@ class FFAppState extends ChangeNotifier {
   String get otherChatLang => _otherChatLang;
   set otherChatLang(String value) {
     _otherChatLang = value;
+    _uiOtherDetected =
+        _chatLang == kOtherChatLanguage && value.trim().isNotEmpty;
     prefs.setString('ff_otherChatLang', value);
+    _syncConversationUiLanguage();
   }
 
   String _otherChatLangCode = '';

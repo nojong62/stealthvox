@@ -1,3 +1,4 @@
+import '/custom_code/services/system_ui_language.dart';
 // lib/components/social_login_modal.dart
 //
 // Account creation/login modal shown before purchases for anonymous users.
@@ -24,7 +25,7 @@ class SocialLoginModal extends StatefulWidget {
 }
 
 class _SocialLoginModalState extends State<SocialLoginModal> {
-  OriginSurfaceCopy get _copy => OriginSurfaceCopy.forSystemLocale();
+  OriginSurfaceCopy get _copy => OriginSurfaceCopy.forLanguage(systemUiLanguageName());
   bool _isLoading = false;
   bool _showEmailForm = false;
   bool _isSignUp = false;

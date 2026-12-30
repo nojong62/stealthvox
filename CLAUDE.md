@@ -39,3 +39,12 @@
 - Preserve user data: verify matching signing certificates before updates; never uninstall or clear data as a workaround. Use Play internal testing for Play-signed installations.
 ## Android build artifact cleanup
 - After a verified APK/AAB build and installation/upload, immediately clean confirmed intermediate build outputs and duplicated artifacts; retain only the latest deliverable, released rollback artifacts, source, signing files and shared SDK/dependency caches. Never clean during an active build. Verify exact paths and report reclaimed space.
+
+## 화면 언어 정책 (2026-12-31, 다음 빌드)
+- 로그인 전과 대화언어 선택 전: 휴대폰 시스템 언어.
+- 설정된 대화언어가 있으면 회원·비회원 모두 메뉴, 버튼, 설명, FAQ, 팝업을 대화언어로 표시하고 변경 즉시 반영. 로그아웃하여 인트로로 돌아오면 시스템 언어로 복원.
+- 지원 UI 언어 12개 밖이면 영어로 표시. 배울 언어·대화 내용·음성·전사·학습 자료의 실제 언어는 UI 언어 변경으로 바꾸지 않는다.
+- 신규 UI 문구는 공통 번역 키를 사용하고 12개 언어를 함께 작성한다. 고정된 한/영 UI 문구 및 기존 두 언어 조건문을 검토한다.
+- 커밋·푸시·병합 및 APK/AAB는 검증 후 별도 사용자 승인까지 보류.
+- 기존 버전에는 자동 기본값과 사용자의 명시적 선택을 구별하는 저장값이 없어 기존 설정의 실제 대화·학습 값은 보존하고 다음 언어 선택 또는 입장 버튼 확인 때부터 화면 언어를 적용한다.
+- 원음 저장 동의 서버는 기존 ko/en의 동의 원문 기록만 허용한다. 기타 지원 언어에서는 해당 언어의 설명과 서버에 기록되는 동의 원문을 함께 표시하며 기존 계약을 변경하지 않는다.

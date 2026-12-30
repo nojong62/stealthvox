@@ -80,7 +80,7 @@ void main() {
       expect(history, isNot(contains('"ESSAY"')));
       expect(history, isNot(contains('"CLEAR & EASY"')));
       expect(history, isNot(contains('"NATURAL & SHARP"')));
-      expect(history, contains('"Practice"'));
+      expect(history, contains("isComplete ? extraUi('practiceComplete') : extraUi('practice')"));
     });
 
     test('MY STORY 카드는 글을 미리 보여 준다', () {

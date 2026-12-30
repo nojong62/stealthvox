@@ -110,12 +110,14 @@ class DuoBoardHostMatch {
     required this.requestId,
     required this.historyPath,
     this.privateInvite = false,
+    this.hostReservation,
   });
 
   final String roomId;
   final String requestId;
   final String historyPath;
   final bool privateInvite;
+  final String? hostReservation;
 }
 
 /// 보낸 요청 한 건. 초대자 앱이 꺼져 있으면 알림으로 불러서 더 오래 기다린다.

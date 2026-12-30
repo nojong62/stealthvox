@@ -1,3 +1,6 @@
+import '../services/private_duo_lease.dart';
+import '/custom_code/services/duo_original_voice_help.dart';
+import '/custom_code/services/extra_ui_copy.dart';
 import '/custom_code/widgets/sv_design.dart';
 import '/custom_code/services/ai_duo_reply_transport.dart';
 import '/custom_code/services/openai_connection_pool.dart';
@@ -741,7 +744,7 @@ Map<String, String> modePickerTextFor(String originLang) =>
     kModePickerText[_kModePickerFallbackLang]!;
 
 Map<String, String> modePickerTextForSystemUi() =>
-    modePickerTextFor(systemUiLanguageName());
+    modePickerTextFor(appUiLanguageName());
 
 // 'alloy'는 Gateway가 여자로 읽는다. 같은 소리를 중립 ID로 적었다(2026-11-25).
 const String kInterpreterPartnerTtsVoice = kVoiceFemale;
@@ -811,6 +814,7 @@ class RoutineModeDuo extends StatefulWidget {
     this.height,
     this.roomId,
     this.hostRoomId,
+    this.hostReservation,
     this.hostHistoryPath,
     this.aiBoardSession,
   });
@@ -820,6 +824,7 @@ class RoutineModeDuo extends StatefulWidget {
   final String? roomId;
   final String? hostRoomId;
   final String? hostHistoryPath;
+  final String? hostReservation;
 
   @override
   State<RoutineModeDuo> createState() => _RoutineModeDuoState();
@@ -1216,8 +1221,38 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   bool _boardGuestLanguagesConfirmed = false;
   String? _pendingJoinRoomId;
   DateTime? _privateInviteExpiry;
+  String? _pinnedChat, _pinnedNative, _pinnedTarget;
+  bool get _roomOther => _pinnedChat == null
+      ? isOtherChatLanguageSelected
+      : _pinnedChat == kOtherChatLanguage;
+  bool _restoring = false;
+  bool _disposed = false;
+  bool _foreground = true;
+  late final String _attemptId =
+      FirebaseFirestore.instance.collection('duo_sessions').doc().id;
+  bool get _alive =>
+      mounted &&
+      !_disposed &&
+      !_isExiting &&
+      _exitFlow == null &&
+      _myUid.isNotEmpty &&
+      FirebaseAuth.instance.currentUser?.uid == _myUid;
+  void _pinHost(Map<String, dynamic> data) {
+    final settings = InvitedHostSettings.fromRoom(data,
+        currentNative: FFAppState().chatLang,
+        currentTarget: FFAppState().targetLang);
+    _pinnedChat = settings.chat;
+    _pinnedNative = settings.native;
+    _pinnedTarget = settings.target;
+    if (settings.tier != null && _iAmMember) {
+      VoiceTierSession.activate(parseVoiceTier(settings.tier),
+          reason: 'private_host_restore');
+    }
+  }
+
   Future<bool> _privateHostUpdate = Future<bool>.value(true);
   bool _privateGuestWaiting = false;
+  bool _guestRoomRead = false;
   bool _privateGuestInvite = false;
   bool _privateGuestAdmitted = false;
 
@@ -1451,6 +1486,59 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   }
 
   /// 몫이 바뀔 때마다 다시 불러도 된다(배율만 갈아 끼운다).
+  bool _guestBalanceReady = false;
+  bool _peerConnected = true;
+  bool _publishingConnection = false;
+  bool _publishedConnection = false;
+  bool get _transportReady => _isDirectMode
+      ? _relayConnected && _partnerRelayConnected && _micActive
+      : _interpDataOpen && _interpCaptureLive;
+
+  void _maybeBillConnected() {
+    if (!_alive ||
+        _isAiDuo ||
+        !_isPartnerOnline ||
+        !_transportReady ||
+        !_peerConnected ||
+        (!_amIHost && !_guestBalanceReady) ||
+        _billingStarted) return;
+    if (_leasedGuest && !_publishedConnection) {
+      if (!_publishingConnection) unawaited(_publishConnection());
+      return;
+    }
+    if (!_amIHost &&
+        _myPayShare == DuoPayShare.own &&
+        FFAppState().hasConfirmedZeroTime) {
+      unawaited(_reportPartnerBalanceEmpty('join_zero_balance'));
+      return;
+    }
+    _startDuoBilling();
+  }
+
+  Future<void> _publishConnection() async {
+    _publishingConnection = true;
+    final ref = _duoSessionRef!;
+    try {
+      await FirebaseFirestore.instance.runTransaction((tx) async {
+        final data = (await tx.get(ref)).data() as Map<String, dynamic>?;
+        if (!_alive ||
+            !_transportReady ||
+            data == null ||
+            !PrivateDuoLease.owns(data, _myUid, _attemptId) ||
+            data['privateConfirmed'] != _attemptId ||
+            data['isPartnerJoined'] != true ||
+            data['isDuoEnabled'] != true) throw StateError('Disconnected');
+        tx.update(ref, {'privateConnected': _attemptId});
+      });
+      _publishedConnection = true;
+      _maybeBillConnected();
+    } catch (_) {
+      if (_alive) unawaited(_handleAutoSaveAndExit('connection_unconfirmed'));
+    } finally {
+      _publishingConnection = false;
+    }
+  }
+
   void _startDuoBilling() {
     if (_useServerDuoBilling) {
       _startDuoBillingServer();
@@ -1532,6 +1620,13 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   /// 게스트가 듣는 방 문서. 초대자가 대신 내기로 하면 내 차감을 멈춘다.
   void _onGuestSessionDoc(Map<String, dynamic> data) {
     if (_amIHost) return;
+    if (_leasedGuest &&
+        (data['isDuoEnabled'] != true ||
+            data['isPartnerJoined'] != true ||
+            !PrivateDuoLease.owns(data, _myUid, _attemptId))) {
+      unawaited(_handleAutoSaveAndExit('private_seat_lost'));
+      return;
+    }
     if (_useServerDuoBilling) {
       // 서버 전용 칸(hostCoversPartnerServer)만 본다. 서버가 내 세션을 닫아 준다.
       if (data['hostCoversPartnerServer'] == true && !_hostCoversPartner) {
@@ -1554,29 +1649,34 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   void _notifyNonMemberHostPay() {
     if (_nonMemberHostNoticeShown || !mounted) return;
     _nonMemberHostNoticeShown = true;
-    final copy = DuoInviteCopy.forSystemLocale();
     _lgDuo('[DUO-PAY]', 'non_member_host_notice direct=$_isDirectMode');
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _isExiting) return;
       showDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: Colors.white,
-          title: Text(
-            copy['nonMemberHostTitle'],
-            style: const TextStyle(color: Sv.ink, fontWeight: FontWeight.w800),
-          ),
-          content: Text(
-            copy[_isDirectMode ? 'nonMemberHostDirect' : 'nonMemberHostInterp'],
-            style: const TextStyle(color: Sv.muted, height: 1.45),
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
+        builder: (ctx) {
+          final copy = DuoInviteCopy.forLocaleCode(appUiCodeOf(ctx));
+          return AlertDialog(
+            backgroundColor: Colors.white,
+            title: Text(
+              copy['nonMemberHostTitle'],
+              style:
+                  const TextStyle(color: Sv.ink, fontWeight: FontWeight.w800),
             ),
-          ],
-        ),
+            content: Text(
+              copy[_isDirectMode
+                  ? 'nonMemberHostDirect'
+                  : 'nonMemberHostInterp'],
+              style: const TextStyle(color: Sv.muted, height: 1.45),
+            ),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
+              ),
+            ],
+          );
+        },
       );
     });
   }
@@ -1584,7 +1684,6 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   /// 초대자(회원)에게: 상대 회원 잔액이 없다. 대신 내면 계속, 아니면 종료.
   Future<void> _askCoverPartner() async {
     print('[DUO-DIAG] askCoverPartner shown');
-    final copy = DuoInviteCopy.forSystemLocale();
     // ⏱️ 답이 없으면 거절로 본다(2026-11-10 실장님). 창을 띄워 둔 채 통화를
     //   이어가면 상대 몫을 아무도 내지 않기 때문이다.
     BuildContext? dialogContext;
@@ -1599,6 +1698,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       context: context,
       barrierDismissible: false,
       builder: (ctx) {
+        final copy = DuoInviteCopy.forLocaleCode(appUiCodeOf(ctx));
         dialogContext = ctx;
         return AlertDialog(
           backgroundColor: Colors.white,
@@ -1667,12 +1767,12 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     required bool fullTime,
     required bool offerStudyTrial,
   }) {
-    final copy = DuoInviteCopy.forSystemLocale();
     final anonymous = FirebaseAuth.instance.currentUser?.isAnonymous ?? true;
     return showDialog<String>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
+        final copy = DuoInviteCopy.forLocaleCode(appUiCodeOf(dialogContext));
         // 로고 그림 파일은 프로젝트에 없다(Intro도 대체 아이콘을 쓴다).
         // 아이콘으로 그린다.
         Widget logo(Widget icon, Color background) => InkWell(
@@ -1841,7 +1941,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   /// 게스트는 무료다. 초대한 호스트만 부담한다 — 유휴에서 돌아올 때도
   /// 게스트 쪽에서 과금이 켜지면 안 된다.
   @override
-  bool get isBillingEnabled => _amIHost;
+  bool get isBillingEnabled => _amIHost && _billingStarted;
 
   /// ⚠️ **기준은 "마이크가 열려 있는가"가 아니라 "실제로 말하고 있는가"다.**
   /// 만능 통역이 always-on이 되면서 마이크는 세션 내내 열려 있으므로, 열림을
@@ -2353,14 +2453,19 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   // 없어졌다. 발화 종료는 이제 서버 VAD가 판단한다(`_startInterpreterTurn`).
 
   // ── 🆕 [양방향 통역] 언어쌍/보이스 헬퍼 (로비 값 매번 참조) ────────────────
-  String _myTarget() =>
-      FFAppState().targetLang.isNotEmpty ? FFAppState().targetLang : 'English';
+  String _myTarget() {
+    if (_pinnedTarget != null) return _pinnedTarget!;
+    return FFAppState().targetLang.isNotEmpty
+        ? FFAppState().targetLang
+        : 'English';
+  }
+
   String _myNative() =>
-      FFAppState().chatLang.isNotEmpty ? FFAppState().chatLang : 'English';
+      _pinnedNative ??
+      (FFAppState().chatLang.isNotEmpty ? FFAppState().chatLang : 'English');
 
   /// 🌍 [OTHER-LANG] 기타 언어면 전사는 늘 자동 감지다(빈 값).
-  String _mySttLangCode() =>
-      isOtherChatLanguageSelected ? '' : _mapLanguageToCode(_myNative());
+  String _mySttLangCode() => _roomOther ? '' : _mapLanguageToCode(_myNative());
 
   /// 🌐 [TWO-LANG] 배울 언어의 전사 코드. 목록에 없는 언어는 빈 값이다 —
   ///   [_mapLanguageToCode]는 모르는 언어를 `'en'`으로 떨어뜨리므로 그대로
@@ -2387,12 +2492,10 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
   /// 방 문서에 적는 내 대화 언어. 기타면 `'Other'` — 직접통화 판정 목록에
   /// 없으므로 통화 통역이 직접통화로 절대 넘어가지 않는다.
-  String _myRoomLang() =>
-      isOtherChatLanguageSelected ? kOtherChatLanguage : _myNative();
+  String _myRoomLang() => _roomOther ? kOtherChatLanguage : _myNative();
 
   /// 상대 말을 들을 언어. 기타면 내 **배울 언어**로 듣는다(2026-11-10).
-  String _myListenLang() =>
-      isOtherChatLanguageSelected ? _myTarget() : _myNative();
+  String _myListenLang() => _roomOther ? _myTarget() : _myNative();
 
   // ──────────────────────────────────────────────────────────────────────────
 
@@ -2427,6 +2530,10 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
     // 🆕 발신자 식별용 uid 확보 (게스트는 _joinAsGuest에서 덮어씀)
     _myUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _foreground = lifecycle == null ||
+        lifecycle == AppLifecycleState.resumed ||
+        lifecycle == AppLifecycleState.inactive;
 
     // 🆕 [과금정책] Duo는 게스트 입장 시점에 과금 시작 — 진입 시엔 rate만 설정하고 pause 유지
     BillingTicker.instance.setSessionIdentifiers();
@@ -2506,10 +2613,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         //    뒤 곧바로 방 문서를 읽어 호스트가 정한 방식을 표시한다.
         unawaited(_loadInvitedMode(pendingRoomId));
       } else if (_amIHost) {
-        final pendingHostRoomId = DuoBoardPushService.pendingPrivateRoomId;
-        if (pendingHostRoomId != null) {
-          unawaited(_restoreBoardHostRoom(privateRoomId: pendingHostRoomId));
-        }
+        unawaited(_restoreBoardHostRoom());
       }
     });
   }
@@ -2826,35 +2930,45 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
   // Private invitations stay unbillable until the host is ready and a guest
   // takes the normal seat. A reserved guest is not an active participant.
-  Future<bool> _setPrivateHostWaiting(bool waiting) {
-    final ref = _duoSessionRef;
-    final expiry = _privateInviteExpiry;
-    if (!_amIHost ||
-        ref == null ||
-        expiry == null ||
-        !expiry.isAfter(DateTime.now())) {
-      return Future<bool>.value(false);
-    }
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    _privateHostUpdate = _privateHostUpdate.then((_) async {
+  // An idle host never grants an open-ended seat. Authorize one reservation
+  // from a live foreground listener. No periodic presence writes are needed.
+  Future<bool> _setPrivateHostWaiting(bool waiting,
+      {DocumentReference? restoring,
+      String? expected,
+      bool claim = false,
+      Object? previousOwner}) {
+    final ref = restoring ?? _duoSessionRef;
+    final uid = _myUid;
+    if (!_amIHost || ref == null || uid.isEmpty) return Future.value(false);
+    return _privateHostUpdate = _privateHostUpdate.then((_) async {
       try {
         return await FirebaseFirestore.instance
             .runTransaction<bool>((tx) async {
-          final snap = await tx.get(ref);
-          final data = snap.data() as Map<String, dynamic>?;
+          final data = (await tx.get(ref)).data() as Map<String, dynamic>?;
           if (data == null ||
-              data['hostUid'] != uid ||
-              data['isDuoEnabled'] != true ||
-              data['isPartnerJoined'] == true ||
-              data['privateInviteExpiresAt'] is! Timestamp ||
-              !(data['privateInviteExpiresAt'] as Timestamp)
-                  .toDate()
-                  .isAfter(DateTime.now())) {
+              !PrivateDuoLease.live(data, uid, DateTime.now()) ||
+              FirebaseAuth.instance.currentUser?.uid != uid ||
+              data['privateHostOwner'] != (claim ? previousOwner : _attemptId))
             return false;
-          }
-          if (data['privateInviteWaiting'] != waiting) {
-            tx.update(ref, {'privateInviteWaiting': waiting});
-          }
+          final id = PrivateDuoLease.reservation(data);
+          if (!claim &&
+              waiting &&
+              data['privateInviteWaiting'] == true &&
+              data['privateHostReadyAt'] == null) return true;
+          if (expected != null &&
+              (expected != PrivateDuoLease.requestKey(data) ||
+                  data['privateInviteWaiting'] != true)) return false;
+          if (!waiting &&
+              (!_alive ||
+                  !_foreground ||
+                  (restoring == null && ref != _duoSessionRef))) return false;
+          final ready = !waiting && id != null;
+          tx.update(ref, {
+            'privateHostOwner': _attemptId,
+            'privateInviteWaiting': !ready,
+            'privateHostReadyAt':
+                ready ? FieldValue.serverTimestamp() : FieldValue.delete(),
+          });
           return true;
         });
       } catch (error) {
@@ -2862,63 +2976,109 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         return false;
       }
     });
-    return _privateHostUpdate;
   }
 
-  Future<void> _cancelPrivateGuestWait() async {
-    final ref = _duoSessionRef;
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (ref == null || uid == null) return;
+  DuoWait<DocumentSnapshot>? _roomWait;
+  bool _leasedGuest = false;
+  Future<void> _cancelPrivateGuestWait([DocumentReference? captured]) async {
+    final ref = captured ?? _duoSessionRef;
+    final uid = _myUid;
+    if (ref == null || uid.isEmpty) return;
     try {
       await FirebaseFirestore.instance.runTransaction((tx) async {
         final data = (await tx.get(ref)).data() as Map<String, dynamic>?;
-        if (data?['privatePendingGuestUid'] == uid &&
-            data?['isPartnerJoined'] != true) {
-          tx.update(ref, {
-            'privatePendingGuestUid': FieldValue.delete(),
-            'privatePendingGuestUntil': FieldValue.delete(),
-          });
-        }
+        if (data == null || FirebaseAuth.instance.currentUser?.uid != uid)
+          return;
+        final joined = data['isPartnerJoined'] == true;
+        if (_leasedGuest) {
+          if (!PrivateDuoLease.owns(data, uid, _attemptId) ||
+              data['privateConnected'] != null) return;
+        } else if (joined
+            ? data['partnerUid'] != uid ||
+                data['privateAdmissionId'] != _attemptId
+            : data['privatePendingGuestUid'] != uid ||
+                data['privateReservationId'] != _attemptId) return;
+        tx.update(ref, {
+          if (joined) 'isPartnerJoined': false,
+          if (joined) 'partnerUid': FieldValue.delete(),
+          if (_leasedGuest) 'privateInviteWaiting': true,
+          if (_leasedGuest) 'privateHostReadyAt': FieldValue.delete(),
+          'privateConfirmed': FieldValue.delete(),
+          'privateAdmissionId': FieldValue.delete(),
+          'privateReservationId': FieldValue.delete(),
+          'privatePendingGuestUid': FieldValue.delete(),
+          'privatePendingGuestUntil': FieldValue.delete(),
+        });
       });
     } catch (error) {
-      _lgDuo('[PrivateDuo]',
-          'guest wait cancellation failed: ${error.runtimeType}');
+      _lgDuo('[PrivateDuo]', 'cancel failed: ${error.runtimeType}');
     }
   }
 
-  Future<void> _restoreBoardHostRoom({String? privateRoomId}) async {
+  Future<void> _restoreBoardHostRoom() async {
     final user = FirebaseAuth.instance.currentUser;
-    final roomId = (privateRoomId ?? widget.hostRoomId)?.trim() ?? '';
-    // 비회원 초대자(홍보 기간)도 자기 방으로 돌아온다. 방 주인 확인은 아래에서 한다.
-    if (user == null || roomId.isEmpty) return;
+    if (user == null || !_alive || _restoring || _duoSessionRef != null) return;
+    _restoring = true;
+    var roomId = widget.hostRoomId?.trim() ?? '';
     try {
+      if (roomId.isEmpty) {
+        roomId = DuoBoardPushService.pendingPrivateRoomId ??
+            await PrivateDuoLease.load(user.uid, DateTime.now()) ??
+            '';
+        if (roomId.isEmpty || !_alive) return;
+      }
       final roomRef =
           FirebaseFirestore.instance.collection('duo_sessions').doc(roomId);
-      final snap = await roomRef.get();
-      final data = snap.data();
-      if (!snap.exists ||
-          data?['hostUid'] != user.uid ||
-          data?['isDuoEnabled'] != true) {
-        throw StateError('inactive host room');
-      }
-      _duoSessionRef = roomRef;
-      _myUid = user.uid;
+      final data =
+          (await roomRef.get(const GetOptions(source: Source.server))).data();
+      if (!_alive || _duoSessionRef != null) return;
+      final expected = widget.hostReservation;
       final privateExpiry = data?['privateInviteExpiresAt'];
+      if (data == null ||
+          data['hostUid'] != user.uid ||
+          data['isDuoEnabled'] != true ||
+          data['ended_at'] != null ||
+          ((expected != null || (widget.hostRoomId ?? '').isEmpty) &&
+              privateExpiry is! Timestamp) ||
+          (privateExpiry is Timestamp &&
+              !PrivateDuoLease.live(data, user.uid, DateTime.now()))) {
+        await PrivateDuoLease.forget(user.uid, roomId);
+        throw StateError('Inactive host room');
+      }
       if (privateExpiry is Timestamp) {
-        _privateInviteExpiry = privateExpiry.toDate();
-        if (!_privateInviteExpiry!.isAfter(DateTime.now()) ||
-            !await _setPrivateHostWaiting(false)) {
-          throw StateError('private invite expired or occupied');
+        if (!await _setPrivateHostWaiting(false,
+            restoring: roomRef,
+            claim: true,
+            previousOwner: data['privateHostOwner'],
+            expected: expected)) {
+          throw StateError('Reservation changed');
         }
-        DuoBoardPushService.activePrivateRoomId = roomId;
+        if (!_alive || !_foreground || _duoSessionRef != null) {
+          await _setPrivateHostWaiting(true, restoring: roomRef);
+          return;
+        }
+        try {
+          await PrivateDuoLease.save(user.uid, roomId, privateExpiry.toDate());
+        } catch (_) {
+          await _setPrivateHostWaiting(true, restoring: roomRef);
+          rethrow;
+        }
+        if (!_alive || !_foreground || _duoSessionRef != null) {
+          await _setPrivateHostWaiting(true, restoring: roomRef);
+          return;
+        }
+        _pinHost(data);
+        _privateInviteExpiry = privateExpiry.toDate();
+        DuoBoardPushService.activatePrivateRoom(roomId, _attemptId);
         DuoBoardPushService.watchPrivateInvite(roomId, _privateInviteExpiry!);
       }
+      _duoSessionRef = roomRef;
       final historyPath = widget.hostHistoryPath?.trim() ?? '';
       if (historyPath.startsWith('users/${user.uid}/chat_history/')) {
         _myHistoryRef = FirebaseFirestore.instance.doc(historyPath);
       }
       if (mounted) {
-        setState(() => _duoMode = _normalizeDuoMode(data?['mode']));
+        setState(() => _duoMode = _normalizeDuoMode(data['mode']));
       }
       BillingTicker.instance.setSessionIdentifiers(
         sessionDocId: _myHistoryRef?.id,
@@ -2928,16 +3088,13 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       _listenForMessages();
     } catch (error) {
       _lgDuo('[BOARD]', 'host_restore_failed(${error.runtimeType})');
-      if (privateRoomId != null || _privateInviteExpiry != null) {
-        DuoBoardPushService.clearPrivateInvite(roomId);
-        _duoSessionRef = null;
-        _privateInviteExpiry = null;
-      }
-      if (mounted) {
+      if (_alive) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(_surfaceCopy['duoRoomReopenFailed'])),
         );
       }
+    } finally {
+      _restoring = false;
     }
   }
 
@@ -2965,9 +3122,11 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
   @override
   void dispose() {
-    if (DuoBoardPushService.activePrivateRoomId == _duoSessionRef?.id) {
-      DuoBoardPushService.activePrivateRoomId = null;
-    }
+    FFAppState().invalidateLanguageDetection();
+    _disposed = true;
+    _roomWait?.cancel();
+    if (_privateInviteExpiry != null)
+      DuoBoardPushService.leavePrivateRoom(_attemptId);
     _aiDuoLimit?.cancel();
     _qaDuoPcmTimer?.cancel();
     DuoBrain.clearContext();
@@ -3032,6 +3191,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       }
       return;
     }
+    _foreground = state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive;
     if (_amIHost &&
         _privateInviteExpiry != null &&
         !_isConversationActive &&
@@ -3041,7 +3202,10 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           state == AppLifecycleState.detached) {
         unawaited(_setPrivateHostWaiting(true));
       } else if (state == AppLifecycleState.resumed) {
-        unawaited(_setPrivateHostWaiting(false));
+        unawaited(_setPrivateHostWaiting(false).then((ready) {
+          if (!ready && _alive && _foreground && !_isConversationActive)
+            _listenForPartnerJoined();
+        }));
       }
       return;
     }
@@ -3561,7 +3725,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       });
     }
     _setDuoState('live');
-    BillingTicker.instance.resumeFromActivity('duo_direct_start');
+    if (_billingStarted)
+      BillingTicker.instance.resumeFromActivity('duo_direct_start');
 
     try {
       // 🔉 세기 계측기는 **진단 여부와 무관하게** 만든다. 게이트가 이 값을 본다.
@@ -3668,6 +3833,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
             _lgDuo('[DIRECT]', 'capture_error=${e.runtimeType}'),
       );
       if (mounted) setState(() => _micActive = true);
+      _maybeBillConnected();
       _logDirectCallStarted(generation, roomId);
     } catch (e) {
       _lgDuo('[DIRECT]', 'start_error=${e.runtimeType}');
@@ -3745,6 +3911,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     if (call == null || trackId == null || trackId.isEmpty) {
       _lgDuo('⚠️ [DUO-MIC-TAP]', 'no_track — 전사 갈래 없이 통화만 진행한다');
       if (mounted) setState(() => _micActive = true);
+      _maybeBillConnected();
       return;
     }
 
@@ -3781,6 +3948,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       _webrtcMicTap = null;
     }
     if (mounted) setState(() => _micActive = true);
+    _maybeBillConnected();
   }
 
   /// 🔀 [DUO-TRANSPORT] 기존 Cloud Run PCM 릴레이로 통화를 연다.
@@ -3828,6 +3996,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       onPartnerPresence: (present) {
         if (!_isDirectGenerationCurrent(generation)) return;
         if (mounted) setState(() => _partnerRelayConnected = present);
+        _maybeBillConnected();
         // 상대가 끊겼다 붙으면 밀린 조각은 버리고 새 소리부터 재생한다.
         if (!present) _jitterPlayer?.resetBuffer('partner_left');
       },
@@ -3899,6 +4068,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         // ⚠️ 이 값은 **오디오 연결 상태**다. 통화 종료·과금·참가자 판정은
         //   여전히 Firestore lifecycle이 한다. 여기서 방을 닫지 않는다.
         if (mounted) setState(() => _partnerRelayConnected = present);
+        _maybeBillConnected();
       },
       onFatal: (reason) {
         if (!_isDirectGenerationCurrent(generation)) return;
@@ -5082,6 +5252,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     //   꺼져 있으면 건드리지 않는다 — 서클톡이 쓰는 싱글턴이라, 안 쓰는
     //   기능이 남의 상태를 비우고 다니면 안 된다.
     if (kDuoInterpOriginCheck) OriginLanguageSession.instance.begin();
+    if (kDuoInterpOriginCheck && _pinnedChat != null && !_roomOther) {
+      OriginLanguageSession.instance.override(_myNative());
+    }
     _lgDuo('[INTERP-LIVE]', 'auto_start reason=$reason role=$_myRole');
     unawaited(_startInterpreterCapture(reason));
   }
@@ -5098,28 +5271,41 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
             FirebaseRemoteConfig.instance.getBool('DuoOriginalVoice'))) {
       return;
     }
-    final ko = Localizations.localeOf(context).languageCode == 'ko';
-    final noticeLocale = ko ? 'ko' : 'en';
-    final allowed = await showDialog<bool>(
+    final noticeLocale = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(ko ? '공부방에 실제 목소리 저장' : 'Save real voices for practice'),
-        content: SingleChildScrollView(
-          child: Text(duoOriginalVoiceConsentNotice(noticeLocale)),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(ko ? '저장 없이 통화' : 'Call without saving'),
+      builder: (dialogContext) {
+        final displayed = appUiCodeOf(dialogContext) == 'ko' ? 'ko' : 'en';
+        return AlertDialog(
+          title: Text(extraUi('saveRealVoices')),
+          content: SingleChildScrollView(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (appUiLanguageCode() != displayed) ...[
+                Text(DuoOriginalVoiceHelp.forSystemLocale()
+                    .answer
+                    .split('\n\n')
+                    .first),
+                const SizedBox(height: 12),
+                Text(extraUi('originalNotice'),
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+              ],
+              Text(duoOriginalVoiceConsentNotice(displayed)),
+            ]),
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(ko ? '동의하고 통화' : 'Agree and call'),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(extraUi('noVoiceSaveCall')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, displayed),
+              child: Text(extraUi('agreeCall')),
+            ),
+          ],
+        );
+      },
     );
-    if (allowed != true || !mounted || _isExiting) return;
+    if (noticeLocale == null || !mounted || _isExiting) return;
     final upload = DuoOriginalVoiceUpload(roomId);
     _originalVoiceUpload = upload;
     const timeout = Duration(seconds: 5);
@@ -5173,7 +5359,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     _utteranceRms = DuoUtteranceRmsMeter();
     if (mounted) setState(() => _interpStartFailed = false);
     _setInterpMicPhase(InterpMicPhase.preparing);
-    BillingTicker.instance.resumeFromActivity('duo_mic_start');
+    if (_billingStarted)
+      BillingTicker.instance.resumeFromActivity('duo_mic_start');
     try {
       if (!_isAiDuo) {
         await (_originalVoiceConsent ??= _askOriginalVoiceConsent());
@@ -5289,6 +5476,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       onDataChannelState: (open) {
         if (generation != _interpGeneration) return;
         _interpDataOpen = open;
+        _maybeBillConnected();
         // 📮 [INTERP-PENDING] **여기가 flush의 유일한 기준이다.** peer가 붙은
         //   시점(`connect()` 반환)이 아니라 채널이 실제로 열린 이 순간이다.
         if (open) _flushInterpPendingSends('channel_open');
@@ -5369,6 +5557,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         'capture_started reason=$reason gen=$generation role=$_myRole '
             'ready=$_interpReady transport=webrtc');
     if (mounted) setState(() => _micActive = true);
+    _maybeBillConnected();
     return true;
   }
 
@@ -5455,7 +5644,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         '[INTERP-DATA]',
         'receive seq=${payload['seq'] ?? -1} lang=${payload['srcLang'] ?? '-'} '
             'len=${text.length}');
-    BillingTicker.instance.resumeFromActivity('duo_data_received');
+    if (_billingStarted)
+      BillingTicker.instance.resumeFromActivity('duo_data_received');
     _enqueueIncoming(payload);
   }
 
@@ -5604,7 +5794,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     _interpCapture = null;
     if (capture != null) {
       await capture.stop();
-      if (!_isAiDuo) BillingTicker.instance.resumeFromActivity('duo_mic_stop');
+      if (!_isAiDuo && _billingStarted)
+        BillingTicker.instance.resumeFromActivity('duo_mic_stop');
       _lgDuo('[INTERP-STT]', 'mic_closed reason=$reason');
     }
     // 📢 [PARTNER-ECHO] 앞 통화에서 상대가 낸 문장이 다음 통화까지 남으면
@@ -5781,7 +5972,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       return;
     }
 
-    BillingTicker.instance.resumeFromActivity('duo_stt_result');
+    if (_billingStarted)
+      BillingTicker.instance.resumeFromActivity('duo_stt_result');
     // 🧭 [DUO-CONTEXT] 소리의 근거를 통과한 말만 다음 발화의 낱말 힌트가 된다.
     _interpStt?.noteAccepted(trimmed);
 
@@ -5882,7 +6074,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     //   에코가 없다 — 마이크를 계속 열어 둔다. 화면의 마이크 등도 그동안
     //   밝은 채로 있고, 그게 사실이다.
     _setInterpPartnerPhase(InterpPartnerPhase.playing);
-    BillingTicker.instance.resumeFromActivity('duo_tts_start');
+    if (_billingStarted)
+      BillingTicker.instance.resumeFromActivity('duo_tts_start');
     final lat = _interpLatency;
     // ⏱️ 기존 경로는 번역이 끝난 뒤에야 여기 온다. 즉 이 시각이 곧
     //   "첫 TTS 요청"이고, 조각도 하나뿐이다.
@@ -5940,7 +6133,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       _lgDuo('⚠️ [INTERP-TTS]', 'playback_failed=${e.runtimeType}');
     }
     _interpTtsEndedAt = DateTime.now();
-    BillingTicker.instance.resumeFromActivity('duo_tts_end');
+    if (_billingStarted)
+      BillingTicker.instance.resumeFromActivity('duo_tts_end');
     // 재생이 어떻게 끝났든(정상·타임아웃·실패) 게이트는 반드시 다시 열린다.
     // 여기서 빠지면 마이크가 영원히 닫힌 채 화면만 밝아 보인다.
     _scheduleInterpGateReopen('tts_finished');
@@ -6021,7 +6215,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     }
 
     _setInterpPartnerPhase(InterpPartnerPhase.playing);
-    BillingTicker.instance.resumeFromActivity('duo_tts_start');
+    if (_billingStarted)
+      BillingTicker.instance.resumeFromActivity('duo_tts_start');
     lat.translationRequestStart = DateTime.now();
 
     try {
@@ -6139,7 +6334,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     }
 
     _interpTtsEndedAt = DateTime.now();
-    BillingTicker.instance.resumeFromActivity('duo_tts_end');
+    if (_billingStarted)
+      BillingTicker.instance.resumeFromActivity('duo_tts_end');
     _scheduleInterpGateReopen('tts_finished');
     _setInterpPartnerPhase(InterpPartnerPhase.idle);
     _lgDuo('⏱️ [INTERP-LATENCY]', lat.summary());
@@ -6226,7 +6422,18 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     if (session.settled) return;
 
     // 🌍 [OTHER-LANG] 기타 언어: 확인 창 없이 실제 언어를 판정해 저장한다.
-    if (isOtherChatLanguageSelected) {
+    if (_pinnedChat != null) {
+      if (_roomOther && transcript.trim().length >= kOtherLangDetectMinChars) {
+        final detected = await detectSpokenLanguage(
+            apiKey: _openAiKey, transcript: transcript);
+        if (_alive && detected != null && !session.settled) {
+          _pinnedNative = detected.name;
+          session.adopt(null);
+        }
+      }
+      return;
+    }
+    if (_roomOther) {
       //   짧은 말이거나 판정이 실패하면 닫지 않고 다음 발화에서 다시 본다.
       if (await settleOtherChatLanguage(
         apiKey: _openAiKey,
@@ -7035,7 +7242,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           continue;
         }
 
-        BillingTicker.instance.resumeFromActivity('duo_message_received');
+        if (_billingStarted)
+          BillingTicker.instance.resumeFromActivity('duo_message_received');
         _enqueueIncoming(data);
       }
     }, onError: (Object error, StackTrace stackTrace) {
@@ -7340,19 +7548,20 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   /// 없고, 그래서 화면은 "지금 왜 소리가 안 가는지"를 말해 줘야 한다.
   String _pttLabel() {
     if (!_directCallActive) {
-      if (_directStarting) return 'Connecting…';
+      if (_directStarting) return modePickerTextForSystemUi()['connecting']!;
       // 상대가 없으면 기다리는 게 정상이다 — 실패가 아니다.
-      if (!_hasConversationPartner) return 'Waiting…';
-      return 'Reconnecting…';
+      if (!_hasConversationPartner)
+        return modePickerTextForSystemUi()['waiting']!;
+      return _surfaceCopy['interpReconnecting'];
     }
-    if (_directMuted) return 'Muted';
+    if (_directMuted) return extraUi('muted');
     if (!_relayConnected || !_micActive || !_directPcmFlowing) {
-      return 'Connecting…';
+      return modePickerTextForSystemUi()['connecting']!;
     }
-    if (!_partnerRelayConnected) return 'Waiting…';
+    if (!_partnerRelayConnected) return modePickerTextForSystemUi()['waiting']!;
     // 전사가 끊겨도 통화는 계속된다. 다만 불빛과 Live는 소리·녹음·글자가
     // 모두 가능할 때만 표시해야 한다.
-    return _directReady ? 'Live' : 'Live (no record)';
+    return _directReady ? extraUi('live') : extraUi('liveNoRecord');
   }
 
   /// 🔵 [INTERP-LIVE] 만능 통역 상태등의 문구.
@@ -7376,31 +7585,25 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           : _surfaceCopy['interpMicFailed'];
     }
     if (_isAiDuo) {
-      final ko =
-          View.of(context).platformDispatcher.locale.languageCode == 'ko';
+      final ko = appUiLanguageCode() == 'ko';
       if (_interpPartnerPhase == InterpPartnerPhase.playing) {
-        return ko ? 'AI 말하는 중' : 'AI is speaking';
+        return _surfaceCopy['aiPlaying'];
       }
-      if (_aiDuoTurnBusy)
-        return ko ? '말을 들었어요 · 답변 준비 중' : 'Heard you · Preparing a reply';
+      if (_aiDuoTurnBusy) return extraUi('aiReplying');
       if (_aiDuoReplyUnavailable) {
-        return ko
-            ? 'AI가 답하지 못했어요 · 다시 말해 주세요'
-            : 'AI could not reply · Please try again';
+        return extraUi('aiReplyFailed');
       }
       final quietAt = _aiDuoQuietSpeechAt;
       if (_interpReady &&
           quietAt != null &&
           DateTime.now().difference(quietAt) < const Duration(seconds: 15)) {
-        return ko ? '휴대폰 가까이에서 다시 말해 주세요' : 'Try speaking closer to the phone';
+        return extraUi('speakCloser');
       }
       if (_interpReady) {
         if (widget.aiBoardSession?.hadVoice == false) {
-          return ko
-              ? 'AI \ub300\ud654 \u00b7 \uba3c\uc800 \ub9d0\ud574 \ubcf4\uc138\uc694'
-              : 'AI call \u00b7 You speak first';
+          return extraUi('aiConversation') + ' · ' + extraUi('youSpeakFirst');
         }
-        return ko ? '듣고 있어요' : 'Listening';
+        return extraUi('listening');
       }
     }
     if (_interpPartnerPhase == InterpPartnerPhase.playing) {
@@ -7628,8 +7831,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       uid: user.uid,
       role: _myRole,
       savedAtMs: DateTime.now().millisecondsSinceEpoch,
-      nativeLang: FFAppState().chatLang,
-      targetLang: FFAppState().targetLang,
+      nativeLang: _myNative(),
+      targetLang: _myTarget(),
     ));
   }
 
@@ -7892,13 +8095,12 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   /// 확인하며, 검사에 실패해도 작성한 주제는 그대로 남긴다.
   Future<String?> _prepareGuestBoardPublish(GuestFunnelSource source) async {
     final user = FirebaseAuth.instance.currentUser;
-    final copy = TasteTrialCopy.forSystemLocale();
-    if (user == null) return copy['failed'];
+    if (user == null) return 'failed';
     if (!user.isAnonymous || TasteTrial.active) return null;
     try {
       final result = await TasteTrial.start(funnelSource: source);
-      if (result.deviceUsed) return copy['deviceUsed'];
-      if (result.remainingSeconds <= 0) return copy['noTime'];
+      if (result.deviceUsed) return 'deviceUsed';
+      if (result.remainingSeconds <= 0) return 'noTime';
       final app = FFAppState();
       app.remainingTime = result.remainingSeconds;
       app.remainingTimeLoaded = true;
@@ -7908,7 +8110,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       return null;
     } catch (error) {
       debugPrint('[DuoBoard] publish taste check failed: ${error.runtimeType}');
-      return copy['failed'];
+      return 'failed';
     }
   }
 
@@ -7918,7 +8120,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       bool guestBoard = false,
       GuestFunnelSource funnelSource = GuestFunnelSource.inApp}) async {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return false;
+    if (user == null || !_alive || _restoring) return false;
     // 🆕 [모드 결정권] 대화 방식은 **초대를 만드는 호스트가 세션당 한 번** 정한다.
     //    고른 값은 세션 문서의 `mode` 필드로 들어가고, 그 문서가 모드의 유일한
     //    기준이 된다(딥링크 파라미터는 기준이 아니다).
@@ -7931,7 +8133,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     String chosenMode = _duoMode;
     if (isNewSession) {
       final String? picked = forcedMode ?? await _showHostModePicker();
-      if (picked == null) return false; // 사용자가 취소
+      if (picked == null || !_alive || _duoSessionRef != null)
+        return false; // 사용자가 취소
       chosenMode = picked;
       if (mounted) setState(() => _duoMode = picked);
     }
@@ -7962,6 +8165,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           // 상대 화면의 언어쌍 표시용. 첫 메시지 전에도 알아야 하므로
           // 세션 문서로 주고받는다.
           'hostLang': _myRoomLang(),
+          'hostNativeLang': _myNative(),
+          'hostTargetLang': _myTarget(),
         });
       } else {
         // 같은 방에 다시 초대: 저장된 모드를 그대로 따른다(덮어쓰지 않는다).
@@ -7979,15 +8184,18 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       // 역할은 여기서 바꾸지 않는다. 이 버튼은 호스트에게만 보이고, 호스트는
       // 방 진입 시점부터 이미 _amIHost=true다. UI 액션으로 역할이 승격되는
       // 경로를 남겨 두면 게스트가 호스트로 뒤집힐 수 있다.
+      if (!_alive) return false;
       _myUid = user.uid;
       // 2) listener 항상 재등록 (cancel 후 재등록으로 중복 구독 방지)
       _listenForPartnerJoined();
       _listenForMessages(); // 🆕 공유 메시지 채널 리스너 시작
       // 3) 세션 활성화 — `mode`는 건드리지 않는다(생성 시 값이 끝까지 간다).
-      await _duoSessionRef!.update({
-        'isDuoEnabled': true,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
+      if (!_alive) return false;
+      if (_privateInviteExpiry == null)
+        await _duoSessionRef!.update({
+          'isDuoEnabled': true,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
       // 4) OneLink URL 생성 (roomId 정상 주입)
       final String roomId = _duoSessionRef!.id;
       BillingTicker.instance.setSessionIdentifiers(
@@ -8013,7 +8221,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           Uri.parse('https://stealthvox.onelink.me/31o1/fipsp75p')
               .replace(queryParameters: params)
               .toString();
-      debugPrint('[Duo] inviteLink: $inviteLink');
+
       // 5) 배포 방법 선택. 시스템 공유 시트 안에는 앱 전용 버튼을 넣을 수
       // 없으므로 복사·공유·Duo 게시판 등록을 먼저 앱 팝업에서 고른다.
       final t = modePickerTextForSystemUi();
@@ -8044,13 +8252,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                 : duoBoardLastPostedPushHours > 0
                     ? DuoBuddyCopy.forSystemLocale().fill('guestPostedPush',
                         {'n': '$duoBoardLastPostedPushHours'})
-                    : (View.of(context)
-                                .platformDispatcher
-                                .locale
-                                .languageCode ==
-                            'ko'
-                        ? '앱을 열어 두면 참여 요청을 받을 수 있어요.'
-                        : 'Keep the app open to receive participation requests.'),
+                    : extraUi('keepOpen'),
           );
         }
         return posted;
@@ -8116,19 +8318,48 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
               'push permission unavailable: ${error.runtimeType}');
         }
         if (!mounted) return false;
-        final expiry = DateTime.now().add(const Duration(minutes: 30));
-        await _duoSessionRef!.update({
-          'privateInviteExpiresAt': Timestamp.fromDate(expiry),
-          'privateInviteWaiting': false,
+        final ref = _duoSessionRef!;
+        final room =
+            await FirebaseFirestore.instance.runTransaction((tx) async {
+          final data = (await tx.get(ref)).data() as Map<String, dynamic>?;
+          if (!_alive ||
+              data == null ||
+              data['hostUid'] != user.uid ||
+              data['isPartnerJoined'] == true ||
+              data['isDuoEnabled'] != true ||
+              data['ended_at'] != null) throw StateError('Inactive room');
+          if (data['privateInviteExpiresAt'] != null) {
+            if (!PrivateDuoLease.live(data, user.uid, DateTime.now()) ||
+                (data['privateHostOwner'] != null &&
+                    data['privateHostOwner'] != _attemptId))
+              throw StateError('Expired invitation');
+            return data;
+          }
+          final fields = {
+            'privateInviteExpiresAt': Timestamp.fromDate(
+                DateTime.now().add(const Duration(minutes: 30))),
+            'privateInviteWaiting': true,
+            'privateHostOwner': _attemptId,
+          };
+          tx.update(ref, fields);
+          return {...data, ...fields};
         });
+        if (!_alive || ref != _duoSessionRef) return false;
+        _pinHost(room);
+        final expiry = (room['privateInviteExpiresAt'] as Timestamp).toDate();
+        await PrivateDuoLease.save(user.uid, roomId, expiry);
+        if (!_alive || _duoSessionRef != ref || !expiry.isAfter(DateTime.now()))
+          return false;
         _privateInviteExpiry = expiry;
-        DuoBoardPushService.activePrivateRoomId = roomId;
+        DuoBoardPushService.activatePrivateRoom(roomId, _attemptId);
         DuoBoardPushService.watchPrivateInvite(roomId, expiry);
         if (WidgetsBinding.instance.lifecycleState !=
             AppLifecycleState.resumed) {
           await _setPrivateHostWaiting(true);
         }
       }
+      if (!_alive || (_privateInviteExpiry?.isAfter(DateTime.now()) == false))
+        return false;
       if (destination == 'copy') {
         await Clipboard.setData(ClipboardData(text: inviteLink));
       } else if (destination == 'share') {
@@ -8241,11 +8472,14 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   }
 
   Future<void> _joinAsGuest(String roomId) async {
+    if (!_alive || _duoSessionRef != null) return;
+    final ref =
+        FirebaseFirestore.instance.collection('duo_sessions').doc(roomId);
     // 초대 상태는 여기서 지우지 않음 — Firestore 업데이트 성공 후에만 삭제
     try {
-      _duoSessionRef =
-          FirebaseFirestore.instance.collection('duo_sessions').doc(roomId);
-      final snap = await _duoSessionRef!.get();
+      _duoSessionRef = ref;
+      final snap = await ref.get(const GetOptions(source: Source.server));
+      if (!_alive || _duoSessionRef != ref) return;
       if (!snap.exists) {
         debugPrint('[Duo] _joinAsGuest: session not found ($roomId)');
         if (FFAppState().duoRoomId == roomId) {
@@ -8260,7 +8494,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         }
         return;
       }
-      final data = snap.data() as Map<String, dynamic>?;
+      final data = snap.data();
       if (data == null || data['isDuoEnabled'] != true) {
         debugPrint('[Duo] _joinAsGuest: isDuoEnabled is not true ($roomId)');
         if (FFAppState().duoRoomId == roomId) {
@@ -8275,11 +8509,10 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         return;
       }
 
+      _guestRoomRead = true;
       _privateGuestInvite = data['privateInviteExpiresAt'] is Timestamp;
-      final String? firebaseUid = FirebaseAuth.instance.currentUser?.uid;
-      final String guestUid =
-          firebaseUid ?? 'guest_${DateTime.now().millisecondsSinceEpoch}';
-
+      final guestUid = _myUid;
+      _leasedGuest = _privateGuestInvite && data['privateHostOwner'] != null;
       // 🆕 게스트 식별 확정
       _amIHost = false;
       _myUid = guestUid;
@@ -8304,11 +8537,12 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       while (mounted && !_isExiting) {
         final waitUntil = await FirebaseFirestore.instance
             .runTransaction<DateTime?>((tx) async {
-          final current = await tx.get(_duoSessionRef!);
+          final current = await tx.get(ref);
+          if (!_alive || _duoSessionRef != ref) throw StateError('Cancelled');
           if (!current.exists) {
             throw StateError('Duo room no longer exists');
           }
-          final currentData = current.data() as Map<String, dynamic>?;
+          final currentData = current.data();
           if (currentData == null ||
               currentData['isDuoEnabled'] != true ||
               currentData['hostUid']?.toString() == guestUid ||
@@ -8316,6 +8550,10 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
             throw StateError('Duo room is already occupied');
           }
           final privateExpiry = currentData['privateInviteExpiresAt'];
+          if ((privateExpiry is Timestamp) != _privateGuestInvite ||
+              currentData['hostUid'] != data['hostUid']) {
+            throw StateError('Invitation changed');
+          }
           if (privateExpiry is Timestamp) {
             final now = DateTime.now();
             final expiry = privateExpiry.toDate();
@@ -8326,15 +8564,25 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
             final pendingUntil = currentData['privatePendingGuestUntil'];
             final liveReservation =
                 pendingUntil is Timestamp && pendingUntil.toDate().isAfter(now);
-            if (liveReservation && pendingUid != guestUid) {
+            if (_privateGuestWaiting && currentData['privateHostOwner'] != null)
+              _leasedGuest = true;
+            if (_leasedGuest != (currentData['privateHostOwner'] != null) ||
+                (_privateGuestWaiting &&
+                    !PrivateDuoLease.owns(currentData, guestUid, _attemptId)) ||
+                (liveReservation &&
+                    (pendingUid != guestUid ||
+                        currentData['privateReservationId'] != _attemptId))) {
               throw StateError('Private invite reserved');
             }
-            if (currentData['privateInviteWaiting'] == true) {
+            if (currentData['privateInviteWaiting'] == true ||
+                (_leasedGuest && !liveReservation)) {
               if (liveReservation && pendingUid == guestUid)
                 return pendingUntil.toDate();
               // A single shared deadline: both sides have until the invitation expires.
               final until = expiry;
-              tx.update(_duoSessionRef!, {
+              tx.update(ref, {
+                'privateReservationId': _attemptId,
+                if (_leasedGuest) 'privateInviteWaiting': true,
                 'privatePendingGuestUid': guestUid,
                 'privatePendingGuestUntil': Timestamp.fromDate(until),
               });
@@ -8352,7 +8600,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           if (latestMode != sessionMode) {
             throw StateError('Duo room mode changed');
           }
-          tx.update(_duoSessionRef!, <String, dynamic>{
+          tx.update(ref, <String, dynamic>{
+            if (_privateGuestInvite) 'privateAdmissionId': _attemptId,
             'isPartnerJoined': true,
             'partnerUid': guestUid,
             if (sessionMode == kDuoModeInterpreter)
@@ -8372,44 +8621,66 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           return null;
         });
         if (waitUntil == null) {
+          if (!_alive) {
+            if (_privateGuestInvite) await _cancelPrivateGuestWait(ref);
+            return;
+          }
+          if (_leasedGuest) {
+            await FirebaseFirestore.instance.runTransaction((tx) async {
+              final seat = (await tx.get(ref)).data();
+              if (!_alive ||
+                  seat == null ||
+                  !PrivateDuoLease.owns(seat, guestUid, _attemptId) ||
+                  seat['isPartnerJoined'] != true ||
+                  seat['isDuoEnabled'] != true) throw StateError('Seat lost');
+              tx.update(ref, {'privateConfirmed': _attemptId});
+            });
+            if (!_alive) {
+              await _cancelPrivateGuestWait(ref);
+              return;
+            }
+          }
           _privateGuestAdmitted = true;
           _privateGuestWaiting = false;
           break;
         }
         _privateGuestWaiting = true;
-        if (!mounted || _isExiting) {
-          await _cancelPrivateGuestWait();
+        if (!_alive) {
+          await _cancelPrivateGuestWait(ref);
           return;
         }
         setState(() {});
         final remaining = waitUntil.difference(DateTime.now());
         if (remaining <= Duration.zero)
           throw TimeoutException('Private invite waiting');
-        final next = await _duoSessionRef!.snapshots().firstWhere((event) {
+        final wait = _roomWait = DuoWait<DocumentSnapshot>();
+        final next = await wait
+            .first(ref.snapshots(includeMetadataChanges: true), (event) {
           if (event.metadata.isFromCache) return false;
           final info = event.data() as Map<String, dynamic>?;
           return info == null ||
               info['isDuoEnabled'] != true ||
-              info['privatePendingGuestUid'] != guestUid ||
+              !PrivateDuoLease.owns(info, guestUid, _attemptId) ||
               info['privateInviteWaiting'] != true;
-        }).timeout(remaining);
-        if (!mounted || _isExiting) {
-          await _cancelPrivateGuestWait();
+        }, remaining);
+        if (!_alive) {
+          await _cancelPrivateGuestWait(ref);
           return;
         }
         final updated = next.data() as Map<String, dynamic>?;
         if (updated == null ||
             updated['isDuoEnabled'] != true ||
-            updated['privatePendingGuestUid'] != guestUid ||
+            !PrivateDuoLease.owns(updated, guestUid, _attemptId) ||
             !waitUntil.isAfter(DateTime.now())) {
           throw StateError('Private invite waiting ended');
         }
       }
-      if (!mounted || _isExiting || !_privateGuestAdmitted) return;
+      if (!_alive || !_privateGuestAdmitted) return;
       // 호스트 언어는 방 문서에 이미 있다(옛 방에는 없을 수 있다 — 그때는
       // 첫 메시지의 srcLang이 채운다).
       _notePartnerChatLang(data['hostLang']?.toString(), 'session_doc');
       await AppsFlyerManager.markDuoInviteCompleted(roomId);
+      if (!_alive) return;
 
       // 입장 성공 후 방 초대 정보만 정리한다. isGuestSession은 대화 종료 뒤에도
       // Intro 복귀를 강제하는 세션 경계이므로 사용자가 Intro에서 새 흐름을
@@ -8447,7 +8718,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
             // Protocol-aware releases immediately before this feature still
             // own the lock, but know nothing about resolvedMode.
             final protocol = await _waitForLegacyInterpreterProtocol();
-            if (_isExiting || !mounted || protocol == null) return;
+            if (!_alive || protocol == null) return;
             if (!_adoptCallResolution(
               DuoLockedCallResolution(
                 mode: kDuoModeInterpreter,
@@ -8463,7 +8734,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           // A resolution-aware host is the sole writer. Do not start either
           // audio path until the room-scoped decision is visible.
           final resolution = await _waitForCallResolution();
-          if (_isExiting || !mounted || resolution == null) return;
+          if (!_alive || resolution == null) return;
           if (!_adoptCallResolution(resolution, 'guest_join_locked')) {
             return;
           }
@@ -8479,7 +8750,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           _isPartnerOnline = true;
         });
       }
-      // 🆕 [과금정책] 게스트 본인 입장 성공 — 과금은 호스트 리스너에서만 시작
+      // Each side starts billing only after transport readiness.
       // 🔴 [DUO-LIVE] **게스트 쪽 자동 시작은 여기가 유일한 자리다.**
       //   게스트는 `_listenForPartnerJoined`를 걸지 않는다(호스트만 건다).
       //   입장에 성공한 이 시점이 곧 "상대(호스트)가 있다"는 확정이다.
@@ -8498,13 +8769,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         await _loadRemainingTimeForInvite();
         if (_isExiting || !mounted) return;
       }
-      // 회원끼리인데 내 잔액이 이미 0이면 차감을 열지 않고 초대자에게 묻는다.
-      // 열면 곧바로 소진으로 방이 닫힌다.
-      if (_myPayShare == DuoPayShare.own && FFAppState().hasConfirmedZeroTime) {
-        unawaited(_reportPartnerBalanceEmpty('join_zero_balance'));
-      } else {
-        _startDuoBilling();
-      }
+      _guestBalanceReady = true;
+      _maybeBillConnected();
       // 🔵 [INTERP-LIVE] 만능 통역도 여기서 자동으로 붙는다. 예전에는 소켓만
       //   미리 열고 마이크는 버튼을 기다렸다.
       _maybeAutoStartInterpreter('guest_joined');
@@ -8515,15 +8781,20 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       //   것만 알려줄 뿐 "통화가 끝났다"를 뜻하지 않는다.
       _listenForHostExitAsDirectGuest();
     } catch (e) {
-      if (_privateGuestWaiting) {
-        await _cancelPrivateGuestWait();
+      if (_privateGuestInvite && !_privateGuestAdmitted) {
+        await _cancelPrivateGuestWait(ref);
+        if (!_alive) return;
         if (FFAppState().duoRoomId == roomId)
           AppsFlyerManager.clearPendingDuoInvite();
         _privateGuestWaiting = false;
         _duoSessionRef = null;
       }
-      debugPrint('[Duo] Guest join error: $e');
-      if (mounted) {
+      debugPrint('[Duo] Guest join error: ${e.runtimeType}');
+      if (_privateGuestAdmitted && _alive) {
+        await _handleAutoSaveAndExit('join_failed');
+        return;
+      }
+      if (_alive) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(_surfaceCopy['connectionFailed'])),
         );
@@ -8692,44 +8963,36 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     return true;
   }
 
-  Future<DuoLockedCallResolution?> _waitForCallResolution() async {
-    final ref = _duoSessionRef;
-    if (ref == null) return null;
-    await for (final snap in ref.snapshots()) {
-      if (_isExiting || !snap.exists) return null;
-      final data = snap.data() as Map<String, dynamic>?;
-      final mode = data?[kDuoResolvedModeField];
-      final reason = data?[kDuoResolutionReasonField];
-      if (!isKnownDuoResolvedMode(mode) ||
-          !isKnownDuoResolutionReason(reason)) {
-        continue;
-      }
-      final protocol = data?[kDuoInterpreterProtocolField];
-      if (mode == kDuoModeInterpreter &&
-          !isKnownDuoInterpreterProtocol(protocol)) {
-        continue;
-      }
-      return DuoLockedCallResolution(
-        mode: mode as String,
-        reason: reason as String,
-        interpreterProtocol:
-            isKnownDuoInterpreterProtocol(protocol) ? protocol as String : null,
-      );
-    }
-    return null;
+  Future<Map<String, dynamic>> _waitForNegotiation(bool legacy) async {
+    final wait = _roomWait = DuoWait<DocumentSnapshot>();
+    final snap = await wait.first(
+        _duoSessionRef!.snapshots(includeMetadataChanges: true), (event) {
+      if (event.metadata.isFromCache) return false;
+      final data = event.data() as Map<String, dynamic>?;
+      if (data == null ||
+          data['isPartnerJoined'] != true ||
+          data['ended_at'] != null) throw StateError('Room closed');
+      final protocol =
+          isKnownDuoInterpreterProtocol(data[kDuoInterpreterProtocolField]);
+      if (legacy) return protocol;
+      final mode = data[kDuoResolvedModeField];
+      return isKnownDuoResolvedMode(mode) &&
+          isKnownDuoResolutionReason(data[kDuoResolutionReasonField]) &&
+          (mode != kDuoModeInterpreter || protocol);
+    }, const Duration(seconds: 60));
+    return snap.data() as Map<String, dynamic>;
   }
 
-  Future<String?> _waitForLegacyInterpreterProtocol() async {
-    final ref = _duoSessionRef;
-    if (ref == null) return null;
-    await for (final snap in ref.snapshots()) {
-      if (_isExiting || !snap.exists) return null;
-      final data = snap.data() as Map<String, dynamic>?;
-      final protocol = data?[kDuoInterpreterProtocolField];
-      if (isKnownDuoInterpreterProtocol(protocol)) return protocol as String;
-    }
-    return null;
+  Future<DuoLockedCallResolution?> _waitForCallResolution() async {
+    final data = await _waitForNegotiation(false);
+    return DuoLockedCallResolution(
+        mode: data[kDuoResolvedModeField],
+        reason: data[kDuoResolutionReasonField],
+        interpreterProtocol: data[kDuoInterpreterProtocolField]);
   }
+
+  Future<String?> _waitForLegacyInterpreterProtocol() async =>
+      (await _waitForNegotiation(true))[kDuoInterpreterProtocolField];
 
   Future<DuoLockedCallResolution?> _lockHostCallResolution(
       Map<String, dynamic> snapshotData) {
@@ -8760,7 +9023,13 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       final snap = await transaction.get(ref);
       if (!snap.exists) return null;
       final data = snap.data() as Map<String, dynamic>?;
-      if (data == null ||
+      if (!_alive ||
+          ref != _duoSessionRef ||
+          data == null ||
+          data['privateHostOwner'] != snapshotData['privateHostOwner'] ||
+          data['privateReservationId'] !=
+              snapshotData['privateReservationId'] ||
+          data['partnerUid'] != snapshotData['partnerUid'] ||
           data['mode']?.toString() != kDuoModeInterpreter ||
           data['isPartnerJoined'] != true ||
           data['hostUid']?.toString() != _myUid) {
@@ -8841,12 +9110,16 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     return lock;
   }
 
+  int _partnerEpoch = 0;
   void _listenForPartnerJoined() {
     if (_duoSessionRef == null) return;
     _partnerJoinedSubscription?.cancel();
-    _partnerJoinedSubscription =
-        _duoSessionRef!.snapshots().listen((snap) async {
-      if (_isExiting || !mounted) return;
+    _partnerJoinedSubscription = _duoSessionRef!
+        .snapshots(includeMetadataChanges: true)
+        .listen((snap) async {
+      if (!_alive || snap.id != _duoSessionRef?.id || snap.metadata.isFromCache)
+        return;
+      final epoch = ++_partnerEpoch;
 
       // 세션 문서가 삭제된 경우 (호스트가 먼저 나가 세션 delete됨)
       if (!snap.exists) {
@@ -8856,6 +9129,38 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
       final data = snap.data() as Map<String, dynamic>?;
       if (data == null) return;
+      if (data['privateInviteExpiresAt'] != null) {
+        if (!_alive ||
+            snap.metadata.isFromCache ||
+            snap.metadata.hasPendingWrites ||
+            data['privateHostOwner'] != _attemptId ||
+            data['isDuoEnabled'] != true) return;
+        final id = PrivateDuoLease.reservation(data);
+        if (!_isPartnerOnline &&
+            data['isPartnerJoined'] != true &&
+            id == null &&
+            data['privateInviteWaiting'] != true) {
+          await _setPrivateHostWaiting(true);
+          return;
+        }
+        if (!_isPartnerOnline &&
+            data['isPartnerJoined'] != true &&
+            _foreground &&
+            data['privateInviteWaiting'] == true &&
+            id != null) {
+          await _setPrivateHostWaiting(false,
+              expected: PrivateDuoLease.requestKey(data));
+          return;
+        }
+        if (data['isPartnerJoined'] == true &&
+            !_foreground &&
+            !_isConversationActive) return;
+        if (data['isPartnerJoined'] == true &&
+            data['privateReservationId'] != null &&
+            data['privateConfirmed'] != id) return;
+        _peerConnected = data['privateReservationId'] == null ||
+            data['privateConnected'] == id;
+      }
       final bool partnerJoined = data['isPartnerJoined'] == true;
       // 게스트가 입장하며 자기 대화 언어를 남긴다. 호스트는 여기서 받는다.
       _notePartnerChatLang(data['partnerLang']?.toString(), 'session_doc');
@@ -8879,7 +9184,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       }
       if (partnerJoined && sessionMode == kDuoModeInterpreter) {
         final resolution = await _lockHostCallResolution(data);
-        if (_isExiting || !mounted || resolution == null) return;
+        if (!_alive || resolution == null || epoch != _partnerEpoch) return;
         if (!_adoptCallResolution(resolution, 'host_partner_joined')) {
           return;
         }
@@ -8904,7 +9209,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           print('[DUO-DIAG] hostDoc partnerBalanceEmpty='
               '${data['partnerBalanceEmpty']} member=$_iAmMember '
               'covers=$_hostCoversPartner prompted=$_partnerEmptyPromptShown');
-          _startDuoBilling();
+          _maybeBillConnected();
           // 💰 [DUO-PAY] 상대 회원 잔액이 없다 — 대신 낼지 한 번 묻는다.
           if (_iAmMember &&
               data['partnerBalanceEmpty'] == true &&
@@ -8973,12 +9278,22 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     // 🚪 [EXIT-BUSY] 정리에 3초 넘게 걸린다. 눌렸다는 것을 먼저 그린다 —
     //   이 한 줄이 없으면 화면이 멈춘 것처럼 보여 유저가 계속 누르고,
     //   그 탭은 위의 `if (_isExiting) return`이 전부 삼킨다.
-    if (mounted) setState(() {});
+    if (!_disposed && mounted) setState(() {});
+    _roomWait?.cancel();
+    if (_amIHost &&
+        _privateInviteExpiry != null &&
+        !_isConversationActive &&
+        reason == 'dispose') {
+      await _setPrivateHostWaiting(true);
+      return;
+    }
     final bool isInviteGuest = !_amIHost;
     _exitWasInviteGuest = isInviteGuest;
-    if (isInviteGuest && _privateGuestInvite && !_privateGuestAdmitted) {
+    if (isInviteGuest &&
+        !_privateGuestAdmitted &&
+        (!_guestRoomRead || _privateGuestInvite)) {
       _exitRoomId = _duoSessionRef?.id ?? widget.roomId ?? _pendingJoinRoomId;
-      await _cancelPrivateGuestWait();
+      if (_privateGuestInvite) await _cancelPrivateGuestWait();
       if (FFAppState().duoRoomId == _exitRoomId) {
         AppsFlyerManager.clearPendingDuoInvite();
       }
@@ -8989,12 +9304,19 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     if (!isInviteGuest &&
         _privateInviteExpiry != null &&
         !_isConversationActive) {
+      final ref = _duoSessionRef!;
       try {
-        await _duoSessionRef
-            ?.update({'isDuoEnabled': false, 'privateInviteWaiting': false});
+        await FirebaseFirestore.instance.runTransaction((tx) async {
+          final data = (await tx.get(ref)).data() as Map<String, dynamic>?;
+          if (data?['hostUid'] == _myUid &&
+              data?['privateHostOwner'] == _attemptId) {
+            tx.update(ref, {'isDuoEnabled': false, 'isPartnerJoined': false});
+          }
+        });
       } catch (error) {
         _lgDuo('[PrivateDuo]', 'cancel failed: ${error.runtimeType}');
       }
+      return;
     }
     final String? guestRoomId =
         _duoSessionRef?.id ?? widget.roomId ?? _pendingJoinRoomId;
@@ -9173,10 +9495,17 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
               await _duoSessionRef!.delete();
             }
           } else {
-            // 게스트: isPartnerJoined=false 업데이트
-            await _duoSessionRef!.update({
-              'isPartnerJoined': false,
-              'partnerLeftAt': FieldValue.serverTimestamp(),
+            final ref = _duoSessionRef!;
+            await FirebaseFirestore.instance.runTransaction((tx) async {
+              final current =
+                  (await tx.get(ref)).data() as Map<String, dynamic>?;
+              if (current?['partnerUid'] != _myUid ||
+                  (_privateGuestInvite &&
+                      current?['privateAdmissionId'] != _attemptId)) return;
+              tx.update(ref, {
+                'isPartnerJoined': false,
+                'partnerLeftAt': FieldValue.serverTimestamp()
+              });
             });
           }
         }
@@ -9494,6 +9823,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   // ============================================================================
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     final effectiveBottomPadding =
         MediaQuery.of(context).viewPadding.bottom == 0
             ? 24.0
@@ -9640,12 +9970,11 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   /// 전이라 로비 ORIGIN을 쓸 수 없어서 영어로 고정한다. 호스트가 보는 쪽
   /// (방식 선택 시트·초대 알림)은 [kModePickerText]가 ORIGIN으로 맞춘다.
   /// 저장 id(`kDuoModeDirect`/`kDuoModeInterpreter`)는 어느 쪽도 건드리지 않는다.
-  static String _modeTitleEn(String mode) =>
-      mode == kDuoModeDirect ? 'Direct Call' : 'Interpretation Call';
+  static String _modeTitleEn(String mode) => modePickerTextForSystemUi()[
+      mode == kDuoModeDirect ? 'directTitle' : 'interpTitle']!;
 
-  static String _modeDescEn(String mode) => mode == kDuoModeDirect
-      ? 'Talk with your real voices.'
-      : 'Hear their words in your language.';
+  static String _modeDescEn(String mode) => modePickerTextForSystemUi()[
+      mode == kDuoModeDirect ? 'directDesc' : 'interpDesc']!;
 
   /// 🆕 [모드 선택 — 호스트 전용] 초대장을 만들기 직전에 뜬다.
   /// 여기서 고른 값만이 세션 문서의 `mode`가 된다.
@@ -10197,7 +10526,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                         _surfaceCopy['languageLabelOrigin'], native, Sv.purple,
                         (val) {
                       if (val != null) {
-                        setState(() => FFAppState().chatLang = val);
+                        setState(
+                            () => FFAppState().selectConversationLanguage(val));
                       }
                     }, subtitleBelow: false),
                     const SizedBox(height: 18),
@@ -10219,7 +10549,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                     onPressed: () {
                       final String? roomId = _pendingJoinRoomId;
                       // 손대지 않은 드롭다운의 표시값을 그대로 확정한다.
-                      FFAppState().chatLang = native;
+                      FFAppState().selectConversationLanguage(native);
                       FFAppState().targetLang = target;
                       _lgDuo('[GUEST-LANG]',
                           'entered origin=$native target=$target sttLang=${_mapLanguageToCode(native)}');
@@ -10370,7 +10700,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
               decoration: BoxDecoration(
                   color: Colors.white, borderRadius: BorderRadius.circular(20)),
               child: Row(children: [
-                BillingSessionDot(onTapWhenPaused: resetBillingIdle),
+                BillingSessionDot(onTapWhenPaused: () {
+                  if (_billingStarted) resetBillingIdle();
+                }),
                 const SizedBox(width: 6),
                 const BillingTimeLabel(
                     style:

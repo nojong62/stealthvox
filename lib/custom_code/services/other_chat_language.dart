@@ -140,7 +140,7 @@ If you cannot tell, reply {"name": "", "code": ""}.''',
 /// 이보다 짧은 말("OK", "네")로는 언어를 가리지 않는다.
 const int kOtherLangDetectMinChars = 10;
 
-bool _otherLangDetecting = false;
+Object? _otherLangDetecting;
 
 /// 기타 언어의 실제 언어를 판정해 저장한다. 저장했으면 true.
 ///
@@ -150,23 +150,32 @@ Future<bool> settleOtherChatLanguage({
   required String apiKey,
   required String transcript,
   void Function(String tag, String msg)? onLog,
+  Future<({String name, String code})?> Function()? detector,
 }) async {
   if (transcript.trim().length < kOtherLangDetectMinChars) return false;
-  if (_otherLangDetecting) return false;
-  _otherLangDetecting = true;
+  final app = FFAppState();
+  final request = (app, app.languageGeneration);
+  if (!isOtherChatLanguageSelected || _otherLangDetecting == request)
+    return false;
+  _otherLangDetecting = request;
   try {
-    final found = await detectSpokenLanguage(
-      apiKey: apiKey,
-      transcript: transcript,
-      onLog: onLog,
-    );
+    final found = detector != null
+        ? await detector()
+        : await detectSpokenLanguage(
+            apiKey: apiKey,
+            transcript: transcript,
+            onLog: onLog,
+          );
     onLog?.call('🌍 [OTHER-LANG]',
         'detected=${found?.name ?? 'none'} code=${found?.code ?? ''}');
-    if (found == null) return false;
+    if (found == null ||
+        !isOtherChatLanguageSelected ||
+        request != (FFAppState(), FFAppState().languageGeneration))
+      return false;
     rememberOtherChatLanguage(found);
     return true;
   } finally {
-    _otherLangDetecting = false;
+    if (_otherLangDetecting == request) _otherLangDetecting = null;
   }
 }
 
