@@ -49,6 +49,7 @@ import '/custom_code/services/origin_restoration_runner.dart';
 import '/custom_code/services/origin_language_session.dart'
     show detectOriginScript, koreanLanguageDisplayName, textContradictsLanguage;
 import '/custom_code/services/history_finalize.dart';
+import 'history_guidance.dart';
 import '/custom_code/services/free_talk_history_flip.dart';
 import '/custom_code/services/openai_transcribe_service.dart';
 import '/custom_code/services/tts_model_policy.dart';
@@ -5540,7 +5541,21 @@ RULES — follow exactly:
     // 🎬 상황 카드는 목록의 0번 자리다. 이 목록은 `_practiceItemKeys`를 쓰지
     //   않으므로(그건 연습 목록의 것) 자리 하나를 앞에 끼워도 어긋나는 색인이
     //   없다.
-    final Widget? header = _buildConversationTopicHeader();
+    final topic = _buildConversationTopicHeader();
+    final step = _historyIsDraft
+        ? HistoryStep.review
+        : historyIsUserFinalized(_cachedRoomData) && _paidStudyAllowed
+            ? HistoryStep.practice
+            : null;
+    final Widget? header = step == null
+        ? topic
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              HistoryGuidance(step: step, copy: _uiCopy),
+              if (topic != null) topic,
+            ],
+          );
     final int offset = header == null ? 0 : 1;
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
@@ -6172,7 +6187,8 @@ RULES — follow exactly:
                           strokeWidth: 2, color: Color(0xFF121212)))
                   : Icon(draft ? Icons.check_rounded : Icons.check_circle,
                       size: 18),
-              label: Text(_uiCopy['finalizeEdits'],
+              label: Text(_uiCopy[draft ? 'finalizeEdits' : 'finalized'],
+                  textAlign: TextAlign.center,
                   style: const TextStyle(
                       fontWeight: FontWeight.bold, fontSize: 15)),
               style: ElevatedButton.styleFrom(
@@ -6182,7 +6198,8 @@ RULES — follow exactly:
                 disabledBackgroundColor: Colors.white10,
                 disabledForegroundColor: Colors.white38,
                 elevation: 0,
-                padding: const EdgeInsets.symmetric(vertical: 14),
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12)),
               ),
@@ -6195,7 +6212,8 @@ RULES — follow exactly:
                   hasLines
                       ? _uiCopy['cannotEditAfter']
                       : _uiCopy['noLinesToFinalize'],
-                  style: const TextStyle(color: Colors.white38, fontSize: 12)),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white70, fontSize: 13)),
             ),
         ],
       ),
@@ -6264,6 +6282,7 @@ RULES — follow exactly:
     final bool? ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         backgroundColor: const Color(0xFF1C1C1E),
         title: Text(title,
             style: const TextStyle(color: Colors.white, fontSize: 17)),
@@ -6531,24 +6550,24 @@ RULES — follow exactly:
                 _buildStudyRoomPill(),
               ],
             ),
-            Text(
-              _surfaceCopy['chooseStudy'],
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 19,
-                  fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 20),
             Expanded(
               child: SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Text(_surfaceCopy['chooseStudy'],
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 19,
+                            fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 16),
                     _buildStudyPathCard(
                       title: "PRACTICE",
-                      subtitle: _surfaceCopy['rolePractice'],
+                      subtitle: locked
+                          ? _surfaceCopy['rolePractice']
+                          : "${_uiCopy['practiceHint']}\n${_surfaceCopy['rolePractice']}",
                       icon: Icons.swap_horiz_rounded,
                       color: const Color(0xFF4ADE80),
                       locked: locked,
@@ -6677,8 +6696,8 @@ RULES — follow exactly:
               if (subtitle.isNotEmpty) ...[
                 const SizedBox(height: 5),
                 Text(subtitle,
-                    style:
-                        const TextStyle(color: Colors.white38, fontSize: 12)),
+                    style: const TextStyle(
+                        color: Colors.white70, fontSize: 14, height: 1.4)),
               ],
               if (isLoading) ...[
                 const SizedBox(height: 10),

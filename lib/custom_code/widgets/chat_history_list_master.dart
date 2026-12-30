@@ -43,6 +43,8 @@ import '/custom_code/services/origin_language_session.dart'
 import '/custom_code/services/duo_canonical.dart';
 import '/custom_code/services/history_text_model.dart';
 import '/custom_code/services/origin_surface_localization.dart';
+import '/custom_code/services/talk_ui_localization.dart';
+import 'history_guidance.dart';
 import '/custom_code/services/system_ui_language.dart';
 import '/custom_code/services/duo_original_voice.dart';
 
@@ -846,9 +848,14 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
         return ListView.builder(
           physics: const BouncingScrollPhysics(),
           padding: const EdgeInsets.all(16),
-          itemCount: filteredDocs.length,
+          itemCount: filteredDocs.length + 1,
           itemBuilder: (context, index) {
-            return _buildHistoryTile(filteredDocs[index]);
+            if (index == 0) {
+              return HistoryGuidance(
+                  step: HistoryStep.conversations,
+                  copy: TalkUiCopy.forSystemLocale());
+            }
+            return _buildHistoryTile(filteredDocs[index - 1]);
           },
         );
       },
@@ -3159,8 +3166,8 @@ const String _kManualText = r'''
 삭제 버튼은 따로 없고, 수정에서 내용을 모두 지운 뒤 저장하면
 그 대사가 화면과 학습 자료에서 빠집니다.
 
-✅ 최종 수정 완료 — 한 번만 누를 수 있습니다
-검수를 마치고 [최종 수정 완료]를 누르면 대사가 잠깁니다.
+✅ 내 말하기 자료로 확정하기
+대사를 모두 고친 뒤 [내 말하기 자료로 확정하기]를 누르고 최종 확정하면 대사가 잠깁니다.
 확정한 뒤에는 다시 수정할 수 없으니
 고칠 곳을 모두 손본 다음에 눌러 주세요.
 
@@ -3215,8 +3222,8 @@ After a conversation, review what you said. Fix any misheard line and clear line
 
 To remove a line, erase all its text and save. It will disappear from the conversation and study material.
 
-✅ Finalize Edits — available once
-When your review is complete, tap Finalize Edits to lock the lines. You cannot edit them again, so finish every correction first.
+✅ Finalize for speaking practice
+After reviewing your lines, tap Finalize for speaking practice and confirm. You cannot edit the lines after confirming.
 
 Finalized lines become the source for all later study material. Practice stays locked until finalization. If you open Practice first, a confirmation dialog lets you finalize and continue.
 
