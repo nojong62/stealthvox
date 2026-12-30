@@ -25,7 +25,7 @@ class TalkUiCopy {
     'English': {
       'modesTitle': 'Choose a Talk Mode',
       'duoMenuSubtitle': 'Direct Call / Interpretation Call',
-      'circleMenuSubtitle': 'Group Conversation',
+      'circleMenuSubtitle': 'Share your story with AI',
       'scenarioMenuSubtitle': 'Real-Life Scenarios',
       'navModes': 'Modes',
       'navStore': 'Store',
@@ -110,7 +110,7 @@ class TalkUiCopy {
     'Korean': {
       'modesTitle': '대화 모드 선택',
       'duoMenuSubtitle': '직접 통화 / 통화 통역',
-      'circleMenuSubtitle': '서클 구성원 대화',
+      'circleMenuSubtitle': 'AI와 내 이야기 나누기',
       'scenarioMenuSubtitle': '실전 상황 대화',
       'navModes': '모드',
       'navStore': '스토어',
@@ -178,7 +178,7 @@ class TalkUiCopy {
     'Japanese': {
       'modesTitle': '会話モードを選択',
       'duoMenuSubtitle': '直接通話 / 通訳通話',
-      'circleMenuSubtitle': 'グループ会話',
+      'circleMenuSubtitle': 'AIに自分の話をする',
       'scenarioMenuSubtitle': '実践シナリオ',
       'navModes': 'モード',
       'navStore': 'ストア',
@@ -249,7 +249,7 @@ class TalkUiCopy {
     'Chinese': {
       'modesTitle': '选择对话模式',
       'duoMenuSubtitle': '直接通话 / 翻译通话',
-      'circleMenuSubtitle': '群组对话',
+      'circleMenuSubtitle': '和 AI 聊聊自己的故事',
       'scenarioMenuSubtitle': '真实场景',
       'navModes': '模式',
       'navStore': '商店',
@@ -319,7 +319,7 @@ class TalkUiCopy {
     'Spanish': {
       'modesTitle': 'Elige un modo de conversación',
       'duoMenuSubtitle': 'Llamada directa / Llamada con intérprete',
-      'circleMenuSubtitle': 'Conversación en grupo',
+      'circleMenuSubtitle': 'Cuenta tu historia a la IA',
       'scenarioMenuSubtitle': 'Situaciones reales',
       'navModes': 'Modos',
       'navStore': 'Tienda',
@@ -408,7 +408,7 @@ class TalkUiCopy {
     'French': {
       'modesTitle': 'Choisir un mode de conversation',
       'duoMenuSubtitle': 'Appel direct / Appel interprété',
-      'circleMenuSubtitle': 'Conversation de groupe',
+      'circleMenuSubtitle': 'Raconte ta journée à l’IA',
       'scenarioMenuSubtitle': 'Situations réelles',
       'navModes': 'Modes',
       'navStore': 'Boutique',
@@ -498,7 +498,7 @@ class TalkUiCopy {
     'German': {
       'modesTitle': 'Gesprächsmodus wählen',
       'duoMenuSubtitle': 'Direktanruf / Gedolmetschter Anruf',
-      'circleMenuSubtitle': 'Gruppengespräch',
+      'circleMenuSubtitle': 'Erzähl der KI von dir',
       'scenarioMenuSubtitle': 'Reale Situationen',
       'navModes': 'Modi',
       'navStore': 'Shop',
@@ -587,7 +587,7 @@ class TalkUiCopy {
     'Hindi': {
       'modesTitle': 'बातचीत मोड चुनें',
       'duoMenuSubtitle': 'सीधी कॉल / अनुवाद कॉल',
-      'circleMenuSubtitle': 'समूह बातचीत',
+      'circleMenuSubtitle': 'AI को अपनी कहानी सुनाएँ',
       'scenarioMenuSubtitle': 'वास्तविक परिस्थितियाँ',
       'navModes': 'मोड',
       'navStore': 'स्टोर',
@@ -672,7 +672,7 @@ class TalkUiCopy {
     'Russian': {
       'modesTitle': 'Выберите режим разговора',
       'duoMenuSubtitle': 'Прямой звонок / Звонок с переводом',
-      'circleMenuSubtitle': 'Групповой разговор',
+      'circleMenuSubtitle': 'Расскажите о себе ИИ',
       'scenarioMenuSubtitle': 'Реальные ситуации',
       'navModes': 'Режимы',
       'navStore': 'Магазин',
@@ -761,7 +761,7 @@ class TalkUiCopy {
     'Portuguese': {
       'modesTitle': 'Escolha um modo de conversa',
       'duoMenuSubtitle': 'Chamada direta / Chamada com intérprete',
-      'circleMenuSubtitle': 'Conversa em grupo',
+      'circleMenuSubtitle': 'Conte sua história à IA',
       'scenarioMenuSubtitle': 'Situações reais',
       'navModes': 'Modos',
       'navStore': 'Loja',
@@ -849,7 +849,7 @@ class TalkUiCopy {
     'Italian': {
       'modesTitle': 'Scegli una modalità di conversazione',
       'duoMenuSubtitle': 'Chiamata diretta / Chiamata con interprete',
-      'circleMenuSubtitle': 'Conversazione di gruppo',
+      'circleMenuSubtitle': 'Raccontati all’IA',
       'scenarioMenuSubtitle': 'Situazioni reali',
       'navModes': 'Modalità',
       'navStore': 'Negozio',
@@ -935,7 +935,7 @@ class TalkUiCopy {
     'Dutch': {
       'modesTitle': 'Kies een gespreksmodus',
       'duoMenuSubtitle': 'Direct gesprek / Gesprek met tolk',
-      'circleMenuSubtitle': 'Groepsgesprek',
+      'circleMenuSubtitle': 'Vertel de AI je verhaal',
       'scenarioMenuSubtitle': 'Praktijksituaties',
       'navModes': 'Modi',
       'navStore': 'Winkel',

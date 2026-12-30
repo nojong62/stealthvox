@@ -852,19 +852,21 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
     final List<String> options =
         includeOther ? [...languages, kOtherChatLanguage] : languages;
     String display(String lang) {
-      if (lang != kOtherChatLanguage) return lang;
+      if (lang != kOtherChatLanguage) return _surfaceCopy.languageName(lang);
       final found = FFAppState().otherChatLang;
       final base = _surfaceCopy['otherLanguage'];
       return found.isEmpty ? base : '$base ($found)';
     }
+
     Widget labelRow() => Text(
           label,
-          maxLines: 1,
-          style: const TextStyle(
-            color: _kLobbyTextMid,
-            fontSize: 11,
-            letterSpacing: 1.4,
-            fontWeight: FontWeight.w800,
+          style: TextStyle(
+            color: includeOther
+                ? const Color(0xFF70DFD0)
+                : const Color(0xFFC4ADFF),
+            fontSize: 13,
+            height: 1.35,
+            fontWeight: FontWeight.w600,
           ),
         );
 
@@ -1241,13 +1243,13 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    _surfaceCopy['enter'].toUpperCase(),
+                    _surfaceCopy['enter'],
                     maxLines: 1,
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
-                      letterSpacing: 4,
+                      letterSpacing: 0.2,
                     ),
                   ),
                   SizedBox(width: 10),
@@ -1569,14 +1571,18 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 4),
-                      // 📐 위아래로 쌓는다. 좌우로 나란히 뒀더니 폭이 절반이라
-                      //   "(Chat L…"·"Ko…"처럼 라벨도 언어 이름도 잘렸다
-                      //   (실기기 확인, 2026-08-27). 방향은 가운데 화살표가
-                      //   말한다 — 아래를 가리키면 원어 → 배울 말이다.
+                      Text(
+                        _surfaceCopy['languagePurpose'],
+                        style: const TextStyle(
+                          color: _kLobbyTextHi,
+                          fontSize: 15,
+                          height: 1.45,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
                       _buildLangField(
                         _surfaceCopy['languageLabelOrigin'],
-                        'Select',
+                        _surfaceCopy['selectLanguage'],
                         appState.chatLangRaw,
                         (val) {
                           setState(() => appState.chatLang = val!);
@@ -1585,17 +1591,10 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
                         },
                         includeOther: true,
                       ),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 6),
-                        child: Icon(
-                          Icons.arrow_downward_rounded,
-                          color: _kLobbyTextMid,
-                          size: 18,
-                        ),
-                      ),
+                      const SizedBox(height: 10),
                       _buildLangField(
                         _surfaceCopy['languageLabelLearning'],
-                        'Select',
+                        _surfaceCopy['selectLanguage'],
                         appState.targetLang,
                         // ⚠️ AI STYLE은 여기서 건드리지 않는다. 비영어로 가면
                         //   그 칸이 시트에서 사라지지만, 저장값은 마지막 영어

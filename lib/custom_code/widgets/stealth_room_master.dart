@@ -475,6 +475,12 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
   Future<void> _chooseCircleStart() async {
     const accent = Color(0xFF9333EA);
     final copy = _setupCopy;
+    final surface = _surfaceCopy;
+    final target = FFAppState().targetLang.trim();
+    final originName =
+        isOtherChatLanguageSelected && FFAppState().otherChatLang.isEmpty
+            ? surface['otherLanguage']
+            : surface.languageName(_chatLanguage);
     final choice = await showModalBottomSheet<String>(
       context: context,
       // 일본어처럼 설명 글이 긴 언어에서 기본 높이(화면의 9/16)를 넘쳐 아래가
@@ -511,10 +517,43 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
                   fontWeight: FontWeight.bold,
                 ),
               ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 20,
+                runSpacing: 6,
+                children: [
+                  for (final (label, name, color) in [
+                    (
+                      surface['languageLabelOrigin'],
+                      originName,
+                      const Color(0xFF70DFD0)
+                    ),
+                    (
+                      surface['languageLabelLearning'],
+                      surface.languageName(target.isEmpty ? 'English' : target),
+                      const Color(0xFFC4ADFF)
+                    ),
+                  ])
+                    Text.rich(
+                      TextSpan(
+                        text: '$label  ',
+                        children: [
+                          TextSpan(
+                            text: name,
+                            style: TextStyle(
+                                color: color, fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                      style: const TextStyle(
+                          color: Colors.white70, fontSize: 14, height: 1.4),
+                    ),
+                ],
+              ),
               const SizedBox(height: 16),
               _buildFreeTalkChoice(
                 accent: accent,
-                highlighted: true,
+                highlighted: false,
                 title: copy['circleRecommend'],
                 desc: copy['circleRecommendDesc'],
                 onTap: () => Navigator.pop(sheetContext, 'recommend'),
@@ -2071,13 +2110,14 @@ Return ONLY valid JSON: {"name":"..."}.
         _surfaceCopy.languageName(name);
     return showModalBottomSheet<bool>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: const Color(0xFF17171A),
       barrierColor: Colors.black.withValues(alpha: 0.6),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (sheetContext) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -2095,7 +2135,7 @@ Return ONLY valid JSON: {"name":"..."}.
               ),
               const SizedBox(height: 18),
               Text(
-                copy.title,
+                _surfaceCopy['spokenChoice'],
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 19,
@@ -2117,6 +2157,15 @@ Return ONLY valid JSON: {"name":"..."}.
                 title: copy.standard,
                 desc: copy.standardDesc.replaceAll('{lang}', lang(origin)),
                 onTap: () => Navigator.pop(sheetContext, false),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                _surfaceCopy['replyHint'],
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 14,
+                  height: 1.45,
+                ),
               ),
             ],
           ),
@@ -2173,8 +2222,8 @@ Return ONLY valid JSON: {"name":"..."}.
                       Text(
                         desc,
                         style: const TextStyle(
-                          color: Colors.white60,
-                          fontSize: 13,
+                          color: Colors.white70,
+                          fontSize: 14,
                           height: 1.35,
                         ),
                       ),

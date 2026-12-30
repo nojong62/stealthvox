@@ -1077,10 +1077,10 @@ class _IntroMasterState extends State<IntroMaster>
   Widget _buildWelcomeTasteAction() {
     final copy = TasteTrialCopy.forSystemLocale();
     const teal = Color(0xFF52D4C3);
-    const label = Color(0xFFE6E7EA);
+    const label = Color(0xFF102321);
     return Center(
       child: Material(
-        color: teal.withValues(alpha: 0.08),
+        color: teal,
         shape: StadiumBorder(
           side: BorderSide(color: teal.withValues(alpha: 0.32)),
         ),
@@ -1100,10 +1100,11 @@ class _IntroMasterState extends State<IntroMaster>
                       width: 17,
                       height: 17,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: teal),
+                          strokeWidth: 2, color: label),
                     )
                   else
-                    const Icon(Icons.play_arrow_rounded, size: 19, color: teal),
+                    const Icon(Icons.play_arrow_rounded,
+                        size: 19, color: label),
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
@@ -1112,8 +1113,8 @@ class _IntroMasterState extends State<IntroMaster>
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: label,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
                         letterSpacing: -0.15,
                       ),
                     ),
@@ -2200,22 +2201,8 @@ class _IntroMasterState extends State<IntroMaster>
       builder: (context, constraints) {
         final compact = constraints.maxHeight < 720;
         final veryCompact = constraints.maxHeight < 620;
-        // 체험·초대 두 버튼과 한 덩어리로 보이게 한 단계 작게(실장님, 2026-10-16).
-        final headlineSize = constraints.maxWidth < 350 ? 21.5 : 24.0;
+        final headlineSize = constraints.maxWidth < 350 ? 24.0 : 28.0;
         final headlineScaler = _cappedScaler(context, 1.15);
-        final scaledHeadline = headlineScaler.scale(headlineSize);
-        final storyGradient = const LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [Color(0xFF45CDBD), Color(0xFF765EEB)],
-        ).createShader(
-          Rect.fromLTWH(
-            scaledHeadline * 3.2,
-            0,
-            scaledHeadline * 3,
-            scaledHeadline * 1.6,
-          ),
-        );
 
         // 📜 첫 화면은 지금처럼 화면 높이를 채우고, FAQ와 국기는 그 아래로
         //   이어 스크롤해 본다. 첫 화면을 화면보다 조금 짧게 잡아 FAQ 머리가
@@ -2236,33 +2223,55 @@ class _IntroMasterState extends State<IntroMaster>
                       _buildHtmlWelcomeHeader(),
                       SizedBox(height: veryCompact ? 8 : 18),
                       Center(child: _buildWelcomeTagline()),
-                      SizedBox(height: veryCompact ? 30 : 52),
+                      SizedBox(height: compact ? 18 : 28),
                       Text.rich(
                         TextSpan(
+                          text: copy['headlineBefore'],
                           children: [
-                            TextSpan(text: copy['headlineBefore']!),
                             TextSpan(
-                              text: copy['headlineAccent']!,
-                              style: TextStyle(
-                                foreground: Paint()..shader = storyGradient,
-                              ),
+                              text: copy['headlineAccent'],
+                              style: const TextStyle(color: Color(0xFF70DFD0)),
                             ),
-                            TextSpan(text: copy['headlineAfter']!),
                           ],
                         ),
-                        textAlign: TextAlign.left,
                         textScaler: headlineScaler,
                         style: TextStyle(
+                          fontFamily: 'Inter Tight',
                           color: const Color(0xFFF7F8FA),
                           fontSize: headlineSize,
-                          fontWeight: FontWeight.w900,
-                          height: 1.38,
-                          letterSpacing: -0.8,
+                          fontWeight: FontWeight.w800,
+                          height: 1.22,
+                          letterSpacing: -0.6,
                         ),
                       ),
-                      // 제목 밑은 넉넉히 비운다(실장님, 2026-10-25).
-                      // 제목이 세 줄이 된 뒤 더 늘림 — 어차피 아래는 스크롤(10-31).
-                      SizedBox(height: veryCompact ? 8 : 44),
+                      SizedBox(height: compact ? 12 : 18),
+                      for (final (icon, key) in const [
+                        (Icons.chat_bubble_outline_rounded, 'storyTalk'),
+                        (Icons.auto_stories_outlined, 'storyMaterial'),
+                        (Icons.record_voice_over_outlined, 'storyPractice'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: Row(
+                            children: [
+                              Icon(icon,
+                                  size: 19, color: const Color(0xFFC4ADFF)),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  copy[key]!,
+                                  style: const TextStyle(
+                                    fontFamily: 'Inter',
+                                    fontSize: 15,
+                                    height: 1.45,
+                                    color: Color(0xFFE0DFE8),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      SizedBox(height: compact ? 16 : 24),
                       const Spacer(flex: 5),
                       if (_kShowStudyTrialButton) ...[
                         _buildWelcomeStudyTrialAction(),
