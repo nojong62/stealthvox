@@ -171,7 +171,7 @@ class GuideUiCopy {
         DuoInviteCopy.forLanguage(language.trim()),
       );
 
-  static GuideUiCopy forSystemLocale() => forLanguage(systemUiLanguageName());
+  static GuideUiCopy forSystemLocale() => forLanguage(appUiLanguageName());
 
   static const Map<String, Map<String, String>> _copies = {
     'English': {

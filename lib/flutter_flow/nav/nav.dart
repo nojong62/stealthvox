@@ -156,6 +156,7 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
               'hostRoomId',
               ParamType.String,
             ),
+            hostReservation: params.getParam('hostReservation',ParamType.String),
             hostHistoryPath: params.getParam(
               'hostHistoryPath',
               ParamType.String,

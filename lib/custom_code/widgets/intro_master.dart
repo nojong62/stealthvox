@@ -1,3 +1,4 @@
+import '/custom_code/services/extra_ui_copy.dart';
 import '/custom_code/widgets/sv_guide_disclosure.dart';
 import '/custom_code/widgets/sv_design.dart';
 import 'sv_entry.dart';
@@ -425,7 +426,7 @@ class _IntroMasterState extends State<IntroMaster>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            e.message ?? "An error occurred.",
+            _localizedAuthFailure(e),
             style: const TextStyle(
               fontWeight: FontWeight.bold,
               color: Colors.white,
@@ -439,8 +440,12 @@ class _IntroMasterState extends State<IntroMaster>
     }
   }
 
+  String _localizedAuthFailure(Object error) =>
+      localizedAuthError(error is FirebaseAuthException ? error.code : '',
+          entry: true);
+
   Future<void> _resetPassword() async {
-    final copy = OriginSurfaceCopy.forSystemLocale();
+    final copy = OriginSurfaceCopy.forLanguage(systemUiLanguageName());
     if (emailController.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -478,6 +483,7 @@ class _IntroMasterState extends State<IntroMaster>
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     return Stack(children: [_buildMain(context)]);
   }
 
@@ -540,7 +546,7 @@ class _IntroMasterState extends State<IntroMaster>
   /// 홍보 기간 안내(비회원끼리 3분 통화·예절·신고). 창 어디를 눌러도
   /// 게시판으로 간다. Duo 게시판 안내 창에 있던 내용을 이리 옮겼다.
   Future<void> _showGuestPromoNotice() async {
-    final notice = DuoBoardIntroNoticeCopy.forSystemLocale();
+    final notice = DuoBoardIntroNoticeCopy.forLanguageCode(systemUiLanguageCode());
     final open = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => GestureDetector(
@@ -647,7 +653,7 @@ class _IntroMasterState extends State<IntroMaster>
 
   Future<void> _startStudyTrial() async {
     if (_startingStudyTrial) return;
-    final copy = IntroWelcomePageCopy.forSystemLocale();
+    final copy = IntroWelcomePageCopy.forLanguageCode(systemUiLanguageCode());
     setState(() => _startingStudyTrial = true);
     String? failure;
     try {
@@ -748,7 +754,7 @@ class _IntroMasterState extends State<IntroMaster>
     // 끝난 걸 안다. 폰에 적힌 끝 시각이 지났으면 바로 알린다.
     if (remainingMinutes == 0) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(IntroWelcomePageCopy.forSystemLocale()[
+          content: Text(IntroWelcomePageCopy.forLanguageCode(systemUiLanguageCode())[
               'studyTrialUsed']!)));
       return;
     }
@@ -927,6 +933,7 @@ class _IntroMasterState extends State<IntroMaster>
     if (_startingTaste) return;
     final picked = await _showTasteLanguagePicker();
     if (picked == null || !mounted) return;
+    AppUiLanguage.instance.setGuestConversationLanguage(picked.$1);
     final copy = TasteTrialCopy.forSystemLocale();
     setState(() => _startingTaste = true);
     String? failure;
@@ -939,7 +946,9 @@ class _IntroMasterState extends State<IntroMaster>
       } else if (result.remainingSeconds <= 0) {
         failure = copy['noTime'];
       } else {
-        FFAppState().chatLang = picked.$1;
+        final owner=FirebaseAuth.instance.currentUser;
+        FFAppState().bindUiAccount(owner?.uid,anonymous:owner?.isAnonymous??false);
+        FFAppState().selectConversationLanguage(picked.$1);
         FFAppState().targetLang = picked.$2;
         await FFAppState().prefs.setString(
           _confirmedBoardLanguagesKey, '${picked.$1}|${picked.$2}',
@@ -962,7 +971,8 @@ class _IntroMasterState extends State<IntroMaster>
             FirebaseFirestore.instance.collection('users').doc(uid);
         final historyRef = await LobbyBrain.createHistoryDoc(userRef);
         if (!mounted) return;
-        context.pushNamed(
+        AppUiLanguage.instance.setGuestConversationLanguage(null);
+        await context.pushNamed(
           'StealthRoom',
           queryParameters: {
             'historyRef':
@@ -974,6 +984,7 @@ class _IntroMasterState extends State<IntroMaster>
       debugPrint('[TASTE] start failed $e');
       failure = copy['failed'];
     } finally {
+      AppUiLanguage.instance.setGuestConversationLanguage(null);
       if (mounted) setState(() => _startingTaste = false);
     }
     if (failure != null && mounted) {
@@ -982,7 +993,7 @@ class _IntroMasterState extends State<IntroMaster>
   }
 
   /// 대화 언어·배울 언어를 고른다. (대화 언어, 배울 언어) 또는 null(취소).
-  static const _confirmedBoardLanguagesKey = 'duo_board_languages_confirmed';
+  String get _confirmedBoardLanguagesKey => 'duo_board_languages_confirmed.${FFAppState().uiChoiceKey}';
 
   Future<bool> _confirmBoardLanguages({
     bool forWrite = false,
@@ -1001,9 +1012,13 @@ class _IntroMasterState extends State<IntroMaster>
         confirmTasteStart: needsTrial,
       );
       if (!mounted || picked == null) return false;
-      app.chatLang = picked.$1;
+      app.selectConversationLanguage(picked.$1);
       app.targetLang = picked.$2;
       await app.prefs.setString(_confirmedBoardLanguagesKey, pair());
+    }
+    if (mounted) {
+      app.confirmConversationUiLanguage();
+      AppUiLanguage.instance.setGuestConversationLanguage(app.uiConversationLanguage);
     }
     return mounted;
   }
@@ -1021,6 +1036,9 @@ class _IntroMasterState extends State<IntroMaster>
         : (chat == 'English' ? 'Korean' : 'English');
     if (learn == chat) learn = chat == 'English' ? 'Korean' : 'English';
 
+    final language=AppUiLanguage.instance;
+    final previous=language.guestConversation;
+    language.setGuestConversationLanguage('');
     return showDialog<(String, String)>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -1030,7 +1048,10 @@ class _IntroMasterState extends State<IntroMaster>
                   chat: chat,
                   learn: learn,
                   options: _kTasteLanguages,
-                  onChat: (v) => setDialogState(() => chat = v),
+                  onChat: (v) {
+                    language.setGuestConversationLanguage(v);
+                    setDialogState(() => chat = v);
+                  },
                   onLearn: (v) => setDialogState(() => learn = v),
                   onBack: () => Navigator.pop(ctx),
                   showConsent: !forDuoBoard || confirmTasteStart,
@@ -1040,7 +1061,7 @@ class _IntroMasterState extends State<IntroMaster>
                   },
                 ),
               )),
-    );
+    ).whenComplete(()=>language.setGuestConversationLanguage(previous));
   }
 
   Widget _buildPrimaryAction({
@@ -1211,7 +1232,7 @@ class _IntroMasterState extends State<IntroMaster>
   }
 
   Future<void> _openDuoBoard() async {
-    final notice = DuoBoardIntroNoticeCopy.forSystemLocale();
+    final notice = DuoBoardIntroNoticeCopy.forLanguageCode(systemUiLanguageCode());
     final continueToBoard = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => GestureDetector(
@@ -1274,6 +1295,7 @@ class _IntroMasterState extends State<IntroMaster>
         beforeGuestWrite: () => _confirmBoardLanguages(forWrite: true),
       );
     } finally {
+      AppUiLanguage.instance.setGuestConversationLanguage(null);
       _duoBoardOpen = false;
     }
     if (!mounted || claim == null) return;
@@ -1388,7 +1410,7 @@ class _IntroMasterState extends State<IntroMaster>
   /// FAQ questions are collapsed until the user taps.
   /// 안내 카드(`_buildUsageGuideSection`)와 같은 바탕을 쓴다.
   Widget _buildIntroFaqSection() {
-    final copy = IntroFaqCopy.forSystemLocale();
+    final copy = IntroFaqCopy.forLanguageCode(systemUiLanguageCode());
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(18, 20, 18, 8),
@@ -1566,7 +1588,7 @@ class _IntroMasterState extends State<IntroMaster>
     final promo = _guestPromoOpen;
     return Semantics(
       button: true,
-      label: promo ? 'Open free Duo invite notice' : 'Open Duo Snapshot preview',
+      label: promo ? entryUi('openDuo') : entryUi('snapshot'),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -1587,7 +1609,7 @@ class _IntroMasterState extends State<IntroMaster>
                 ),
                 child: Center(
                   child: Text(
-                    promo ? 'AD · Free Duo Invite' : 'AD · Duo Snapshot',
+                    entryUi('ad') + ' · ' + entryUi(promo ? 'freeDuoInvite' : 'duoPreview'),
                     maxLines: 1,
                     textScaler: _cappedScaler(context, 1.0),
                     style: const TextStyle(
@@ -1617,7 +1639,7 @@ class _IntroMasterState extends State<IntroMaster>
         badge: kShowIntroAdBadge ? _buildAnimatedDuoSnapshotBadge() : null,
         trial: _kShowStudyTrialButton
             ? SvAction(
-                IntroWelcomePageCopy.forSystemLocale()['studyTrial']!,
+                IntroWelcomePageCopy.forLanguageCode(systemUiLanguageCode())['studyTrial']!,
                 onPressed: _onStudyTrialTap,
                 busy: _startingStudyTrial,
                 secondary: true,
@@ -1825,8 +1847,7 @@ class _IntroMasterState extends State<IntroMaster>
                   ? null
                   : () => setState(() => _currentScreen = IntroScreen.auth)),
           Sv.gap,
-          const Text(
-            'Find My Account',
+          Text(entryUi('findAccount'),
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Sv.ink,
@@ -1836,8 +1857,7 @@ class _IntroMasterState extends State<IntroMaster>
             ),
           ),
           const SizedBox(height: 12),
-          const Text(
-            'Check each login method you may have used. Accounts and their data are kept separate.',
+          Text(entryUi('accountCheckInfo'),
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Sv.muted,
@@ -1848,7 +1868,7 @@ class _IntroMasterState extends State<IntroMaster>
           const SizedBox(height: 28),
           _buildDiscoveryActionButton(
             provider: 'google',
-            label: 'Check Google Account',
+            label: entryUi('checkProvider', {'provider': 'Google'}),
             icon: Image.asset(
               'assets/images/google_logo.png',
               width: 20,
@@ -1862,7 +1882,7 @@ class _IntroMasterState extends State<IntroMaster>
           const SizedBox(height: 12),
           _buildDiscoveryActionButton(
             provider: 'kakao',
-            label: 'Check Kakao Account',
+            label: entryUi('checkProvider', {'provider': 'Kakao'}),
             backgroundColor: const Color(0xFFFEE500),
             foregroundColor: Sv.ink,
             icon: Image.asset(
@@ -1878,7 +1898,7 @@ class _IntroMasterState extends State<IntroMaster>
           const SizedBox(height: 12),
           _buildDiscoveryActionButton(
             provider: 'email',
-            label: 'Check Email Account',
+            label: entryUi('checkProvider', {'provider': OriginSurfaceCopy.forLanguage(systemUiLanguageName())['email']}),
             icon: const Icon(Icons.email_outlined, size: 20),
             onTap: _showEmailDiscoveryGuide,
           ),
@@ -1897,8 +1917,7 @@ class _IntroMasterState extends State<IntroMaster>
           if (foundResults.isNotEmpty) ...[
             const SizedBox(height: 28),
             if (foundResults.length > 1) ...[
-              const Text(
-                'Multiple accounts found. Their time and learning history cannot be combined. Choose one account.',
+              Text(entryUi('multipleAccounts'),
                 style: TextStyle(
                   color: Sv.muted,
                   fontSize: 13,
@@ -1915,7 +1934,7 @@ class _IntroMasterState extends State<IntroMaster>
                 ? null
                 : _confirmNewAccountFromDiscovery,
             icon: const Icon(Icons.person_add_alt_1, size: 18),
-            label: const Text('Create New Account'),
+            label: Text(entryUi('newAccount')),
             style: OutlinedButton.styleFrom(
               foregroundColor: Sv.ink,
               side: BorderSide(color: Sv.ink.withValues(alpha: 0.22)),
@@ -1928,7 +1947,7 @@ class _IntroMasterState extends State<IntroMaster>
                 ? null
                 : () => launchURL('mailto:stealthvox.app@gmail.com'),
             icon: const Icon(Icons.support_agent, size: 18),
-            label: const Text('Contact Support'),
+            label: Text(entryUi('support')),
             style: TextButton.styleFrom(
               foregroundColor: Sv.purple,
             ),
@@ -1981,7 +2000,7 @@ class _IntroMasterState extends State<IntroMaster>
   Widget _buildDiscoveredAccountCard(AccountDiscoveryResult account) {
     final minutes = (account.remainingTime / 60).floor();
     final lastUsed = account.lastUsedAt == null
-        ? 'Unavailable'
+        ? entryUi('unavailable')
         : '${account.lastUsedAt!.year}.${account.lastUsedAt!.month.toString().padLeft(2, '0')}.${account.lastUsedAt!.day.toString().padLeft(2, '0')}';
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -2007,13 +2026,13 @@ class _IntroMasterState extends State<IntroMaster>
           const SizedBox(height: 8),
           Text(
             account.maskedIdentifier.isEmpty
-                ? 'Verified Account'
+                ? entryUi('verifiedAccount')
                 : account.maskedIdentifier,
             style: const TextStyle(color: Sv.ink, fontSize: 13),
           ),
           const SizedBox(height: 10),
           Text(
-            'Time left: $minutes min\nLearning history: ${account.historyCount}\nLast used: $lastUsed',
+            entryUi('accountSummary', {'minutes': '$minutes', 'count': '${account.historyCount}', 'date': lastUsed}),
             style: const TextStyle(
               color: Sv.muted,
               fontSize: 13,
@@ -2022,8 +2041,7 @@ class _IntroMasterState extends State<IntroMaster>
           ),
           if (account.parentConsentPending) ...[
             const SizedBox(height: 8),
-            const Text(
-              'Waiting for Parental Consent',
+            Text(entryUi('parentConsent'),
               style: TextStyle(
                 color: Sv.warning,
                 fontSize: 12,
@@ -2049,8 +2067,7 @@ class _IntroMasterState extends State<IntroMaster>
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
-              child: const Text(
-                'Continue with This Account',
+              child: Text(OriginSurfaceCopy.forLanguage(systemUiLanguageName())['continueWithAccount'],
                 style: TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
@@ -2083,21 +2100,21 @@ class _IntroMasterState extends State<IntroMaster>
         if (result.found) {
           _accountDiscoveryResults.add(result);
           _accountDiscoveryMessage =
-              'We found existing StealthVox data. Choose the account you want to use.';
+              entryUi('accountFound');
         } else {
           _accountDiscoveryMessage =
-              'No StealthVox data was found for this account. Try another account or login method.';
+              entryUi('noAccountData');
         }
       });
     } on AccountDiscoveryCancelledException {
       if (!mounted) return;
-      setState(() => _accountDiscoveryMessage = 'Account check canceled.');
+      setState(() => _accountDiscoveryMessage = entryUi('accountCheckCanceled'));
     } catch (e) {
       debugPrint('[AccountDiscovery] lookup failed: $e');
       if (!mounted) return;
       setState(() {
         _accountDiscoveryMessage =
-            'Unable to check account information. Check your connection and try again.';
+            entryUi('accountCheckFailed');
       });
     } finally {
       if (mounted) setState(() => _accountDiscoveryBusyProvider = '');
@@ -2125,7 +2142,7 @@ class _IntroMasterState extends State<IntroMaster>
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(
-            content: Text('Unable to continue with this account: $e')));
+            content: Text(_localizedAuthFailure(e))));
       }
     } finally {
       AppStateNotifier.instance.updateNotifyOnAuthChange(true);
@@ -2147,20 +2164,19 @@ class _IntroMasterState extends State<IntroMaster>
       context: context,
       builder: (dialogContext) => AlertDialog(
         backgroundColor: Sv.canvas,
-        title: const Text('Create a New Account?',
+        title: Text(entryUi('newAccount'),
             style: TextStyle(color: Sv.ink)),
-        content: const Text(
-          'Time and learning history from your previous account will not transfer. Sign up with this login method?',
+        content: Text(entryUi('accountTransfer'),
           style: TextStyle(color: Sv.muted, height: 1.45),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Find Previous Account'),
+            child: Text(entryUi('previousAccount')),
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Sign Up with This Account'),
+            child: Text(entryUi('signupThis')),
           ),
         ],
       ),
@@ -2193,11 +2209,11 @@ class _IntroMasterState extends State<IntroMaster>
 
   String _providerDescription(String provider) {
     return switch (provider) {
-      'kakao' => OriginSurfaceCopy.forSystemLocale()['previouslySignedUpKakao'],
+      'kakao' => OriginSurfaceCopy.forLanguage(systemUiLanguageName())['previouslySignedUpKakao'],
       'google' =>
-        OriginSurfaceCopy.forSystemLocale()['previouslySignedUpGoogle'],
-      'email' => OriginSurfaceCopy.forSystemLocale()['previouslySignedUpEmail'],
-      _ => OriginSurfaceCopy.forSystemLocale()['chooseLoginMethod'],
+        OriginSurfaceCopy.forLanguage(systemUiLanguageName())['previouslySignedUpGoogle'],
+      'email' => OriginSurfaceCopy.forLanguage(systemUiLanguageName())['previouslySignedUpEmail'],
+      _ => OriginSurfaceCopy.forLanguage(systemUiLanguageName())['chooseLoginMethod'],
     };
   }
 
@@ -2240,7 +2256,7 @@ class _IntroMasterState extends State<IntroMaster>
 
     switch (provider) {
       case 'kakao':
-        label = OriginSurfaceCopy.forSystemLocale()['continueKakao'];
+        label = OriginSurfaceCopy.forLanguage(systemUiLanguageName())['continueKakao'];
         backgroundColor = const Color(0xFFFEE500);
         foregroundColor = Sv.ink;
         icon = Image.asset(
@@ -2259,7 +2275,7 @@ class _IntroMasterState extends State<IntroMaster>
             );
         break;
       case 'google':
-        label = OriginSurfaceCopy.forSystemLocale()['continueGoogle'];
+        label = OriginSurfaceCopy.forLanguage(systemUiLanguageName())['continueGoogle'];
         backgroundColor = Colors.white;
         foregroundColor = Sv.ink;
         border = Border.all(color: Sv.ink.withValues(alpha: 0.12));
@@ -2280,8 +2296,8 @@ class _IntroMasterState extends State<IntroMaster>
         break;
       case 'email':
         label = _showEmailForm
-            ? OriginSurfaceCopy.forSystemLocale()['cancel']
-            : OriginSurfaceCopy.forSystemLocale()['continueEmail'];
+            ? OriginSurfaceCopy.forLanguage(systemUiLanguageName())['cancel']
+            : OriginSurfaceCopy.forLanguage(systemUiLanguageName())['continueEmail'];
         backgroundColor = Colors.white;
         foregroundColor = Sv.ink;
         border = Border.all(color: Sv.ink.withValues(alpha: 0.08));
@@ -2357,7 +2373,7 @@ class _IntroMasterState extends State<IntroMaster>
                           borderRadius: BorderRadius.circular(99),
                         ),
                         child: Text(
-                          OriginSurfaceCopy.forSystemLocale()['recent'],
+                          OriginSurfaceCopy.forLanguage(systemUiLanguageName())['recent'],
                           style: TextStyle(
                             color: provider == 'kakao'
                                 ? const Color(0xFF3B3B36)
@@ -2466,7 +2482,7 @@ class _IntroMasterState extends State<IntroMaster>
 
     return [
       _authSectionTitle(
-        title: OriginSurfaceCopy.forSystemLocale()['continueWithAccount'],
+        title: OriginSurfaceCopy.forLanguage(systemUiLanguageName())['continueWithAccount'],
         description: _providerDescription(lastProvider),
       ),
     ];
@@ -2524,7 +2540,7 @@ class _IntroMasterState extends State<IntroMaster>
   }
 
   Widget _buildEmailForm({required bool isLogin}) {
-    final copy = OriginSurfaceCopy.forSystemLocale();
+    final copy = OriginSurfaceCopy.forLanguage(systemUiLanguageName());
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -2602,8 +2618,7 @@ class _IntroMasterState extends State<IntroMaster>
                 foregroundColor: Sv.muted,
                 minimumSize: const Size.fromHeight(48),
               ),
-              child: const Text(
-                'Forgot your password?',
+              child: Text(entryUi('forgotPassword'),
                 style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
               ),
             ),
@@ -2659,7 +2674,7 @@ class _IntroMasterState extends State<IntroMaster>
     if (!opened && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Could not open the document.'),
+          content: Text(OriginSurfaceCopy.forLanguage(systemUiLanguageName())['documentOpenFailed']),
         ),
       );
     }
@@ -2732,7 +2747,7 @@ class _IntroMasterState extends State<IntroMaster>
       if (mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Login failed: $e')));
+        ).showSnackBar(SnackBar(content: Text(_localizedAuthFailure(e))));
       }
     } finally {
       // GoRouter 알림 복원
@@ -2839,7 +2854,7 @@ class _IntroMasterState extends State<IntroMaster>
                 side: const BorderSide(color: Sv.mint, width: 1),
               ),
               title: Text(
-                'What year were you born?',
+                entryUi('birthYear'),
                 style: const TextStyle(
                   color: Sv.ink,
                   fontWeight: FontWeight.bold,
@@ -2851,7 +2866,7 @@ class _IntroMasterState extends State<IntroMaster>
                 child: Column(
                   children: [
                     Text(
-                      'This is required to verify your age.\nYou must be 14 or older to use StealthVox.',
+                      entryUi('ageVerify'),
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: Sv.muted,
@@ -2914,7 +2929,7 @@ class _IntroMasterState extends State<IntroMaster>
                     ),
                     onPressed: () => Navigator.of(dialogContext).pop(true),
                     child: Text(
-                      'Confirm',
+                      entryUi('confirm'),
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
@@ -2955,7 +2970,7 @@ class _IntroMasterState extends State<IntroMaster>
           side: const BorderSide(color: Sv.mint, width: 1),
         ),
         title: Text(
-          underAge ? 'You must be 14 or older' : 'Age verification is required',
+          underAge ? entryUi('minimumAge') : entryUi('ageRequired'),
           style: const TextStyle(
             color: Sv.ink,
             fontWeight: FontWeight.bold,
@@ -2964,8 +2979,8 @@ class _IntroMasterState extends State<IntroMaster>
         ),
         content: Text(
           underAge
-              ? 'StealthVox is available to users aged 14 and older.\nYou will return to the login page.'
-              : 'Selecting your birth year is required to verify your age.\n\nStealthVox is available to users aged 14 and older.\nYou will return to the login page.',
+              ? entryUi('ageReturn')
+              : entryUi('selectBirthYear') + '\n\n' + entryUi('ageReturn'),
           style: const TextStyle(
             color: Sv.muted,
             fontSize: 14,
@@ -2989,7 +3004,7 @@ class _IntroMasterState extends State<IntroMaster>
               ),
               onPressed: () => Navigator.of(dialogContext).pop(),
               child: Text(
-                'Confirm',
+                entryUi('confirm'),
                 style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
@@ -3130,6 +3145,7 @@ class _TaglinePitchBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
       duration: const Duration(milliseconds: 220),
@@ -3272,6 +3288,7 @@ class _DuoPromoViewerState extends State<_DuoPromoViewer> {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       // 확대해 둔 상태에서 무심코 두드렸다고 닫아 버리면 다시 확대해야 한다.

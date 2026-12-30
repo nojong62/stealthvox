@@ -100,6 +100,7 @@ class _AppUpdateGateState extends State<AppUpdateGate> {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     var requirement = widget.decision.requirement;
     if (requirement == AppUpdateRequirement.none && _playUpdateAvailable) {
       requirement = AppUpdateRequirement.recommended;

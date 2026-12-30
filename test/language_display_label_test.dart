@@ -85,8 +85,8 @@ void main() {
       final String region = history.substring(a, b);
       expect(region, contains('_sessionNativeLang'), reason: 'ChatLang을 안 읽는다');
       expect(region, contains('_sessionTargetLang'), reason: 'LearnLang을 안 읽는다');
-      expect(region, contains('koreanLanguageDisplayName(chat)'));
-      expect(region, contains('koreanLanguageDisplayName(learn)'));
+      expect(region, contains('_surfaceCopy.languageName(chat)'));
+      expect(region, contains('_surfaceCopy.languageName(learn)'));
       // 저장 구조를 건드리지 않는다 — 읽기만 하는 함수다.
       expect(region, isNot(contains('.update(')));
       expect(region, isNot(contains('FFAppState()')),
@@ -97,9 +97,9 @@ void main() {
       final int a = history.indexOf('String _langToggleTooltip()');
       final int b = history.indexOf('bool? get _recordSameLang');
       final String region = history.substring(a, b);
-      expect(region, contains("'배울글만 보기'"));
-      expect(region, contains("'원문만 보기'"));
-      expect(region, contains("'원문+배울글 보기'"));
+      for (final key in ['learningText','originalText','onlyLanguage','bothLanguages']) {
+        expect(region, contains("extraUi('$key'"));
+      }
     });
   });
 

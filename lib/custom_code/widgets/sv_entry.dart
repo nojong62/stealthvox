@@ -1,3 +1,4 @@
+import '/custom_code/services/extra_ui_copy.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../services/duo_board_intro_notice.dart';
@@ -26,6 +27,7 @@ class SvWelcome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     final code = WidgetsBinding.instance.platformDispatcher.locale.languageCode;
     final language = systemUiLanguageNameForCode(code);
     final copy = IntroWelcomePageCopy.forLanguageCode(code);
@@ -36,7 +38,7 @@ class SvWelcome extends StatelessWidget {
         ? const ['편하게 이야기해요', '나만의 대화를 학습 자료로', '듣고 내 목소리로 말해요']
         : [copy['storyTalk']!, copy['storyMaterial']!, copy['storyPractice']!];
     return SvPage(body: [
-      SvNav('START · 1/5', trailing: badge),
+      SvNav('${surface['start']} · 1/5', trailing: badge),
       Sv.gap,
       SvPanel(
           color: Sv.hero,
@@ -135,6 +137,7 @@ class SvLanguageCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     // Keep stored language identifiers canonical; show only the localized name.
     String name(String lang) => display(lang);
 
@@ -205,13 +208,14 @@ class SvLanguages extends StatelessWidget {
   final bool showConsent;
   @override
   Widget build(BuildContext context) {
-    final code = WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+    Localizations.maybeLocaleOf(context);
+    final code = appUiCodeOf(context);
     final language = systemUiLanguageNameForCode(code);
     final surface = OriginSurfaceCopy.forLanguage(language);
     final copy = TasteTrialCopy.forLanguageCode(code);
     final ko = language == 'Korean';
     return SvPage(body: [
-      SvNav('SET UP · 2/5', onBack: onBack),
+      SvNav('${extraUi('setup')} · 2/5', onBack: onBack),
       Sv.gap,
       SvAdaptiveText(ko ? '어떤 언어로\n이야기할까요?' : surface['spokenChoice'],
           preferredLines: 2,

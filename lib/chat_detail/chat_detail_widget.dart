@@ -1,3 +1,5 @@
+import '/custom_code/services/extra_ui_copy.dart';
+import '/custom_code/services/system_ui_language.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/flutter_flow/flutter_flow_widgets.dart';
@@ -104,12 +106,10 @@ class _ChatDetailWidgetState extends State<ChatDetailWidget> {
             return const Scaffold(body: Center(child: CircularProgressIndicator()));
           }
           if (snapshot.data != true) {
-            final ko = View.of(context).platformDispatcher.locale.languageCode == 'ko';
+            appUiCodeOf(context);
             return Scaffold(
               appBar: AppBar(),
-              body: Center(child: Text(ko
-                  ? '\uc774 \ub300\ud654\ub97c \uc5f4 \uc218 \uc5c6\uc5b4\uc694. \ud1b5\ud654 \uc885\ub8cc \ud6c4 72\uc2dc\uac04 \uc774\ub0b4\uc778\uc9c0 \ud655\uc778\ud574 \uc8fc\uc138\uc694.'
-                  : 'This conversation is unavailable. Study Room opens within 72 hours of the call.')),
+              body: Center(child: Text(extraUi('studyUnavailable'))),
             );
           }
           return _buildStudyScope(context);

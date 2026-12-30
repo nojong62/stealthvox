@@ -1,7 +1,8 @@
+import '/custom_code/services/system_ui_language.dart';
 import 'package:flutter/widgets.dart';
 
 String practiceUi(BuildContext context, String key) => practiceUiForLocale(
-    View.of(context).platformDispatcher.locale.languageCode, key);
+    appUiLanguageCode(), key);
 String practiceUiForLocale(String code, String key) =>
     _practiceCopy[code]?[key] ?? _practiceCopy['en']![key] ?? key;
 const _practiceCopy = <String, Map<String, String>>{

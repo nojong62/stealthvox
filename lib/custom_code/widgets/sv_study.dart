@@ -1,3 +1,4 @@
+import '/custom_code/services/extra_ui_copy.dart';
 import 'package:flutter/material.dart';
 import '../services/talk_ui_localization.dart';
 import 'sv_design.dart';
@@ -100,7 +101,7 @@ class SvPracticeTarget extends StatelessWidget {
   Widget build(BuildContext context) => SvPanel(
       inset: 20,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('MY STORY  ·  $language',
+        Text('${extraUi('myStory')}  ·  $language',
             style: Sv.caption.copyWith(color: Sv.purple)),
         const SizedBox(height: 9),
         Text(text, style: Sv.title.copyWith(fontSize: 23 * scale))
@@ -283,7 +284,7 @@ class SvReviewBar extends StatelessWidget {
             )),
         const SizedBox(width: 4),
         Tooltip(
-          message: title.isEmpty ? (draft ? 'Review' : 'Practice') : title,
+          message: title.isEmpty ? (draft ? extraUi('review') : extraUi('practice')) : title,
           child: SizedBox(
             width: 36,
             height: 48,

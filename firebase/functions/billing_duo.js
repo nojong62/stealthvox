@@ -66,6 +66,19 @@ async function paysAsMember(tx, db, uid) {
   return hasTasteMarker(tx, db, uid);
 }
 
+// Old rooms lack a reservation nonce. For negotiated seats the guest
+// acknowledges transport readiness separately from the admission write.
+function connectedRoom(room) {
+  if (room.isPartnerJoined !== true || !room.partnerUid || room.privateInviteWaiting === true ||
+      room.isDuoEnabled === false || room.ended_at) return false;
+  if (!room.privateHostOwner) return true;
+  if (!room.privateHostReadyAt || room.privatePendingGuestUid !== room.partnerUid) return false;
+  if (!room.privateReservationId) return !room.privateAdmissionId; // pre-upgrade guest
+  const id = room.privateReservationId;
+  return room.privatePendingGuestUid === room.partnerUid && room.privateAdmissionId === id &&
+    room.privateConfirmed === id && room.privateConnected === id;
+}
+
 /**
  * 방 문서와 장부를 읽어 판정한다. 트랜잭션 안에서 부르면 읽기가 쓰기보다
  * 앞서야 한다(Firestore 규칙) — 호출 위치를 맨 앞에 둘 것.
@@ -80,8 +93,7 @@ async function resolveDuo({ tx, db, uid, roomId, callerIsMember, requestedTier }
   const partnerUid = String(room.partnerUid || "");
   const callerIsHost = hostUid === uid;
   if (!callerIsHost && partnerUid !== uid) return { ok: false, reason: "not_participant" };
-  if (room.isPartnerJoined !== true || !partnerUid ||
-      room.privateInviteWaiting === true) return { ok: false, reason: "not_joined" };
+  if (!connectedRoom(room)) return { ok: false, reason: "not_joined" };
 
   // 상대 쪽 회원 여부만 장부에서 읽는다(내 쪽은 토큰으로 안다).
   const otherUid = callerIsHost ? partnerUid : hostUid;
@@ -114,7 +126,7 @@ async function approveCover({ db, uid, roomId, callerIsMember, nowMs }) {
     if (String(room.hostUid || "") !== uid) return { ok: false, reason: "not_host" };
     if (!callerIsMember) return { ok: false, reason: "host_not_member" };
     const partnerUid = String(room.partnerUid || "");
-    if (room.isPartnerJoined !== true || !partnerUid) return { ok: false, reason: "not_joined" };
+    if (!connectedRoom(room)) return { ok: false, reason: "not_joined" };
     if (room.hostCoversPartnerServer === true) return { ok: true, already: true };
     if (!await paysAsMember(tx, db, partnerUid)) return { ok: false, reason: "partner_not_member" };
     const userSnap = await tx.get(db.doc(`users/${partnerUid}`));

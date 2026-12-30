@@ -19,7 +19,7 @@ class TalkUiCopy {
     return TalkUiCopy._(resolved, _copies[resolved]!);
   }
 
-  static TalkUiCopy forSystemLocale() => forLanguage(systemUiLanguageName());
+  static TalkUiCopy forSystemLocale() => forLanguage(appUiLanguageName());
 
   static const Map<String, Map<String, String>> _copies = {
     'English': {

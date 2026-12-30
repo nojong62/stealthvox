@@ -1,3 +1,5 @@
+import 'package:stealth_vox/custom_code/widgets/duo_board_sheet.dart';
+import 'package:stealth_vox/custom_code/services/system_ui_language.dart';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -12,18 +14,17 @@ void main() {
   final board = _read('lib/custom_code/widgets/duo_board_sheet.dart');
 
   group('Duo Board public language', () {
-    test('viewer language always comes from the phone system locale', () {
+    test('viewer language uses the common selected UI language policy', () {
       expect(translation,
-          contains('duoBoardViewerLanguage() => systemUiLanguageName()'));
+          contains('duoBoardViewerLanguage() => appUiLanguageName()'));
       expect(translation, isNot(contains('FFAppState')));
       expect(translation, isNot(contains('app.chatLang')));
     });
 
     test('a newly posted topic records the host Origin language', () {
-      expect(board,
-          contains('final originLanguage = widget.directLanguage.trim()'));
-      expect(board, contains('topicLanguage: originLanguage'));
-      expect(board, contains('? duoBoardViewerLanguage()'));
+      expect(duoBoardSourceLanguage(' Korean '),'Korean');
+      expect(duoBoardSourceLanguage(''),systemUiLanguageName());
+      expect(board,contains('topicLanguage: originLanguage'));
     });
 
     // 2026-10-13: the composer disposed its controller as soon as the sheet

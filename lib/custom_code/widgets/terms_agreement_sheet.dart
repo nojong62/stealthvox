@@ -60,7 +60,7 @@ class _TermsAgreementSheetState extends State<TermsAgreementSheet> {
 
   OriginSurfaceCopy get _copy => OriginSurfaceCopy.forSystemLocale();
 
-  bool get _useEnglishLegalDocs => systemUiLanguageName() != 'Korean';
+  bool get _useEnglishLegalDocs => appUiLanguageName() != 'Korean';
 
   Future<void> _openLegalDocument({required bool isTerms}) async {
     final bool english = _useEnglishLegalDocs;
@@ -111,6 +111,7 @@ class _TermsAgreementSheetState extends State<TermsAgreementSheet> {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     final bottomPadding = MediaQuery.viewInsetsOf(context).bottom +
         MediaQuery.paddingOf(context).bottom;
 
@@ -244,6 +245,7 @@ class _AgreementRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     final textStyle = Sv.body.copyWith(
         color: Sv.ink,
         fontSize: isPrimary ? 17 : 15,
@@ -298,6 +300,7 @@ class _CircleCheckBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 150),
       width: size,

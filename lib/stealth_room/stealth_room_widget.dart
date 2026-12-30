@@ -16,6 +16,7 @@ class StealthRoomWidget extends StatefulWidget {
     required this.historyRef,
     this.roomId,
     this.hostRoomId,
+    this.hostReservation,
     this.hostHistoryPath,
   });
 
@@ -23,6 +24,7 @@ class StealthRoomWidget extends StatefulWidget {
   final String? roomId;
   final String? hostRoomId;
   final String? hostHistoryPath;
+  final String? hostReservation;
 
   static String routeName = 'StealthRoom';
   static String routePath = '/stealthRoom';
@@ -78,6 +80,7 @@ class _StealthRoomWidgetState extends State<StealthRoomWidget> {
                   height: MediaQuery.sizeOf(context).height * 1.0,
                   guestRoomId: widget.roomId,
                   hostRoomId: widget.hostRoomId,
+                  hostReservation: widget.hostReservation,
                   hostHistoryPath: widget.hostHistoryPath,
                 ),
               ),

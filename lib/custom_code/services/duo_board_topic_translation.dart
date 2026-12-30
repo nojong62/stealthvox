@@ -20,11 +20,9 @@ const Map<String, TranslateLanguage> _translateLanguages = {
   'Indonesian': TranslateLanguage.indonesian,
 };
 
-/// The invitation board is public UI and is also available before Origin is
-/// configured. Its display language therefore always follows the viewer's
-/// phone system language. `chatLang` belongs to partner conversation content
-/// and History; it must not leak into this surface.
-String duoBoardViewerLanguage() => systemUiLanguageName();
+/// Display topics in the effective UI language, without modifying original
+/// topic text, source language, partner speech, or History.
+String duoBoardViewerLanguage() => appUiLanguageName();
 
 /// Only show translation attribution when this card can genuinely be translated.
 /// Older board posts did not persist their source language and remain original.
@@ -56,17 +54,28 @@ class DuoBoardTopicTranslation {
     final target = _translateLanguages[targetLanguage];
     if (source == null || target == null) return Future.value(clean);
     final key = '$sourceLanguage|$targetLanguage|$clean';
-    return _cache.putIfAbsent(
-      key,
-      () => _translate(clean, source, target).catchError((_) => clean),
-    );
+    return _cache.putIfAbsent(key, () async {
+      try {
+        return await _translate(clean, source, target);
+      } catch (_) {
+        _cache.remove(key);
+        return clean;
+      }
+    });
   }
 
   static Future<bool> _ensureModel(TranslateLanguage language) {
     return _modelDownloads.putIfAbsent(language.bcpCode, () async {
-      if (await _manager.isModelDownloaded(language.bcpCode)) return true;
-      // Models are roughly 30 MB, so never consume mobile data silently.
-      return _manager.downloadModel(language.bcpCode, isWifiRequired: true);
+      try {
+        if (await _manager.isModelDownloaded(language.bcpCode)) return true;
+        // Models are roughly 30 MB, so never consume mobile data silently.
+        final downloaded = await _manager.downloadModel(language.bcpCode, isWifiRequired: true);
+        if (!downloaded) _modelDownloads.remove(language.bcpCode);
+        return downloaded;
+      } catch (_) {
+        _modelDownloads.remove(language.bcpCode);
+        rethrow;
+      }
     });
   }
 
@@ -76,14 +85,15 @@ class DuoBoardTopicTranslation {
       _ensureModel(source),
       _ensureModel(target),
     ]);
-    if (ready.any((value) => !value)) return text;
+    if (ready.any((value) => !value)) throw StateError('Translation model unavailable');
     final translator = OnDeviceTranslator(
       sourceLanguage: source,
       targetLanguage: target,
     );
     try {
       final translated = (await translator.translateText(text)).trim();
-      return translated.isEmpty ? text : translated;
+      if (translated.isEmpty) throw StateError('Empty translation');
+      return translated;
     } finally {
       await translator.close();
     }

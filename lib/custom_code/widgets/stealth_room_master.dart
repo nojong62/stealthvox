@@ -65,6 +65,7 @@ class StealthRoomMaster extends StatefulWidget {
     this.height,
     this.guestRoomId,
     this.hostRoomId,
+    this.hostReservation,
     this.hostHistoryPath,
   }) : super(key: key);
   final double? width;
@@ -72,6 +73,7 @@ class StealthRoomMaster extends StatefulWidget {
   final String? guestRoomId;
   final String? hostRoomId;
   final String? hostHistoryPath;
+  final String? hostReservation;
 
   static void Function()? exitCurrentMode;
 
@@ -132,6 +134,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
   String? _pendingDuoRoomId;
   String? _boardHostRoomId;
   String? _boardHostHistoryPath;
+  String? _hostReservation;
   bool _openingBoardMatch = false;
   Timer? _debugRoomInject; // 🧪 디버그 전용(릴리스는 null)
 
@@ -152,10 +155,12 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
         _pendingDuoRoomId = null;
         _boardHostRoomId = null;
         _boardHostHistoryPath = null;
+        _hostReservation = null;
         _currentMode = null;
         _pendingDuoRoomId = null;
         _boardHostRoomId = null;
         _boardHostHistoryPath = null;
+        _hostReservation = null;
         _circleSetupOpen = false;
         _scenarioSetupOpen = false;
         _selectedCircleDescription = null;
@@ -185,6 +190,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
     _pendingDuoRoomId = widget.guestRoomId;
     _boardHostRoomId = widget.hostRoomId;
     _boardHostHistoryPath = widget.hostHistoryPath;
+    _hostReservation = widget.hostReservation;
     if ((_pendingDuoRoomId ?? '').isNotEmpty) {
       _currentMode = 1;
     }
@@ -242,6 +248,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
         _pendingDuoRoomId = null;
         _boardHostRoomId = match.roomId;
         _boardHostHistoryPath = match.historyPath;
+        _hostReservation = match.hostReservation;
         _circleSetupOpen = false;
         _scenarioSetupOpen = false;
         _currentMode = 1;
@@ -1470,6 +1477,7 @@ Return ONLY valid JSON: {"name":"..."}.
   // ============================================================================
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     if (_currentMode == 2) {
       return RoutineModeCircleTalk(
         key: const ValueKey('RoutineModeCircleTalk'),
@@ -1485,15 +1493,16 @@ Return ONLY valid JSON: {"name":"..."}.
     }
     if (_currentMode == 1) {
       return RoutineModeDuo(
-        key: const ValueKey('RoutineModeDuo'),
+        key: ValueKey(('RoutineModeDuo', _boardHostRoomId,
+            _hostReservation, _pendingDuoRoomId)),
         aiBoardSession: _aiBoardSession,
         width: widget.width,
         height: widget.height,
         roomId: _pendingDuoRoomId,
-        hostRoomId:
-            _pendingDuoRoomId == null ? _boardHostRoomId ?? widget.hostRoomId : null,
+        hostRoomId: _pendingDuoRoomId == null ? _boardHostRoomId : null,
+        hostReservation: _pendingDuoRoomId == null ? _hostReservation : null,
         hostHistoryPath: _pendingDuoRoomId == null
-            ? _boardHostHistoryPath ?? widget.hostHistoryPath
+            ? _boardHostHistoryPath
             : null,
       );
     } else if (_currentMode == 3) {
@@ -1577,6 +1586,7 @@ Return ONLY valid JSON: {"name":"..."}.
                         _pendingDuoRoomId = room.isHost ? null : room.id;
                         _boardHostRoomId = room.isHost ? room.id : null;
                         _boardHostHistoryPath = null;
+                        _hostReservation = null;
                         _currentMode = 1;
                       });
                     },

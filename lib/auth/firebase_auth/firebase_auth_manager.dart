@@ -128,7 +128,7 @@ class FirebaseAuthManager extends AuthManager
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
               content: Text(
-                  '${OriginSurfaceCopy.forSystemLocale()['error']}: ${e.message!}')),
+                  localizedAuthError(e.code))),
         );
       }
     }
@@ -146,7 +146,7 @@ class FirebaseAuthManager extends AuthManager
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
             content: Text(
-                '${OriginSurfaceCopy.forSystemLocale()['error']}: ${e.message!}')),
+                localizedAuthError(e.code))),
       );
       return null;
     }
@@ -220,7 +220,7 @@ class FirebaseAuthManager extends AuthManager
         final e = phoneAuthManager.phoneAuthError!;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(
-              '${OriginSurfaceCopy.forSystemLocale()['error']}: ${e.message!}'),
+              localizedAuthError(e.code)),
         ));
         phoneAuthManager.update(() => phoneAuthManager.phoneAuthError = null);
       }
@@ -325,13 +325,7 @@ class FirebaseAuthManager extends AuthManager
           ? null
           : StealthVoxFirebaseUser.fromUserCredential(userCredential);
     } on FirebaseAuthException catch (e) {
-      final errorMsg = switch (e.code) {
-        'email-already-in-use' =>
-          'Error: The email is already in use by a different account',
-        'INVALID_LOGIN_CREDENTIALS' =>
-          'Error: The supplied auth credential is incorrect, malformed or has expired',
-        _ => 'Error: ${e.message!}',
-      };
+      final errorMsg = localizedAuthError(e.code, entry: true);
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(errorMsg)),

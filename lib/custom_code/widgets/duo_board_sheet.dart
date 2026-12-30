@@ -1,3 +1,4 @@
+import '/custom_code/services/extra_ui_copy.dart';
 import '/custom_code/widgets/sv_design.dart';
 import 'dart:async';
 import '/custom_code/services/ai_board_display_copy.dart';
@@ -115,15 +116,9 @@ String? duoBoardErrorText(
     case 'suspended':
       return copy['boardSuspended'];
     case 'requester_no_time':
-      return WidgetsBinding.instance.platformDispatcher.locale.languageCode ==
-              'ko'
-          ? '남은 이용 시간이 없어요.'
-          : 'You have no time remaining.';
+      return extraUi('requesterNoTime');
     case 'host_no_time':
-      return WidgetsBinding.instance.platformDispatcher.locale.languageCode ==
-              'ko'
-          ? '초대자의 남은 이용 시간이 없어요.'
-          : 'The host has no time remaining.';
+      return extraUi('hostNoTime');
   }
   return null;
 }
@@ -147,8 +142,10 @@ Future<int> duoBoardEnsurePushHours(BuildContext context, int hours) async {
   return 0;
 }
 
-bool _pushCopyIsKorean(BuildContext context) =>
-    View.of(context).platformDispatcher.locale.languageCode == 'ko';
+String duoBoardSourceLanguage(String directLanguage) =>
+    directLanguage.trim().isEmpty
+        ? systemUiLanguageName()
+        : directLanguage.trim();
 
 const _deviceTimeZoneChannel = MethodChannel('stealthvox/device_time_zone');
 
@@ -162,9 +159,9 @@ Future<String?> _deviceTimeZoneId() async {
   }
 }
 
-String _timeZoneName(String? id, bool korean) {
+String _timeZoneName(String? id) {
   if (id == 'Asia/Seoul' || id == 'ROK') {
-    return korean ? '한국 표준시' : 'Korea Standard Time';
+    return extraUi('kst');
   }
   final city = id?.split('/').last.replaceAll('_', ' ');
   if (city != null && city.isNotEmpty) return city;
@@ -183,7 +180,7 @@ Future<DateTimeRange?> _pickPushSchedule(BuildContext context) async {
   final id = await _deviceTimeZoneId();
   if (!context.mounted) return null;
   final copy = DuoInviteCopy.forSystemLocale();
-  final zoneName = _timeZoneName(id, _pushCopyIsKorean(context));
+  final zoneName = _timeZoneName(id);
   final zoneHeader = copy['boardTimeZone'].replaceAll('{zone}', zoneName);
   var now = DateTime.now();
   final date = await showDatePicker(
@@ -281,6 +278,7 @@ class DuoBoardPushHoursPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     final copy = DuoBuddyCopy.forSystemLocale();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -304,11 +302,8 @@ class DuoBoardPushHoursPicker extends StatelessWidget {
               for (final hours in DuoBoardService.pushHourChoices)
                 DropdownMenuItem(
                   value: hours,
-                  child: Text(hours == 0
-                      ? (_pushCopyIsKorean(context)
-                          ? '앱을 켜 둔 동안'
-                          : 'While app is open')
-                      : copy.hours(hours)),
+                  child: Text(
+                      hours == 0 ? (extraUi('whileOpen')) : copy.hours(hours)),
                 ),
               if (onSchedule != null)
                 DropdownMenuItem(
@@ -351,7 +346,8 @@ bool duoBoardPostIsVisible(
   return _boardPostAvailable(data, now) || showInactivePosts;
 }
 
-(int, int) _humanBoardRank(Map<String, dynamic> data, DateTime now, {bool? available}) {
+(int, int) _humanBoardRank(Map<String, dynamic> data, DateTime now,
+    {bool? available}) {
   final slot = _postPushSchedule(data);
   if (available ?? _boardPostAvailable(data, now)) {
     final pushEnd = data['pushUntil'];
@@ -432,12 +428,12 @@ class _DuoBoardComposer extends StatefulWidget {
 }
 
 class _DuoBoardComposerState extends State<_DuoBoardComposer> {
-  final DuoInviteCopy copy = DuoInviteCopy.forSystemLocale();
+  DuoInviteCopy get copy => DuoInviteCopy.forSystemLocale();
   final TextEditingController topic = TextEditingController();
   int pushHours = 0;
   DateTimeRange? pushSchedule;
   bool saving = false;
-  String? error;
+  String Function()? error;
 
   @override
   void dispose() {
@@ -448,7 +444,7 @@ class _DuoBoardComposerState extends State<_DuoBoardComposer> {
   Future<void> _publish() async {
     final value = topic.text.trim();
     if (value.length < 2) {
-      setState(() => error = copy['topicMinimum']);
+      setState(() => error = () => copy['topicMinimum']);
       return;
     }
     setState(() {
@@ -461,7 +457,7 @@ class _DuoBoardComposerState extends State<_DuoBoardComposer> {
       if (failure != null) {
         setState(() {
           saving = false;
-          error = failure;
+          error = () => TasteTrialCopy.forSystemLocale()[failure] ?? failure;
         });
         return;
       }
@@ -486,9 +482,7 @@ class _DuoBoardComposerState extends State<_DuoBoardComposer> {
         debugPrint(
             '[DuoBoard] host presence unavailable before publish: $presenceError');
       }
-      final originLanguage = widget.directLanguage.trim().isEmpty
-          ? duoBoardViewerLanguage()
-          : widget.directLanguage.trim();
+      final originLanguage = duoBoardSourceLanguage(widget.directLanguage);
       final postId = await DuoBoardService.publishPost(
           roomId: widget.roomId,
           historyPath: widget.historyPath,
@@ -512,7 +506,8 @@ class _DuoBoardComposerState extends State<_DuoBoardComposer> {
       if (!mounted) return;
       setState(() {
         saving = false;
-        error = duoBoardErrorText(copy, publishError) ?? copy['postFailed'];
+        error =
+            () => duoBoardErrorText(copy, publishError) ?? copy['postFailed'];
       });
     } catch (publishError) {
       debugPrint('[DuoBoard] post publish failed: $publishError');
@@ -520,13 +515,14 @@ class _DuoBoardComposerState extends State<_DuoBoardComposer> {
       if (!mounted) return;
       setState(() {
         saving = false;
-        error = copy['postFailed'];
+        error = () => copy['postFailed'];
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     // 푸시 시간 줄이 들어오며 키보드가 올라오면 "게시하기"가 내비게이션 바
     // 밑에 깔렸다(11-01 실기기). 아래 시스템 영역을 비키고, 모자라면 스크롤한다.
     return SafeArea(
@@ -547,7 +543,7 @@ class _DuoBoardComposerState extends State<_DuoBoardComposer> {
             decoration: InputDecoration(
               labelText: copy['topic'],
               hintText: copy['topicHint'],
-              errorText: error,
+              errorText: error?.call(),
               filled: true,
               fillColor: Colors.white,
               border:
@@ -593,6 +589,7 @@ class _DuoBoardComposerState extends State<_DuoBoardComposer> {
 class DuoBoardSheet extends StatefulWidget {
   const DuoBoardSheet({
     super.key,
+    this.posts,
     this.composeDraft,
     this.showInactivePosts = false,
     this.beforeGuestAction,
@@ -600,6 +597,7 @@ class DuoBoardSheet extends StatefulWidget {
     this.funnelSource,
   });
 
+  final Stream<QuerySnapshot<Map<String, dynamic>>>? posts;
   final DuoBoardComposeDraft? composeDraft;
   final bool showInactivePosts;
   final Future<bool> Function()? beforeGuestAction;
@@ -612,13 +610,12 @@ class DuoBoardSheet extends StatefulWidget {
 class _DuoBoardSheetState extends State<DuoBoardSheet> {
   late Stream<QuerySnapshot<Map<String, dynamic>>> _postsStream;
   String? _claiming;
-  String? _error;
+  String Function()? _error;
   Timer? _pushBoundaryTimer;
   DateTime? _nextPushBoundary;
   List<AiBoardInvite> _aiInvites = const [];
   Timer? _aiRefresh;
   bool _refreshingAi = false;
-  bool get _ko => View.of(context).platformDispatcher.locale.languageCode == 'ko';
 
   Future<void> _refreshAiInvites() async {
     if (_refreshingAi) return;
@@ -633,9 +630,9 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
 
   Future<void> _showGuestAccess(DuoGuestAccess access) async {
     if (!mounted) return;
-    final copy = TasteTrialCopy.forSystemLocale();
     if (access == DuoGuestAccess.unavailable) {
-      setState(() => _error = copy['failed']);
+      setState(
+          () => _error = () => TasteTrialCopy.forSystemLocale()['failed']!);
       return;
     }
     final exhausted = access == DuoGuestAccess.exhausted;
@@ -643,21 +640,20 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(exhausted
-            ? (_ko ? '무료 통화 시간을 모두 사용했어요' : 'Free call time used up')
-            : (_ko ? '기존 계정으로 로그인해 주세요' : 'Log in to your existing account')),
+            ? (extraUi('freeCallsUsed'))
+            : (extraUi('loginExisting'))),
         content: Text(exhausted
-            ? (_ko ? '듀오콜을 계속 이용하려면 로그인해 주세요.'
-                   : 'Log in to continue using Duo Call.')
-            : (_ko ? '이 기기에서는 새 무료 체험을 시작할 수 없어요.'
-                   : 'This device is not eligible for a new free trial.')),
+            ? (extraUi('continueDuo'))
+            : (extraUi('deviceTrialUnavailable'))),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(MaterialLocalizations.of(dialogContext).closeButtonLabel),
+            child:
+                Text(MaterialLocalizations.of(dialogContext).closeButtonLabel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(copy['login']!),
+            child: Text(TasteTrialCopy.forSystemLocale()['login']!),
           ),
         ],
       ),
@@ -676,8 +672,10 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
     DuoGuestAccess access;
     int? verifiedSeconds;
     if (TasteTrial.active) {
-      final account = await FirebaseFirestore.instance.collection('users')
-          .doc(user.uid).get(const GetOptions(source: Source.server));
+      final account = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get(const GetOptions(source: Source.server));
       final data = account.data();
       final quota = data?['tasteTrialQuota'];
       verifiedSeconds = (data?['remainingTime'] as num?)?.toInt();
@@ -686,7 +684,8 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
         confirmed: data != null && (reservation == null || reservation == ''),
         totalSeconds: verifiedSeconds,
         talkSeconds: quota is Map && quota['version'] == 1
-            ? (quota['talk'] as num?)?.toInt() : null,
+            ? (quota['talk'] as num?)?.toInt()
+            : null,
       );
     } else {
       final trial = await TasteTrial.start(
@@ -718,10 +717,17 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
   }
 
   Future<void> _openAiInvite(AiBoardInvite card) async {
-    if (!mounted || _claiming != null || !card.canCallAt(DateTime.now())) return;
-    setState(() { _claiming = 'ai'; _error = null; });
-    DuoBoardPreference.record(event: 'invite_open', kind: 'ai',
-      language: card.locale, topic: card.topic);
+    if (!mounted || _claiming != null || !card.canCallAt(DateTime.now()))
+      return;
+    setState(() {
+      _claiming = 'ai';
+      _error = null;
+    });
+    DuoBoardPreference.record(
+        event: 'invite_open',
+        kind: 'ai',
+        language: card.locale,
+        topic: card.topic);
     try {
       final user = FirebaseAuth.instance.currentUser;
       if (!await _canJoinAsGuest(user) || !mounted) return;
@@ -736,16 +742,15 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
           currentUid: () => FirebaseAuth.instance.currentUser?.uid,
           fetchFromServer: () async {
             final account = await FirebaseFirestore.instance
-                .collection('users').doc(ownerUid)
+                .collection('users')
+                .doc(ownerUid)
                 .get(const GetOptions(source: Source.server));
             return account.data()?['remainingTime'];
           },
         );
         if (!mounted) return;
         if (balance == null) {
-          setState(() => _error = _ko
-              ? '남은 시간을 확인하지 못했어요. 다시 시도해 주세요.'
-              : 'Could not check your remaining time. Please try again.');
+          setState(() => _error = () => extraUi('remainingCheckFailed'));
           return;
         }
         FFAppState().remainingTime = balance;
@@ -756,7 +761,8 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
           return;
         }
       }
-      if (user == null || FirebaseAuth.instance.currentUser?.uid != user.uid) return;
+      if (user == null || FirebaseAuth.instance.currentUser?.uid != user.uid)
+        return;
       if (!mounted || !guardBillingEntry(context)) return;
       final session = await AiBoardInvites.start(card);
       if (!mounted || FirebaseAuth.instance.currentUser?.uid != user.uid) {
@@ -767,8 +773,7 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
       Navigator.pop(context, DuoBoardClaim.startAi(session));
     } catch (_) {
       if (mounted) {
-        setState(() => _error = _ko ? '이 초대는 지금 시작할 수 없어요.' :
-            'This invitation is unavailable right now.');
+        setState(() => _error = () => extraUi('inviteUnavailable'));
         unawaited(_refreshAiInvites());
       }
     } finally {
@@ -779,9 +784,13 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
   Widget _aiInviteCard(AiBoardInvite card) {
     final canCall = card.canCallAt(DateTime.now());
     final display = localizeAiBoardInvite(
-      uiLanguage: View.of(context).platformDispatcher.locale.languageCode,
-      slot: card.slot, revision: card.revision, callLocale: card.locale,
-      title: card.title, opener: card.opener, available: card.available,
+      uiLanguage: appUiLanguageCode(),
+      slot: card.slot,
+      revision: card.revision,
+      callLocale: card.locale,
+      title: card.title,
+      opener: card.opener,
+      available: card.available,
       decorateTitle: false,
     );
     return DuoBoardAiInviteCard(
@@ -791,23 +800,20 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
         _copy.boardLanguageName(card.language),
       ),
       canCall: canCall,
-      availabilityText: "${_ko ? 'AI 대화' : 'AI conversation'} · "
+      availabilityText: "${extraUi('aiConversation')} · "
           "${_copy[canCall ? 'boardAvailableNow' : card.startsAt?.isAfter(DateTime.now()) == true ? 'boardWaitingToOpen' : 'boardUnavailableNow']}",
       onTap: canCall && _claiming == null ? () => _openAiInvite(card) : null,
     );
   }
 
   DuoInviteCopy get _copy {
-    final locale = View.maybeOf(context)?.platformDispatcher.locale;
-    return locale == null
-        ? DuoInviteCopy.forSystemLocale()
-        : DuoInviteCopy.forLocaleCode(locale.languageCode);
+    return DuoInviteCopy.forLocaleCode(appUiLanguageCode());
   }
 
   @override
   void initState() {
     super.initState();
-    _postsStream = DuoBoardService.watchPosts();
+    _postsStream = widget.posts ?? DuoBoardService.watchPosts();
     final source = widget.funnelSource;
     if (source != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -817,8 +823,8 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
           GuestFunnel.record(GuestFunnelEvent.boardOpen, source);
         }
         unawaited(_refreshAiInvites());
-        _aiRefresh = Timer.periodic(const Duration(minutes: 1),
-            (_) => unawaited(_refreshAiInvites()));
+        _aiRefresh = Timer.periodic(
+            const Duration(minutes: 1), (_) => unawaited(_refreshAiInvites()));
       });
     }
     // Purely local: no polling of Firestore. Rebuild only at a window boundary.
@@ -868,7 +874,7 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
   void _retryPosts() {
     if (!mounted) return;
     setState(() {
-      _postsStream = DuoBoardService.watchPosts();
+      _postsStream = widget.posts ?? DuoBoardService.watchPosts();
       _error = null;
     });
   }
@@ -876,12 +882,12 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
   Future<void> _writePost() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
-      setState(() => _error = _copy['loginOnly']);
+      setState(() => _error = () => _copy['loginOnly']);
       return;
     }
     final draft = widget.composeDraft;
     if (draft == null || draft.mode != 'interpreter') {
-      setState(() => _error = _copy['writeFromRoom']);
+      setState(() => _error = () => _copy['writeFromRoom']);
       return;
     }
     final posted = await showDuoBoardComposer(
@@ -896,7 +902,8 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
     }
   }
 
-  Future<void> _selectPost(String postId, String availability, String language) async {
+  Future<void> _selectPost(
+      String postId, String availability, String language) async {
     if (!mounted || _claiming != null || _checkingGuestLanguages) return;
     setState(() {
       _claiming = postId;
@@ -906,9 +913,11 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
     var waiting = false;
     try {
       if (widget.funnelSource != null) {
-        DuoBoardPreference.record(event: 'invite_open', kind: 'human', language: language);
+        DuoBoardPreference.record(
+            event: 'invite_open', kind: 'human', language: language);
       }
-      if (!await _checkGuestLanguages(widget.beforeGuestAction) || !mounted) return;
+      if (!await _checkGuestLanguages(widget.beforeGuestAction) || !mounted)
+        return;
       if (widget.funnelSource != null &&
           !await _canJoinAsGuest(FirebaseAuth.instance.currentUser)) return;
       if (!mounted) return;
@@ -930,10 +939,14 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
         ),
       );
       if (claim != null && mounted) {
-        Navigator.pop(context, DuoBoardClaim(
-          roomId: claim.roomId, ownerUid: claim.ownerUid,
-          humanInviteLanguage: widget.funnelSource == null ? null : language,
-        ));
+        Navigator.pop(
+            context,
+            DuoBoardClaim(
+              roomId: claim.roomId,
+              ownerUid: claim.ownerUid,
+              humanInviteLanguage:
+                  widget.funnelSource == null ? null : language,
+            ));
         return;
       }
       if (mounted) setState(() => _claiming = null);
@@ -944,7 +957,8 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
         setState(() {
           _claiming = null;
           // 서버 문구(한국어 고정)는 쓰지 않는다. 폰 언어 문구만 보인다.
-          _error = duoBoardErrorText(_copy, error) ?? _copy['requestFailed'];
+          _error =
+              () => duoBoardErrorText(_copy, error) ?? _copy['requestFailed'];
         });
       }
     } catch (error) {
@@ -953,7 +967,7 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
       if (mounted) {
         setState(() {
           _claiming = null;
-          _error = availability == 'now'
+          _error = () => availability == 'now'
               ? _copy['claimFailed']
               : _copy['requestFailed'];
         });
@@ -967,17 +981,20 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
   Future<void> _withdrawPost(String postId) async {
     final ok = await showDialog<bool>(
         context: context,
-        builder: (d) => AlertDialog(
-                title: Text(_copy['deleteTitle']),
-                content: Text(_copy['deleteBody']),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(d, false),
-                      child: Text(_copy['cancel'])),
-                  FilledButton(
-                      onPressed: () => Navigator.pop(d, true),
-                      child: Text(_copy['deleteConfirm']))
-                ]));
+        builder: (d) {
+          appUiCodeOf(d);
+          return AlertDialog(
+              title: Text(_copy['deleteTitle']),
+              content: Text(_copy['deleteBody']),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(d, false),
+                    child: Text(_copy['cancel'])),
+                FilledButton(
+                    onPressed: () => Navigator.pop(d, true),
+                    child: Text(_copy['deleteConfirm']))
+              ]);
+        });
     if (ok != true || !mounted) return;
     setState(() => _claiming = postId);
     try {
@@ -986,207 +1003,218 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
     } on FirebaseFunctionsException catch (error) {
       // 서버 문구는 한국어 고정이라 쓰지 않는다. 화면 언어 문구를 쓴다.
       debugPrint('[DuoBoard] withdraw failed: ${error.code} ${error.message}');
-      if (mounted) setState(() => _error = _copy['deleteFailed']);
+      if (mounted) setState(() => _error = () => _copy['deleteFailed']);
     } catch (_) {
-      if (mounted) setState(() => _error = _copy['deleteFailed']);
+      if (mounted) setState(() => _error = () => _copy['deleteFailed']);
     } finally {
       if (mounted) setState(() => _claiming = null);
     }
   }
 
-
   @override
-  Widget build(BuildContext context) => SizedBox(
-        height: MediaQuery.sizeOf(context).height * .88,
-        child: Column(children: [
-          const SizedBox(height: 12),
-          Container(
-              width: 42,
-              height: 4,
-              decoration: BoxDecoration(
-                  color: Sv.line, borderRadius: BorderRadius.circular(99))),
+  Widget build(BuildContext context) {
+    appUiCodeOf(context);
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * .88,
+      child: Column(children: [
+        const SizedBox(height: 12),
+        Container(
+            width: 42,
+            height: 4,
+            decoration: BoxDecoration(
+                color: Sv.line, borderRadius: BorderRadius.circular(99))),
+        Padding(
+            padding: const EdgeInsets.fromLTRB(24, 18, 24, 6),
+            child: Row(children: [
+              const Icon(Icons.forum_outlined, color: Sv.teal),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(_copy['boardTitle'], style: Sv.title),
+              ),
+            ])),
+        Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 14),
+            child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(_copy.boardGuide,
+                    style: const TextStyle(
+                        color: Sv.muted, fontSize: 12, height: 1.35)))),
+        if (_aiInvites.isNotEmpty)
           Padding(
-              padding: const EdgeInsets.fromLTRB(24, 18, 24, 6),
-              child: Row(children: [
-                const Icon(Icons.forum_outlined, color: Sv.teal),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(_copy['boardTitle'], style: Sv.title),
-                ),
-              ])),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text(extraUi('aiInvitations'),
+                style: const TextStyle(
+                    color: Sv.muted, fontSize: 12, height: 1.35)),
+          ),
+        if (_error != null)
           Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 14),
-              child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(_copy.boardGuide,
-                      style: const TextStyle(
-                          color: Sv.muted, fontSize: 12, height: 1.35)))),
-          if (_aiInvites.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text(
-                  _ko
-                      ? '게시판이 활성화될 때까지 AI의 초대글이 섞여 있을 수 있습니다.'
-                      : 'Some invitations are from AI while this board grows.',
-                  style: const TextStyle(
-                      color: Sv.muted, fontSize: 12, height: 1.35)),
-            ),
-          if (_error != null)
-            Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Text(_error!, style: const TextStyle(color: Sv.error))),
-          Expanded(
-            child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: _postsStream,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(_copy['loadFailed'],
-                            style: const TextStyle(color: Sv.muted)),
-                        const SizedBox(height: 10),
-                        TextButton.icon(
-                          onPressed: _retryPosts,
-                          icon: const Icon(Icons.refresh_rounded),
-                          label: Text(_copy['retry']),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-                if (!snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final allDocs = snapshot.data!.docs;
-                final now = DateTime.now();
-                DateTime? nextBoundary;
-                for (final doc in allDocs) {
-                  final data = doc.data();
-                  final slot = _postPushSchedule(data);
-                  final pushEnd = data['pushUntil'];
-                  final boundaries = slot != null
-                      ? [slot.start, slot.end]
-                      : [if (pushEnd is Timestamp) pushEnd.toDate()];
-                  for (final boundary in boundaries) {
-                    if (now.isBefore(boundary) &&
-                        (nextBoundary == null ||
-                            boundary.isBefore(nextBoundary))) {
-                      nextBoundary = boundary;
-                    }
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Text(_error!(), style: const TextStyle(color: Sv.error))),
+        Expanded(
+          child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: _postsStream,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_copy['loadFailed'],
+                          style: const TextStyle(color: Sv.muted)),
+                      const SizedBox(height: 10),
+                      TextButton.icon(
+                        onPressed: _retryPosts,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: Text(_copy['retry']),
+                      ),
+                    ],
+                  ),
+                );
+              }
+              if (!snapshot.hasData) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final allDocs = snapshot.data!.docs;
+              final now = DateTime.now();
+              DateTime? nextBoundary;
+              for (final doc in allDocs) {
+                final data = doc.data();
+                final slot = _postPushSchedule(data);
+                final pushEnd = data['pushUntil'];
+                final boundaries = slot != null
+                    ? [slot.start, slot.end]
+                    : [if (pushEnd is Timestamp) pushEnd.toDate()];
+                for (final boundary in boundaries) {
+                  if (now.isBefore(boundary) &&
+                      (nextBoundary == null ||
+                          boundary.isBefore(nextBoundary))) {
+                    nextBoundary = boundary;
                   }
                 }
-                _nextPushBoundary = nextBoundary;
-                final uid = FirebaseAuth.instance.currentUser?.uid;
-                final docs = allDocs.where((doc) {
-                  final data = doc.data();
-                  return duoBoardPostIsVisible(
-                    data,
-                    mine: data['ownerUid'] == uid,
-                    now: now,
-                    showInactivePosts: widget.showInactivePosts,
-                  );
-                }).toList();
-                docs.sort((a, b) => duoBoardComparePostsByAvailability(
-                    a.data(), b.data(), a.id, b.id, now));
-                final entries = <({int order, (int, int) rank,
-                    QueryDocumentSnapshot<Map<String, dynamic>>? doc,
-                    AiBoardInvite? ai})>[];
-                for (final doc in docs) {
-                  entries.add((order: entries.length,
-                    rank: _humanBoardRank(doc.data(), now), doc: doc, ai: null));
-                }
-                for (final ai in _aiInvites) {
-                  if (ai.endsAt?.isAfter(now) == false) continue;
-                  entries.add((order: entries.length,
-                    rank: duoBoardAiAvailabilityRank(ai, now), doc: null, ai: ai));
-                }
-                entries.sort((a, b) {
-                  final byAvailability = duoBoardCompareAvailability(a.rank, b.rank);
-                  return byAvailability != 0 ? byAvailability : a.order.compareTo(b.order);
-                });
-                final hasOwnActivePost = allDocs.any((doc) {
-                  final data = doc.data();
-                  final slot = _postPushSchedule(data);
-                  return data['ownerUid'] == uid &&
-                      (slot == null || now.isBefore(slot.end));
-                });
-                final showIntroWrite = _showIntroWriteButton(hasOwnActivePost);
-                final canWriteFromRoom =
-                    widget.composeDraft?.mode == 'interpreter' &&
-                        !hasOwnActivePost;
+              }
+              _nextPushBoundary = nextBoundary;
+              final uid = FirebaseAuth.instance.currentUser?.uid;
+              final docs = allDocs.where((doc) {
+                final data = doc.data();
+                return duoBoardPostIsVisible(
+                  data,
+                  mine: data['ownerUid'] == uid,
+                  now: now,
+                  showInactivePosts: widget.showInactivePosts,
+                );
+              }).toList();
+              docs.sort((a, b) => duoBoardComparePostsByAvailability(
+                  a.data(), b.data(), a.id, b.id, now));
+              final entries = <({
+                int order,
+                (int, int) rank,
+                QueryDocumentSnapshot<Map<String, dynamic>>? doc,
+                AiBoardInvite? ai
+              })>[];
+              for (final doc in docs) {
+                entries.add((
+                  order: entries.length,
+                  rank: _humanBoardRank(doc.data(), now),
+                  doc: doc,
+                  ai: null
+                ));
+              }
+              for (final ai in _aiInvites) {
+                if (ai.endsAt?.isAfter(now) == false) continue;
+                entries.add((
+                  order: entries.length,
+                  rank: duoBoardAiAvailabilityRank(ai, now),
+                  doc: null,
+                  ai: ai
+                ));
+              }
+              entries.sort((a, b) {
+                final byAvailability =
+                    duoBoardCompareAvailability(a.rank, b.rank);
+                return byAvailability != 0
+                    ? byAvailability
+                    : a.order.compareTo(b.order);
+              });
+              final hasOwnActivePost = allDocs.any((doc) {
+                final data = doc.data();
+                final slot = _postPushSchedule(data);
+                return data['ownerUid'] == uid &&
+                    (slot == null || now.isBefore(slot.end));
+              });
+              final showIntroWrite = _showIntroWriteButton(hasOwnActivePost);
+              final canWriteFromRoom =
+                  widget.composeDraft?.mode == 'interpreter' &&
+                      !hasOwnActivePost;
 
-                return Column(
-                  children: [
-                    if (showIntroWrite || canWriteFromRoom)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: FilledButton.icon(
-                            onPressed: _claiming != null
-                                ? null
-                                : (showIntroWrite
-                                    ? _startGuestHost
-                                    : _writePost),
-                            icon: const Icon(Icons.edit_rounded, size: 18),
-                            label: Text(_copy.boardWriteInvitation),
-                            style: FilledButton.styleFrom(
-                              backgroundColor: Sv.purple,
-                              foregroundColor: Colors.white,
-                            ),
+              return Column(
+                children: [
+                  if (showIntroWrite || canWriteFromRoom)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: FilledButton.icon(
+                          onPressed: _claiming != null
+                              ? null
+                              : (showIntroWrite ? _startGuestHost : _writePost),
+                          icon: const Icon(Icons.edit_rounded, size: 18),
+                          label: Text(_copy.boardWriteInvitation),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Sv.purple,
+                            foregroundColor: Colors.white,
                           ),
                         ),
                       ),
-                    Expanded(
-                      child: entries.isEmpty
-                          ? Center(
-                              child: Text(_copy['empty'],
-                                  style: const TextStyle(color: Sv.muted)),
-                            )
-                          : ListView.separated(
-                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                              itemCount: entries.length,
-                              separatorBuilder: (_, __) =>
-                                  const SizedBox(height: 10),
-                              itemBuilder: (_, index) {
-                                final entry = entries[index];
-                                final ai = entry.ai;
-                                if (ai != null) return _aiInviteCard(ai);
-                                final doc = entry.doc!;
-                                final data = doc.data();
-                                final mine = data['ownerUid'] == uid;
-                                final available =
-                                    _boardPostAvailable(data, now);
-                                final reserved = data['state'] == 'reserved';
-                                final canManage = mine && _claiming == null;
-                                return DuoBoardInviteCard(
-                                  key: ValueKey(doc.id),
-                                  data: data,
-                                  now: now,
-                                  mine: mine,
-                                  available: available,
-                                  busy: !mine && _claiming == doc.id,
-                                  onRequest:
-                                      !mine && available && _claiming == null
-                                          ? () => _selectPost(doc.id, 'request',
-                                               data['topicLanguage']?.toString() ?? '')
-                                          : null,
-                                  onDelete: canManage
-                                      ? () => _withdrawPost(doc.id)
-                                      : null,
-                                );
-                              },
-                            ),
                     ),
-                  ],
-                );
-              },
-            ),
+                  Expanded(
+                    child: entries.isEmpty
+                        ? Center(
+                            child: Text(_copy['empty'],
+                                style: const TextStyle(color: Sv.muted)),
+                          )
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                            itemCount: entries.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (_, index) {
+                              final entry = entries[index];
+                              final ai = entry.ai;
+                              if (ai != null) return _aiInviteCard(ai);
+                              final doc = entry.doc!;
+                              final data = doc.data();
+                              final mine = data['ownerUid'] == uid;
+                              final available = _boardPostAvailable(data, now);
+                              final reserved = data['state'] == 'reserved';
+                              final canManage = mine && _claiming == null;
+                              return DuoBoardInviteCard(
+                                key: ValueKey(doc.id),
+                                data: data,
+                                now: now,
+                                mine: mine,
+                                available: available,
+                                busy: !mine && _claiming == doc.id,
+                                onRequest: !mine &&
+                                        available &&
+                                        _claiming == null
+                                    ? () => _selectPost(doc.id, 'request',
+                                        data['topicLanguage']?.toString() ?? '')
+                                    : null,
+                                onDelete: canManage
+                                    ? () => _withdrawPost(doc.id)
+                                    : null,
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              );
+            },
           ),
-        ]),
-      );
+        ),
+      ]),
+    );
+  }
 }
 
 /// Uses the same card padding and title/language sizes as a regular invite.
@@ -1310,7 +1338,8 @@ class DuoBoardInviteCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final locale = View.of(context).platformDispatcher.locale.languageCode;
+    Localizations.maybeLocaleOf(context);
+    final locale = appUiLanguageCode();
     final korean = locale == 'ko';
     final targetLanguage = systemUiLanguageNameForCode(locale);
     final copy = DuoInviteCopy.forLanguage(targetLanguage);
@@ -1329,8 +1358,8 @@ class DuoBoardInviteCard extends StatelessWidget {
         !noResponse &&
         !reserved;
     final upcoming = scheduled && now.isBefore(slot.start);
-    final canCallNow = available && !reserved &&
-        (slot == null || (scheduled && !upcoming));
+    final canCallNow =
+        available && !reserved && (slot == null || (scheduled && !upcoming));
     final pushEnd = data['pushUntil'];
     final endsAt =
         slot?.end ?? (pushEnd is Timestamp ? pushEnd.toDate() : null);
@@ -1346,13 +1375,12 @@ class DuoBoardInviteCard extends StatelessWidget {
     } else if (slot != null && !noResponse) {
       final times = duoBoardPushSlotText(slot);
       final paused = data['ownerPaused'] == true;
-      final label = paused
-          ? (korean ? '예약 꺼짐' : 'Reservation off')
-          : copy['boardWaitingToOpen'];
+      final label =
+          paused ? (extraUi('reservationOff')) : copy['boardWaitingToOpen'];
       timeText = upcoming || paused ? '$label · $times' : times;
     } else {
-      timeText = reserved
-          ? copy['boardConnecting'] : copy['boardUnavailableNow'];
+      timeText =
+          reserved ? copy['boardConnecting'] : copy['boardUnavailableNow'];
     }
     final requestText = canCallNow
         ? copy['boardRequestNow']
@@ -1406,8 +1434,7 @@ class DuoBoardInviteCard extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(
                   copy['boardHiddenAfterNoResponse'],
-                  style:
-                      const TextStyle(color: Sv.warning, fontSize: 12),
+                  style: const TextStyle(color: Sv.warning, fontSize: 12),
                 ),
               ),
             if (!mine) ...[
@@ -1453,7 +1480,9 @@ class _TranslatedBoardTopic extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     return FutureBuilder<String>(
+      key: ValueKey('$sourceLanguage|$targetLanguage|$text'),
       initialData: text,
       future: DuoBoardTopicTranslation.translate(
         text: text,
@@ -1510,7 +1539,8 @@ class _DuoWaitingDialogState extends State<_DuoWaitingDialog> {
     messenger?.showSnackBar(SnackBar(content: Text(message)));
   }
 
-  String _unansweredCopy() => DuoInviteCopy.forSystemLocale()['boardTryAnother'];
+  String _unansweredCopy() =>
+      DuoInviteCopy.forSystemLocale()['boardTryAnother'];
 
   Future<void> _finalizeDeadline() async {
     if (!mounted || _resolved) return;
@@ -1600,6 +1630,7 @@ class _DuoWaitingDialogState extends State<_DuoWaitingDialog> {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     final copy = DuoInviteCopy.forSystemLocale();
     return AlertDialog(
       title: Text(copy['requestSent']),

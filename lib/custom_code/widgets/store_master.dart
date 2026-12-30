@@ -1,3 +1,4 @@
+import '/custom_code/services/extra_ui_copy.dart';
 // Automatic FlutterFlow imports
 import '/custom_code/widgets/sv_design.dart';
 import '/backend/backend.dart';
@@ -158,6 +159,7 @@ class _CouponCodeDialogState extends State<_CouponCodeDialog> {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     final copy = widget.copy;
     return AlertDialog(
       backgroundColor: Colors.white,
@@ -207,7 +209,7 @@ class _StoreMasterState extends State<StoreMaster> {
   bool isProcessing = false;
   Map<String, String> _localizedPrices = const {};
   bool _priceLookupComplete = false;
-  bool get _useEnglishLegalDocs => systemUiLanguageName() != 'Korean';
+  bool get _useEnglishLegalDocs => appUiLanguageName() != 'Korean';
   TalkUiCopy get _copy => TalkUiCopy.forSystemLocale();
   OriginSurfaceCopy get _surfaceCopy => OriginSurfaceCopy.forSystemLocale();
   CouponCopy get _couponCopy => CouponCopy.forSystemLocale();
@@ -641,13 +643,13 @@ class _StoreMasterState extends State<StoreMaster> {
   }
 
   String _formatDurationFromSeconds(int seconds) {
-    if (seconds <= 0) return '0s';
+    if (seconds <= 0) return '0 ' + extraUi('second');
     final h = seconds ~/ 3600;
     final m = (seconds % 3600) ~/ 60;
     final s = seconds % 60;
-    if (h > 0) return '${h}h ${m}m';
-    if (m > 0) return '${m}m ${s}s';
-    return '${s}s';
+    if (h > 0) return '$h ${extraUi('hour')} $m ${extraUi('minute')}';
+    if (m > 0) return '$m ${extraUi('minute')} $s ${extraUi('second')}';
+    return '$s ${extraUi('second')}';
   }
 
   // 📊 Usage가 쓰던 헬퍼들은 `widgets/usage_sheet.dart`로 옮겼다.
@@ -766,7 +768,7 @@ class _StoreMasterState extends State<StoreMaster> {
                                                 data,
                                                 storePlans,
                                                 language:
-                                                    systemUiLanguageName(),
+                                                    appUiLanguageName(),
                                               ),
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
@@ -804,7 +806,7 @@ class _StoreMasterState extends State<StoreMaster> {
                                           ),
                                         ),
                                         child: Text(
-                                          "+ ${addedMinutes}m",
+                                          '+ $addedMinutes ' + extraUi('minute'),
                                           style: const TextStyle(
                                             color: Colors.green,
                                             fontWeight: FontWeight.bold,
@@ -856,7 +858,7 @@ class _StoreMasterState extends State<StoreMaster> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Unified Log (${lines.length})',
+                      extraUi('unifiedLog') + ' (${lines.length})',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -871,7 +873,7 @@ class _StoreMasterState extends State<StoreMaster> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       IconButton(
-                        tooltip: 'Copy all',
+                        tooltip: extraUi('copyAll'),
                         visualDensity: VisualDensity.standard,
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints.tightFor(
@@ -889,8 +891,7 @@ class _StoreMasterState extends State<StoreMaster> {
                           );
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Unified log copied.'),
+                              SnackBar(content: Text(extraUi('copied')),
                                 duration: Duration(seconds: 1),
                               ),
                             );
@@ -898,7 +899,7 @@ class _StoreMasterState extends State<StoreMaster> {
                         },
                       ),
                       IconButton(
-                        tooltip: 'Clear log',
+                        tooltip: extraUi('clearLog'),
                         visualDensity: VisualDensity.standard,
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints.tightFor(
@@ -916,7 +917,7 @@ class _StoreMasterState extends State<StoreMaster> {
                         },
                       ),
                       IconButton(
-                        tooltip: 'Close',
+                        tooltip: _surfaceCopy['close'],
                         visualDensity: VisualDensity.standard,
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints.tightFor(
@@ -936,9 +937,7 @@ class _StoreMasterState extends State<StoreMaster> {
               const Divider(color: Sv.line, height: 24),
               Expanded(
                 child: lines.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'No logs.',
+                    ? Center(child: Text(extraUi('noLogs'),
                           style: TextStyle(color: Sv.muted, fontSize: 13),
                         ),
                       )
@@ -990,7 +989,7 @@ class _StoreMasterState extends State<StoreMaster> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    "🔐 Admin Time Log",
+                    '🔐 ' + extraUi('adminTimeLog'),
                     style: TextStyle(
                       color: Sv.purple,
                       fontSize: 16,
@@ -1009,9 +1008,7 @@ class _StoreMasterState extends State<StoreMaster> {
               const Divider(color: Sv.line, height: 30),
               Expanded(
                 child: currentUserReference == null
-                    ? const Center(
-                        child: Text(
-                          "Access denied.",
+                    ? Center(child: Text(extraUi('accessDenied'),
                           style: TextStyle(color: Sv.muted),
                         ),
                       )
@@ -1031,9 +1028,7 @@ class _StoreMasterState extends State<StoreMaster> {
                           }
                           final records = snapshot.data!.docs;
                           if (records.isEmpty) {
-                            return const Center(
-                              child: Text(
-                                "No usage logs.",
+                            return Center(child: Text(extraUi('noLogs'),
                                 style: TextStyle(color: Sv.muted),
                               ),
                             );
@@ -1107,8 +1102,8 @@ class _StoreMasterState extends State<StoreMaster> {
                                     ),
                                     const SizedBox(height: 6),
                                     Text(
-                                      "Used ${_formatDurationFromSeconds(secondsUsed)}"
-                                      "  ·  Actual ${_formatDurationFromSeconds(actualSeconds)}"
+                                      "${extraUi('used')} ${_formatDurationFromSeconds(secondsUsed)}"
+                                      "  ·  ${_surfaceCopy['actual']} ${_formatDurationFromSeconds(actualSeconds)}"
                                       "${rate != null ? '  ·  ${rate}x' : ''}",
                                       style: const TextStyle(
                                         color: Sv.purple,
@@ -1119,7 +1114,7 @@ class _StoreMasterState extends State<StoreMaster> {
                                         afterSeconds != null) ...[
                                       const SizedBox(height: 4),
                                       Text(
-                                        "Left ${_formatDurationFromSeconds(beforeSeconds)} → ${_formatDurationFromSeconds(afterSeconds)}",
+                                        "${_surfaceCopy['timeLeft']} ${_formatDurationFromSeconds(beforeSeconds)} → ${_formatDurationFromSeconds(afterSeconds)}",
                                         style: const TextStyle(
                                           color: Sv.muted,
                                           fontSize: 12,
@@ -1130,7 +1125,7 @@ class _StoreMasterState extends State<StoreMaster> {
                                         roomId.isNotEmpty) ...[
                                       const SizedBox(height: 4),
                                       Text(
-                                        "room: $roomId",
+                                        "${extraUi('room')}: $roomId",
                                         style: const TextStyle(
                                           color: Sv.muted,
                                           fontSize: 11,
@@ -1155,6 +1150,7 @@ class _StoreMasterState extends State<StoreMaster> {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.maybeLocaleOf(context);
     return Container(
       color: Sv.canvas,
       child: Scaffold(

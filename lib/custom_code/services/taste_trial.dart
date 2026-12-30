@@ -1,3 +1,5 @@
+import '/custom_code/services/extra_ui_copy.dart';
+import '/custom_code/services/system_ui_language.dart';
 // ====================================================================
 // 🍬 [TASTE] 맛보기 — 가입 전에 1시간 써 보기 (2026-12-10 실장님)
 // --------------------------------------------------------------------
@@ -16,7 +18,6 @@
 import '/custom_code/widgets/sv_design.dart';
 import 'dart:async';
 import 'guest_funnel.dart';
-import 'dart:ui' show PlatformDispatcher;
 
 import 'package:android_id/android_id.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -59,17 +60,20 @@ class TasteTrial {
   static const duoStudyWindow = Duration(hours: 72);
 
   static bool canOpenDuoStudy(Object? endedAt, DateTime now) =>
-      endedAt is Timestamp && now.isBefore(endedAt.toDate().add(duoStudyWindow));
+      endedAt is Timestamp &&
+      now.isBefore(endedAt.toDate().add(duoStudyWindow));
 
   static bool isDeferredDuo(Object? endedAt, DateTime now) =>
       canOpenDuoStudy(endedAt, now);
-
 
   /// 지금 맛보기 중인가.
   static bool get active {
     final user = FirebaseAuth.instance.currentUser;
     final uid = FFAppState().tasteTrialUid;
-    return user != null && user.isAnonymous && uid.isNotEmpty && user.uid == uid;
+    return user != null &&
+        user.isAnonymous &&
+        uid.isNotEmpty &&
+        user.uid == uid;
   }
 
   static String _quotaKey(String uid, String field) =>
@@ -108,17 +112,12 @@ class TasteTrial {
   }
 
   static String? quotaNotice(String reason) {
-    if (reason != 'trial_talk_used' && reason != 'trial_study_used') return null;
-    final korean = PlatformDispatcher.instance.locale.languageCode == 'ko';
+    if (reason != 'trial_talk_used' && reason != 'trial_study_used')
+      return null;
     if (FFAppState().remainingTime <= 0) {
       return TasteTrialCopy.forSystemLocale()['noTime'];
     }
-    if (reason == 'trial_talk_used') {
-      return korean ? '무료 통화 30분을 모두 썼어요. 남은 공부방 시간은 계속 쓸 수 있어요.'
-          : 'Your 30 minutes of free calls are used up. You can still use your Study Room time.';
-    }
-    return korean ? '무료 공부방 30분을 모두 썼어요. 남은 통화 시간은 계속 쓸 수 있어요.'
-        : 'Your 30 minutes in the Study Room are used up. You can still use your call time.';
+    return extraUi(reason == 'trial_talk_used' ? 'talkQuota' : 'studyQuota');
   }
 
   /// 익명으로 들어가 서버에서 1시간을 받는다(이미 받았으면 남은 시간).
@@ -131,7 +130,9 @@ class TasteTrial {
       final out = await _startImpl();
       if (out.remainingSeconds > 0 && (out.granted || out.resumed)) {
         GuestFunnel.record(
-          out.granted ? GuestFunnelEvent.grantSuccess : GuestFunnelEvent.grantResumed,
+          out.granted
+              ? GuestFunnelEvent.grantSuccess
+              : GuestFunnelEvent.grantResumed,
           funnelSource,
         );
       } else {
@@ -174,7 +175,8 @@ class TasteTrial {
     final out = TasteStartResult(
       reason: data['reason'] as String?,
       talkSeconds: split is Map && split['version'] == 1
-          ? (split['talk'] as num?)?.toInt() : null,
+          ? (split['talk'] as num?)?.toInt()
+          : null,
       remainingSeconds: (data['remainingTime'] as num?)?.toInt() ?? 0,
       granted: data['granted'] == true,
       resumed: data['resumed'] == true,
@@ -228,7 +230,8 @@ class TasteTrial {
           .collection('chat_history')
           .get();
       for (final room in rooms.docs) {
-        if (isDeferredDuo(room.data()[duoEndedAtField], DateTime.now())) continue;
+        if (isDeferredDuo(room.data()[duoEndedAtField], DateTime.now()))
+          continue;
         await deleteRoom(room.reference);
       }
     } catch (e) {
@@ -247,22 +250,22 @@ class TasteTrial {
       showNotice(context, TasteTrialCopy.forSystemLocale()['discarded']!);
 
   /// 대화방을 나갈 때 묻는다. 바깥을 누르면 null(방에 그대로 남는다).
-  static Future<TasteExitChoice?> askExitChoice(BuildContext context, {bool allowLater = false}) async {
-    final copy = TasteTrialCopy.forSystemLocale();
+  static Future<TasteExitChoice?> askExitChoice(BuildContext context,
+      {bool allowLater = false}) async {
     return showDialog<TasteExitChoice>(
       context: context,
-      builder: (ctx) => _TasteDialog(
-        title: copy['exitTitle']!,
-        primaryLabel: copy['toStudy']!,
-        onPrimary: () => Navigator.pop(ctx, TasteExitChoice.studyRoom),
-        secondaryLabel: allowLater
-            ? (PlatformDispatcher.instance.locale.languageCode == 'ko'
-                ? '\ub098\uc911\uc5d0 \uc5f0\uc2b5\ud558\uae30 (72\uc2dc\uac04 \ub0b4)'
-                : 'Practice later (within 72 hours)')
-            : copy['quit']!,
-        onSecondary: () => Navigator.pop(
-            ctx, allowLater ? TasteExitChoice.later : TasteExitChoice.quit),
-      ),
+      builder: (ctx) {
+        appUiCodeOf(ctx);
+        final copy = TasteTrialCopy.forSystemLocale();
+        return _TasteDialog(
+          title: copy['exitTitle']!,
+          primaryLabel: copy['toStudy']!,
+          onPrimary: () => Navigator.pop(ctx, TasteExitChoice.studyRoom),
+          secondaryLabel: allowLater ? extraUi('practiceLater') : copy['quit']!,
+          onSecondary: () => Navigator.pop(
+              ctx, allowLater ? TasteExitChoice.later : TasteExitChoice.quit),
+        );
+      },
     );
   }
 
@@ -271,20 +274,23 @@ class TasteTrial {
   /// 바깥을 누르거나 로그인을 취소하면 안내를 다시 보여 준다 — 그냥 닫히면
   /// 사람이 고르지 않았는데 대화가 지워진다.
   static Future<bool> askKeepOnStudyLeave(BuildContext context) async {
-    final copy = TasteTrialCopy.forSystemLocale();
     final uidBefore = FirebaseAuth.instance.currentUser?.uid;
     while (context.mounted) {
       final wantsLogin = await showDialog<bool>(
         context: context,
         barrierDismissible: false,
-        builder: (ctx) => _TasteDialog(
-          title: copy['leaveTitle']!,
-          body: copy['leaveBody']!,
-          primaryLabel: copy['login']!,
-          onPrimary: () => Navigator.pop(ctx, true),
-          secondaryLabel: copy['leave']!,
-          onSecondary: () => Navigator.pop(ctx, false),
-        ),
+        builder: (ctx) {
+          appUiCodeOf(ctx);
+          final copy = TasteTrialCopy.forSystemLocale();
+          return _TasteDialog(
+            title: copy['leaveTitle']!,
+            body: copy['leaveBody']!,
+            primaryLabel: copy['login']!,
+            onPrimary: () => Navigator.pop(ctx, true),
+            secondaryLabel: copy['leave']!,
+            onSecondary: () => Navigator.pop(ctx, false),
+          );
+        },
       );
       if (wantsLogin != true || !context.mounted) return false;
       final signedIn = await showDialog<bool>(
@@ -301,7 +307,8 @@ class TasteTrial {
       // 기존 회원으로 로그인하면 uid가 바뀌어 맛보기 대화는 옮기지 않는다
       // (로그인 전 맛보기 자료는 증발, 2026-12-10 실장님) — 그렇다고 알린다.
       if (user.uid == uidBefore) return true;
-      if (context.mounted) showNotice(context, copy['existingLogin']!);
+      if (context.mounted)
+        showNotice(context, TasteTrialCopy.forSystemLocale()['existingLogin']!);
       return false;
     }
     return false;
@@ -429,7 +436,7 @@ class TasteTrialCopy {
   TasteTrialCopy._();
 
   static Map<String, String> forSystemLocale() =>
-      forLanguageCode(PlatformDispatcher.instance.locale.languageCode);
+      forLanguageCode(appUiLanguageCode());
   static Map<String, String> forLanguageCode(String code) =>
       _copies[code.toLowerCase()] ?? _copies['en']!;
 
@@ -455,7 +462,8 @@ class TasteTrialCopy {
           'This content will be deleted. Sign up and use the app to keep your material.',
       'login': 'Log in',
       'leave': 'Leave',
-      'existingLogin': 'You logged in to an existing account, so the trial conversation was not kept.',
+      'existingLogin':
+          'You logged in to an existing account, so the trial conversation was not kept.',
       'discarded': 'The trial conversation was not saved and has been deleted.',
     },
     'ko': {
@@ -473,8 +481,7 @@ class TasteTrialCopy {
       'toStudy': '공부방에서 연습',
       'quit': '그만하기',
       'leaveTitle': '맛보기 안내',
-      'leaveBody':
-          '지금 내용은 삭제됩니다. 새로 가입하고 이용하시면 자료가 남습니다.',
+      'leaveBody': '지금 내용은 삭제됩니다. 새로 가입하고 이용하시면 자료가 남습니다.',
       'login': '로그인',
       'leave': '나가기',
       'existingLogin': '기존 계정으로 로그인해서 맛보기 대화는 남지 않았어요.',
@@ -495,8 +502,7 @@ class TasteTrialCopy {
       'toStudy': '学習ルームで練習',
       'quit': 'やめる',
       'leaveTitle': 'お試し中です',
-      'leaveBody':
-          '今の内容は削除されます。新規登録してご利用いただくと、データが残ります。',
+      'leaveBody': '今の内容は削除されます。新規登録してご利用いただくと、データが残ります。',
       'login': 'ログイン',
       'leave': '終了する',
       'existingLogin': '既存のアカウントでログインしたため、お試しの会話は残りませんでした。',
@@ -517,8 +523,7 @@ class TasteTrialCopy {
       'toStudy': '去学习室练习',
       'quit': '到此为止',
       'leaveTitle': '试用提示',
-      'leaveBody':
-          '当前内容将被删除。注册新账号后使用，资料会保留。',
+      'leaveBody': '当前内容将被删除。注册新账号后使用，资料会保留。',
       'login': '登录',
       'leave': '离开',
       'existingLogin': '您登录了已有账号，试用对话未保留。',
@@ -545,7 +550,8 @@ class TasteTrialCopy {
           'Este contenido se borrará. Regístrate y usa la app para conservar tu material.',
       'login': 'Iniciar sesión',
       'leave': 'Salir',
-      'existingLogin': 'Iniciaste sesión con una cuenta existente, así que la conversación de prueba no se conservó.',
+      'existingLogin':
+          'Iniciaste sesión con una cuenta existente, así que la conversación de prueba no se conservó.',
       'discarded': 'La conversación de prueba no se guardó y se ha borrado.',
     },
     'fr': {
@@ -570,8 +576,10 @@ class TasteTrialCopy {
           'Ce contenu sera supprimé. Inscrivez-vous et utilisez l’application pour conserver vos données.',
       'login': 'Se connecter',
       'leave': 'Quitter',
-      'existingLogin': 'Vous vous êtes connecté à un compte existant : la conversation d’essai n’a pas été conservée.',
-      'discarded': 'La conversation d’essai n’a pas été enregistrée et a été supprimée.',
+      'existingLogin':
+          'Vous vous êtes connecté à un compte existant : la conversation d’essai n’a pas été conservée.',
+      'discarded':
+          'La conversation d’essai n’a pas été enregistrée et a été supprimée.',
     },
     'de': {
       'button': 'Kostenlos testen',
@@ -595,7 +603,8 @@ class TasteTrialCopy {
           'Dieser Inhalt wird gelöscht. Registriere dich und nutze die App, damit dein Material erhalten bleibt.',
       'login': 'Anmelden',
       'leave': 'Verlassen',
-      'existingLogin': 'Du hast dich mit einem bestehenden Konto angemeldet, daher wurde das Testgespräch nicht behalten.',
+      'existingLogin':
+          'Du hast dich mit einem bestehenden Konto angemeldet, daher wurde das Testgespräch nicht behalten.',
       'discarded': 'Das Testgespräch wurde nicht gespeichert und gelöscht.',
     },
     'hi': {
@@ -607,7 +616,8 @@ class TasteTrialCopy {
       'consent':
           'शुरू करने पर आप शर्तों से सहमत होते हैं और पुष्टि करते हैं कि आपकी उम्र 14 वर्ष या उससे अधिक है।',
       'sameLang': 'कृपया दो अलग-अलग भाषाएँ चुनें।',
-      'deviceUsed': 'इस फ़ोन को मुफ़्त घंटा पहले ही मिल चुका है। कृपया लॉग इन करें।',
+      'deviceUsed':
+          'इस फ़ोन को मुफ़्त घंटा पहले ही मिल चुका है। कृपया लॉग इन करें।',
       'noTime': 'आपका मुफ़्त घंटा खत्म हो गया। जारी रखने के लिए लॉग इन करें।',
       'failed': 'शुरू नहीं हो सका। कृपया फिर से कोशिश करें।',
       'exitTitle': 'बातचीत छोड़ें?',
@@ -618,7 +628,8 @@ class TasteTrialCopy {
           'यह सामग्री हटा दी जाएगी। नया खाता बनाकर इस्तेमाल करने पर आपकी सामग्री बनी रहेगी।',
       'login': 'लॉग इन',
       'leave': 'बाहर जाएँ',
-      'existingLogin': 'आपने मौजूदा खाते से लॉग इन किया, इसलिए ट्रायल की बातचीत नहीं रखी गई।',
+      'existingLogin':
+          'आपने मौजूदा खाते से लॉग इन किया, इसलिए ट्रायल की बातचीत नहीं रखी गई।',
       'discarded': 'ट्रायल की बातचीत सहेजी नहीं गई और हटा दी गई।',
     },
     'ru': {
@@ -642,7 +653,8 @@ class TasteTrialCopy {
           'Это содержимое будет удалено. Зарегистрируйтесь и пользуйтесь приложением, чтобы материалы сохранялись.',
       'login': 'Войти',
       'leave': 'Выйти',
-      'existingLogin': 'Вы вошли в существующий аккаунт, поэтому пробный разговор не сохранился.',
+      'existingLogin':
+          'Вы вошли в существующий аккаунт, поэтому пробный разговор не сохранился.',
       'discarded': 'Пробный разговор не сохранён и удалён.',
     },
     'pt': {
@@ -666,7 +678,8 @@ class TasteTrialCopy {
           'Este conteúdo será apagado. Cadastre-se e use o app para manter o seu material.',
       'login': 'Entrar',
       'leave': 'Sair',
-      'existingLogin': 'Você entrou em uma conta existente, então a conversa de teste não foi mantida.',
+      'existingLogin':
+          'Você entrou em uma conta existente, então a conversa de teste não foi mantida.',
       'discarded': 'A conversa de teste não foi salva e foi apagada.',
     },
     'it': {
@@ -690,8 +703,10 @@ class TasteTrialCopy {
           'Questo contenuto verrà eliminato. Registrati e usa l’app per conservare il tuo materiale.',
       'login': 'Accedi',
       'leave': 'Esci',
-      'existingLogin': 'Hai effettuato l’accesso a un account esistente, quindi la conversazione di prova non è stata conservata.',
-      'discarded': 'La conversazione di prova non è stata salvata ed è stata eliminata.',
+      'existingLogin':
+          'Hai effettuato l’accesso a un account esistente, quindi la conversazione di prova non è stata conservata.',
+      'discarded':
+          'La conversazione di prova non è stata salvata ed è stata eliminata.',
     },
     'nl': {
       'button': 'Gratis proberen',
@@ -714,7 +729,8 @@ class TasteTrialCopy {
           'Deze inhoud wordt verwijderd. Meld je aan en gebruik de app om je materiaal te bewaren.',
       'login': 'Inloggen',
       'leave': 'Verlaten',
-      'existingLogin': 'Je bent ingelogd met een bestaand account, dus het proefgesprek is niet bewaard.',
+      'existingLogin':
+          'Je bent ingelogd met een bestaand account, dus het proefgesprek is niet bewaard.',
       'discarded': 'Het proefgesprek is niet opgeslagen en is verwijderd.',
     },
   };
