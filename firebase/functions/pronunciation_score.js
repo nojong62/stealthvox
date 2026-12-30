@@ -14,7 +14,8 @@ const balanceOf=data=>typeof data?.remainingTime==="number"&&Number.isFinite(dat
 function receiptKey(take,uid,id){
   const hash=crypto.createHash("sha256").update(uid+":"+id+"\0").update(take.text).update("\0");
   // Preserve already-issued English receipts while binding new Korean receipts to the locale.
-  if(take.locale==="ko-KR")hash.update("ko-KR\0");
+  if(take.locale&&take.locale!=="en-US")hash.update(take.locale+"\0");
+  if(take.prosody===true)hash.update("prosody\0");
   return hash.update(take.wav).digest();
 }
 function sealReceipt(key,result){

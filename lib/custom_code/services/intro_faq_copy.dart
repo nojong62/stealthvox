@@ -13,6 +13,7 @@
 import 'dart:ui' show PlatformDispatcher;
 
 import 'duo_original_voice_help.dart';
+import 'duo_invite_localization.dart';
 import 'system_ui_language.dart';
 
 class IntroFaqCopy {
@@ -31,8 +32,10 @@ class IntroFaqCopy {
     final copy = _copies[code] ?? _copies['en']!;
     final voiceHelp =
         DuoOriginalVoiceHelp.forLanguage(systemUiLanguageNameForCode(code));
+    final inviteHelp = DuoInviteCopy.forLocaleCode(code);
     return IntroFaqCopy._(copy.title, [
       ...copy.items,
+      [inviteHelp.privateManualTitle, inviteHelp.privateManualAnswer],
       [voiceHelp.question, voiceHelp.answer],
     ]);
   }
@@ -87,11 +90,11 @@ class IntroFaqCopy {
       ],
       [
         '가입하지 않고도 써 볼 수 있나요?',
-        '네. 첫 화면의 [맛보기]를 누르면 대화방·Duo·공부방을 1시간 써 볼 수 있습니다(폰 한 대당 한 번). 맛보기 대화는 나가면 삭제됩니다. 새로 가입하시면 대화 내용과 남은 시간이 이어집니다.',
+        '네. 첫 화면의 [무료 체험]를 누르면 대화방·Duo·공부방을 1시간 써 볼 수 있습니다(폰 한 대당 한 번). 무료 체험 대화는 나가면 삭제됩니다. 새로 가입하시면 대화 내용과 남은 시간이 이어집니다.',
       ],
       [
         '외국어를 전혀 못 해도 되나요?',
-        '네. 로그인하거나 맛보기를 시작한 뒤 대화 언어에 모국어를, 배울 언어에 배우고 싶은 언어를 고르세요. 모국어로 편하게 말하면 AI도 모국어로 대화하고, 그 대화가 공부방에서 배우는 언어의 문장으로 바뀝니다. 대화 중 Step 2로 바꾸면 AI만 배우는 언어로 말해 듣기 연습이 됩니다.',
+        '네. 로그인하거나 무료 체험을 시작한 뒤 대화 언어에 모국어를, 배울 언어에 배우고 싶은 언어를 고르세요. 모국어로 편하게 말하면 AI도 모국어로 대화하고, 그 대화가 공부방에서 배우는 언어의 문장으로 바뀝니다. 대화 중 Step 2로 바꾸면 AI만 배우는 언어로 말해 듣기 연습이 됩니다.',
       ],
       [
         '외국어로 대화할 수도 있어요.',
@@ -115,7 +118,7 @@ class IntroFaqCopy {
       ],
       [
         '요금은 어떻게 되나요?',
-        '쓴 시간만큼만 남은 시간에서 차감됩니다. 맛보기나 첫 가입으로 폰 한 대당 한 번 1시간이 무료로 충전되고, 이후 시간은 Store에서 충전합니다. 시간은 HD 음성 기준이며, 로비에서 기본 음성을 고르면 같은 시간으로 2배 오래 씁니다.',
+        '쓴 시간만큼만 남은 시간에서 차감됩니다. 무료 체험이나 첫 가입으로 폰 한 대당 한 번 1시간이 무료로 충전되고, 이후 시간은 Store에서 충전합니다. 시간은 HD 음성 기준이며, 로비에서 기본 음성을 고르면 같은 시간으로 2배 오래 씁니다.',
       ],
       [
         '본 영어회화 쇼츠로 직접 연습할 수 있나요?',

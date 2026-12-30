@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 // ignore: depend_on_referenced_packages
 import 'package:audioplayers_platform_interface/audioplayers_platform_interface.dart';
@@ -8,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stealth_vox/custom_code/widgets/pronunciation_practice.dart';
 import 'package:stealth_vox/custom_code/actions/billing_ticker.dart';
 import 'package:stealth_vox/custom_code/services/practice_ui_copy.dart';
+import 'package:stealth_vox/custom_code/services/azure_practice_locale.dart';
+import 'package:stealth_vox/custom_code/services/english_phoneme_guide.dart';
 import 'package:stealth_vox/custom_code/services/guide_ui_localization.dart';
 
 class _PlaybackProbe extends AudioplayersPlatformInterface {
@@ -50,6 +53,189 @@ class _PlaybackProbe extends AudioplayersPlatformInterface {
 }
 
 void main() {
+  test(
+      '43 English sound guides have localized instructions and valid local assets',
+      () {
+    final catalog = (jsonDecode(
+                File('assets/pronunciation/catalog.json').readAsStringSync())
+            as List)
+        .whereType<Map>()
+        .toList();
+    final byId = {for (final row in catalog) row['id']: row['text']};
+    expect(englishPhonemeGuides.length, 43);
+    expect(englishPhonemeGuide('th')?.symbol, 'θ');
+    expect(englishPhonemeGuide('r')?.symbol, 'ɹ');
+    expect(englishPhonemeGuide('g')?.symbol, 'ɡ');
+    expect(englishPhonemeGuide('unknown'), isNull);
+    for (final g in englishPhonemeGuides.values) {
+      expect(g.examples, isNotEmpty);
+      for (final code in [
+        'en',
+        'ko',
+        'ja',
+        'zh',
+        'es',
+        'fr',
+        'de',
+        'hi',
+        'ru',
+        'pt',
+        'it',
+        'nl'
+      ]) {
+        expect(g.instruction(code), isNotEmpty);
+        if (code != 'en')
+          expect(g.instruction(code), isNot(g.instruction('en')));
+      }
+      for (final e in g.examples) {
+        if (e.assetId == null) {
+          expect(g.symbol, 'ɔɪ');
+          continue;
+        }
+        expect(byId[e.assetId], e.text);
+        expect(
+            File('assets/pronunciation/${e.assetId}.mp3').existsSync(), isTrue);
+      }
+    }
+  });
+
+  testWidgets('tap English sound opens Korean correction and free practice',
+      (tester) async {
+    tester.binding.platformDispatcher.localeTestValue = const Locale('ko');
+    addTearDown(tester.binding.platformDispatcher.clearLocaleTestValue);
+    final billing = BillingTicker.instance.billingState.value;
+    final scores = <String, dynamic>{
+      'words': [
+        {
+          'word': 'Think',
+          'phonemes': [
+            {'phoneme': 'θ', 'accuracy': 54.0}
+          ]
+        },
+      ]
+    };
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: PracticePhonemeBreakdown(scores: scores))));
+    await tester.tap(find.text('/θ/'));
+    await tester.pumpAndSettle();
+    expect(
+        find.text(englishPhonemeGuide('θ')!.instruction('ko')), findsOneWidget);
+    expect(find.text('Three'), findsOneWidget);
+    expect(find.text('Thought'), findsOneWidget);
+    await tester.tap(find.text('Three'));
+    await tester.pumpAndSettle();
+    expect(find.text(practiceUiForLocale('ko', 'record')), findsOneWidget);
+    expect(find.text(practiceUiForLocale('ko', 'compare')), findsOneWidget);
+    expect(find.text(practiceUiForLocale('ko', 'evaluate')), findsNothing);
+    await tester.tap(find.byType(CloseButton).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(practiceUiForLocale('ko', 'close')).last);
+    await tester.pumpAndSettle();
+    expect(BillingTicker.instance.billingState.value, billing);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: PracticePhonemeBreakdown(scores: scores, locale: 'ko-KR'))));
+    await tester.tap(find.text('/θ/'));
+    await tester.pumpAndSettle();
+    expect(
+        find.text(englishPhonemeGuide('θ')!.instruction('ko')), findsNothing);
+  });
+
+  test('Azure locale routing matches supported study languages', () {
+    for (final pair in {
+      'English': 'en-US',
+      'Korean': 'ko-KR',
+      'Japanese': 'ja-JP',
+      'Chinese': 'zh-CN',
+      'Spanish': 'es-ES',
+      'French': 'fr-FR',
+      'German': 'de-DE',
+      'Italian': 'it-IT',
+      'Portuguese': 'pt-BR',
+      'Russian': 'ru-RU',
+      'Vietnamese': 'vi-VN',
+      'Thai': 'th-TH',
+      'Hindi': 'hi-IN',
+      'Arabic': 'ar-SA',
+      'Dutch': 'nl-NL',
+      'es-MX': 'es-MX',
+    }.entries) {
+      expect(azurePracticeLocale(pair.key), pair.value);
+    }
+    expect(azurePracticeLocale('Indonesian'), isNull);
+    expect(azurePracticeLocale('Unknown'), isNull);
+    expect(azurePronunciationLocales.length, 33);
+  });
+
+  testWidgets('Azure breakdown shows three real scores and omits missing ones',
+      (tester) async {
+    tester.binding.platformDispatcher.localeTestValue = const Locale('en');
+    addTearDown(tester.binding.platformDispatcher.clearLocaleTestValue);
+    Future<void> show(Map<String, dynamic> scores) =>
+        tester.pumpWidget(MaterialApp(
+            home: Scaffold(body: PracticeScoreBreakdown(scores: scores))));
+    await show(
+        {'accuracy': 94.2, 'fluency': 81, 'completeness': 100, 'prosody': 72});
+    expect(find.text('Accuracy 94.2'), findsOneWidget);
+    expect(find.text('Fluency 81.0'), findsOneWidget);
+    expect(find.text('Completeness 100.0'), findsOneWidget);
+    expect(find.text('Prosody 72.0'), findsOneWidget);
+    await show({'accuracy': 70, 'fluency': null, 'completeness': 0});
+    expect(find.text('Accuracy 70.0'), findsOneWidget);
+    expect(find.textContaining('Fluency'), findsNothing);
+    expect(find.text('Completeness 0.0'), findsOneWidget);
+    expect(find.textContaining('Prosody'), findsNothing);
+  });
+
+  testWidgets('phoneme results show real scores and only actual candidates',
+      (tester) async {
+    tester.binding.platformDispatcher.localeTestValue = const Locale('ko');
+    addTearDown(tester.binding.platformDispatcher.clearLocaleTestValue);
+    Future<void> show(Map<String, dynamic> scores) =>
+        tester.pumpWidget(MaterialApp(
+            home: Scaffold(body: PracticePhonemeBreakdown(scores: scores))));
+    await show({
+      'prosodyMonotone': true,
+      'words': [
+        {
+          'word': 'world',
+          'breakBefore': 'missingBreak',
+          'phonemes': [
+            {'phoneme': 'w', 'accuracy': 91.2},
+            {'phoneme': 'r', 'accuracy': 61.3, 'candidatePhoneme': 'l'},
+            {'phoneme': 'd', 'accuracy': null},
+          ]
+        },
+        {
+          'word': 'another',
+          'phonemes': [
+            {'phoneme': '', 'position': 2, 'accuracy': 80},
+          ]
+        },
+      ]
+    });
+    expect(find.text(practiceUiForLocale('ko', 'phonemeAccuracy')),
+        findsOneWidget);
+    expect(find.text('/w/'), findsOneWidget);
+    expect(find.text('91.2'), findsOneWidget);
+    expect(find.text('/r/'), findsOneWidget);
+    expect(find.text('61.3'), findsOneWidget);
+    expect(find.text('${practiceUiForLocale('ko', 'heardCandidate')} /l/'),
+        findsOneWidget);
+    expect(find.text('/d/'), findsNothing);
+    expect(
+        find.text(
+            practiceUiForLocale('ko', 'soundPosition').replaceAll('{n}', '2')),
+        findsOneWidget);
+    expect(find.text(practiceUiForLocale('ko', 'speakingTips')), findsNothing);
+    await show({
+      'words': [
+        {'word': 'world', 'phonemes': []}
+      ]
+    });
+    expect(
+        find.text(practiceUiForLocale('ko', 'phonemeAccuracy')), findsNothing);
+  });
   testWidgets('practice billing dot mirrors assessment without starting timer',
       (tester) async {
     final initial = BillingTicker.instance.billingState.value;
@@ -153,6 +339,12 @@ void main() {
       expect(practiceUiForLocale(code, 'azure'), contains('Azure'));
       expect(practiceUiForLocale(code, 'notice'), isNot('notice'));
       expect(practiceUiForLocale(code, 'record'), isNot('record'));
+      expect(practiceUiForLocale(code, 'fluency'), isNot('fluency'));
+      expect(practiceUiForLocale(code, 'completeness'), isNot('completeness'));
+      expect(practiceUiForLocale(code, 'prosody'), isNot('prosody'));
+      expect(practiceUiForLocale(code, 'phonemeAccuracy'),
+          isNot('phonemeAccuracy'));
+      expect(practiceUiForLocale(code, 'soundPosition'), contains('{n}'));
       expect(practiceUiForLocale(code, 'languages'), isNot('languages'));
     }
     expect(practiceUiForLocale('en', 'title'), 'Pronunciation practice');
@@ -263,7 +455,7 @@ void main() {
       expect(data.getUint8(0), anyOf(73, 255));
     }
   });
-  testWidgets('separate mint self-study entry is accessible and opens practice',
+  testWidgets('separate dark self-study entry is accessible and opens practice',
       (tester) async {
     tester.binding.platformDispatcher.localeTestValue = const Locale('ko');
     addTearDown(tester.binding.platformDispatcher.clearLocaleTestValue);
@@ -282,7 +474,7 @@ void main() {
     expect(find.text('영어 · 한국어'), findsOneWidget);
     final card = tester.widget<Material>(
         find.byKey(const ValueKey('pronunciation-entry-card')));
-    expect(card.color, const Color(0xFFEAF5F1));
+    expect(card.color, const Color(0xFF262044));
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('Pronunciation Practice'));
     expect(taps, 1);

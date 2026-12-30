@@ -13,6 +13,7 @@
 // 보낸다.
 // ====================================================================
 
+import '/custom_code/widgets/sv_design.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -53,7 +54,7 @@ class DuoGuestStudyPage extends StatelessWidget {
         if (!didPop) context.goNamed('Intro');
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFF121212),
+        backgroundColor: Sv.canvas,
         body: Stack(
           children: [
             ChatHistoryMaster(

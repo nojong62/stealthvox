@@ -1,3 +1,4 @@
+import '/custom_code/widgets/sv_design.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data' show BytesBuilder;
@@ -11,15 +12,22 @@ import 'package:record/record.dart';
 import '../services/pcm_audio_utils.dart';
 import '../services/practice_volume.dart';
 import '../services/practice_ui_copy.dart';
+import '../services/english_phoneme_guide.dart';
 import '../actions/billing_ticker.dart';
 
 class PracticeTarget {
   const PracticeTarget(this.text, this.load,
-      {this.reading, this.valid, this.locale = "en-US"});
+      {this.reading,
+      this.valid,
+      this.locale = "en-US",
+      this.enableProsody = false,
+      this.allowAssessment = true});
   final String text;
   final Future<Uint8List?> Function() load;
   final String? reading;
   final String locale;
+  final bool enableProsody;
+  final bool allowAssessment;
   final bool Function()? valid;
 }
 
@@ -54,64 +62,57 @@ class PronunciationEntryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const navy = Color(0xFF102035);
-    const teal = Color(0xFF167F75);
-    const shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.all(Radius.circular(20)),
-      side: BorderSide(color: Color(0xFFB9DCD5)),
-    );
     return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 14),
+      padding: const EdgeInsets.only(top: 18, bottom: 14),
       child: Material(
         key: const ValueKey('pronunciation-entry-card'),
-        color: const Color(0xFFEAF5F1),
-        shape: shape,
+        color: Sv.hero,
+        shape: const RoundedRectangleBorder(borderRadius: Sv.cardRadius),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 18, 14, 18),
-            child: Row(
-              children: [
-                Container(
-                  width: 50,
-                  height: 50,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFCCE9E1),
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  child: const Icon(Icons.graphic_eq, color: teal, size: 26),
-                ),
-                const SizedBox(width: 16),
+          child: LayoutBuilder(builder: (context, box) {
+            final inset = SvResponsive.inset(context, box.maxWidth, 18);
+            return Padding(
+              padding: EdgeInsets.symmetric(horizontal: inset, vertical: 16),
+              child: Row(children: [
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('Pronunciation Practice',
-                          style: TextStyle(
-                            color: navy,
-                            fontSize: 18,
+                    child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SvAdaptiveText('Pronunciation Practice',
+                        preferredLines: 2,
+                        minFontSize: 16,
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 19,
                             fontWeight: FontWeight.bold,
-                          )),
-                      const SizedBox(height: 4),
-                      Text(practiceUi(context, 'languages'),
-                          style: const TextStyle(
-                              color: teal,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700)),
-                      Text(practiceUi(context, 'free'),
-                          style: const TextStyle(
-                              color: Color(0xFF53666B),
-                              fontSize: 12,
-                              height: 1.4)),
-                    ],
-                  ),
+                            height: 1.3)),
+                    const SizedBox(height: 6),
+                    Text(practiceUi(context, 'languages'),
+                        style: const TextStyle(
+                            color: Color(0xFFBDEBE0),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600)),
+                  ],
+                )),
+                const SizedBox(width: 10),
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                      color: Sv.teal.withValues(alpha: .35),
+                      borderRadius: BorderRadius.circular(14)),
+                  child: const Icon(Icons.graphic_eq,
+                      color: Color(0xFFBDEBE0), size: 26),
                 ),
-                const Icon(Icons.chevron_right, color: teal, size: 26),
-              ],
-            ),
-          ),
+                const SizedBox(width: 4),
+                const Icon(Icons.chevron_right_rounded,
+                    color: Colors.white, size: 22),
+              ]),
+            );
+          }),
         ),
       ),
     );
@@ -209,12 +210,12 @@ class _PronunciationListState extends State<PronunciationList> {
         key: ValueKey(korean),
         length: 3,
         child: Scaffold(
-          backgroundColor: const Color(0xFFF2EFE7),
+          backgroundColor: Sv.canvas,
           appBar: AppBar(
             title: Text(practiceUi(context, 'title'),
                 style: const TextStyle(fontWeight: FontWeight.w800)),
-            backgroundColor: const Color(0xFF0E1B2E),
-            foregroundColor: Colors.white,
+            backgroundColor: Sv.canvas,
+            foregroundColor: Sv.ink,
             actions: const [
               Padding(
                 padding: EdgeInsets.only(right: 18),
@@ -236,14 +237,14 @@ class _PronunciationListState extends State<PronunciationList> {
                               child: Text(value ? '한국어' : 'English',
                                   style: TextStyle(
                                       color: korean == value
-                                          ? const Color(0xFF102035)
-                                          : Colors.white,
+                                          ? Colors.white
+                                          : Sv.muted,
                                       fontWeight: FontWeight.w700)),
                             ),
                             selected: korean == value,
                             showCheckmark: false,
-                            selectedColor: const Color(0xFF82E8D8),
-                            backgroundColor: const Color(0xFF26364B),
+                            selectedColor: Sv.purple,
+                            backgroundColor: Colors.white,
                             side: BorderSide.none,
                             onSelected: (_) => _select(value),
                           ),
@@ -252,9 +253,9 @@ class _PronunciationListState extends State<PronunciationList> {
                   ]),
                 ),
                 TabBar(
-                  labelColor: const Color(0xFF82E8D8),
-                  unselectedLabelColor: Colors.white70,
-                  indicatorColor: const Color(0xFF4FD0BD),
+                  labelColor: Sv.purple,
+                  unselectedLabelColor: Sv.muted,
+                  indicatorColor: Sv.purple,
                   tabs: [
                     for (final key in ['letters', 'words', 'sentences'])
                       Tab(
@@ -308,6 +309,7 @@ class _PronunciationListState extends State<PronunciationList> {
                       final target = PracticeTarget(
                           row['text'], () => _asset(row['id'], assetDirectory),
                           locale: locale,
+                          enableProsody: !korean && kind != 'letter',
                           reading: row['reading'] ??
                               (!korean && kind == 'letter'
                                   ? '영어 글자 이름 한 개'
@@ -318,21 +320,20 @@ class _PronunciationListState extends State<PronunciationList> {
                         color: Colors.white,
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
-                            side: const BorderSide(color: Color(0xFFDDDAD1))),
+                            side: const BorderSide(color: Sv.line)),
                         child: ListTile(
                           leading: SizedBox(
                               width: 28,
                               child: Text('${i + 1}',
                                   style: const TextStyle(
-                                      color: Color(0xFF60717C),
+                                      color: Sv.muted,
                                       fontWeight: FontWeight.w600))),
                           title: Text(target.text,
                               style: const TextStyle(
-                                  color: Color(0xFF102035),
-                                  fontWeight: FontWeight.w700)),
+                                  color: Sv.ink, fontWeight: FontWeight.w700)),
                           onTap: () => showPractice(context, [target]),
-                          trailing: const Icon(Icons.chevron_right,
-                              color: Color(0xFF60717C)),
+                          trailing:
+                              const Icon(Icons.chevron_right, color: Sv.muted),
                         ),
                       );
                       return heading
@@ -344,7 +345,7 @@ class _PronunciationListState extends State<PronunciationList> {
                                       const EdgeInsets.fromLTRB(6, 10, 6, 8),
                                   child: Text(labels[group] ?? group,
                                       style: const TextStyle(
-                                          color: Color(0xFF167F75),
+                                          color: Sv.teal,
                                           fontWeight: FontWeight.w700)),
                                 ),
                                 card,
@@ -371,13 +372,265 @@ Future<void> showPractice(BuildContext context, List<PracticeTarget> targets,
             constraints: BoxConstraints(
                 maxHeight: MediaQuery.sizeOf(context).height * .86),
             child: Material(
-              color: const Color(0xFFF2EFE7),
+              color: Sv.canvas,
               borderRadius:
                   const BorderRadius.vertical(top: Radius.circular(28)),
               clipBehavior: Clip.antiAlias,
               child: _Sheet(targets, study, evaluate, revoked),
             ),
           ));
+}
+
+/// Shows only scores provided by Azure; an unavailable score is not zero.
+class PracticeScoreBreakdown extends StatelessWidget {
+  const PracticeScoreBreakdown({super.key, required this.scores});
+
+  final Map<String, dynamic> scores;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 16,
+      runSpacing: 8,
+      children: [
+        for (final key in ['accuracy', 'fluency', 'completeness', 'prosody'])
+          if (scores[key] is num && (scores[key] as num).isFinite)
+            Text(
+              '${practiceUi(context, key)} ${(scores[key] as num).toStringAsFixed(1)}',
+              style: const TextStyle(
+                color: Color(0xFF4FD0BD),
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+      ],
+    );
+  }
+}
+
+/// Exact sound-level results returned by Azure, not inferred corrections.
+class PracticePhonemeBreakdown extends StatelessWidget {
+  const PracticePhonemeBreakdown(
+      {super.key, required this.scores, this.locale = "en-US"});
+  final Map<String, dynamic> scores;
+  final String locale;
+
+  EnglishPhonemeGuide? _guide(Map ph) =>
+      locale == "en-US" && ph["phoneme"] is String
+          ? englishPhonemeGuide(ph["phoneme"] as String)
+          : null;
+
+  String _soundLabel(BuildContext context, Map ph, int index) {
+    final sound = ph['phoneme'];
+    if (sound is String && sound.trim().isNotEmpty) return '/$sound/';
+    final position = ph['position'];
+    return practiceUi(context, 'soundPosition').replaceAll('{n}',
+        (position is int && position > 0 ? position : index + 1).toString());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <({String word, List<Map> phonemes})>[];
+    final words = scores['words'];
+    if (words is List) {
+      for (final item in words.whereType<Map>()) {
+        final name = item['word'];
+        final phones = item['phonemes'];
+        if (name is! String || name.isEmpty || phones is! List) continue;
+        final measured = phones.whereType<Map>().where((p) {
+          final score = p['accuracy'];
+          return score is num && score.isFinite && score >= 0 && score <= 100;
+        }).toList();
+        if (measured.isNotEmpty) rows.add((word: name, phonemes: measured));
+      }
+    }
+    if (rows.isEmpty) return const SizedBox.shrink();
+    final unnamed = rows.any((row) => row.phonemes.any((ph) =>
+        ph['phoneme'] is! String || (ph['phoneme'] as String).trim().isEmpty));
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(practiceUi(context, 'phonemeAccuracy'),
+              style: const TextStyle(
+                  color: Sv.ink, fontSize: 14, fontWeight: FontWeight.w700)),
+          if (rows.any((row) => row.phonemes.any((ph) => _guide(ph) != null)))
+            Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: Text(practiceUi(context, 'tapSoundGuide'),
+                    style: const TextStyle(color: Sv.muted, fontSize: 12))),
+          if (unnamed) ...[
+            const SizedBox(height: 5),
+            Text(practiceUi(context, 'unnamedPhonemes'),
+                style: const TextStyle(color: Sv.muted, fontSize: 12)),
+          ],
+          const SizedBox(height: 8),
+          for (final row in rows)
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                  color: Colors.white,
+                  border: Border.all(color: Sv.line),
+                  borderRadius: BorderRadius.circular(12)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(row.word,
+                      style: const TextStyle(
+                          color: Sv.ink,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14)),
+                  const SizedBox(height: 7),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    for (var i = 0; i < row.phonemes.length; i++)
+                      _SoundScore(
+                        label: _soundLabel(context, row.phonemes[i], i),
+                        score: row.phonemes[i]['accuracy'] as num,
+                        guide: _guide(row.phonemes[i]),
+                        candidate: row.phonemes[i]['candidatePhoneme'] is String
+                            ? row.phonemes[i]['candidatePhoneme'] as String
+                            : null,
+                      ),
+                  ]),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SoundScore extends StatelessWidget {
+  const _SoundScore(
+      {required this.label, required this.score, this.candidate, this.guide});
+  final String label;
+  final num score;
+  final String? candidate;
+  final EnglishPhonemeGuide? guide;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: const Color(0xFFF2F6F5),
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: guide == null
+              ? null
+              : () => showEnglishSoundGuide(context, guide!),
+          child: Ink(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF2F6F5),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text(label,
+                      style: const TextStyle(
+                          color: Sv.ink,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700)),
+                  if (guide != null)
+                    const Padding(
+                        padding: EdgeInsets.only(left: 3),
+                        child: Icon(Icons.info_outline_rounded,
+                            color: Sv.teal, size: 13)),
+                ]),
+                Text(score.toStringAsFixed(1),
+                    style: const TextStyle(
+                        color: Sv.teal,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600)),
+                if (candidate != null &&
+                    candidate!.isNotEmpty &&
+                    '/$candidate/' != label)
+                  Text('${practiceUi(context, 'heardCandidate')} /$candidate/',
+                      style: const TextStyle(color: Sv.muted, fontSize: 11)),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+Future<void> showEnglishSoundGuide(
+    BuildContext context, EnglishPhonemeGuide guide) async {
+  final language = View.of(context).platformDispatcher.locale.languageCode;
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: Sv.canvas,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      title: Text('${practiceUi(ctx, 'soundGuide')} /${guide.symbol}/'),
+      content: SingleChildScrollView(
+        child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(guide.instruction(language),
+                  style: const TextStyle(fontSize: 15, height: 1.5)),
+              const SizedBox(height: 18),
+              Text(practiceUi(ctx, 'focusPractice'),
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w700, fontSize: 14)),
+              const SizedBox(height: 6),
+              for (final example in guide.examples)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                      example.assetId == null
+                          ? Icons.text_fields_rounded
+                          : Icons.volume_up_outlined,
+                      color: Sv.teal),
+                  title: Text(example.text),
+                  subtitle: example.assetId == null
+                      ? Text(practiceUi(ctx, 'noReferenceAudio'))
+                      : null,
+                  trailing: example.assetId == null
+                      ? null
+                      : const Icon(Icons.chevron_right),
+                  onTap: example.assetId == null
+                      ? null
+                      : () => _openEnglishSoundDrill(ctx, example),
+                ),
+            ]),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(practiceUi(ctx, 'close')))
+      ],
+    ),
+  );
+}
+
+Future<void> _openEnglishSoundDrill(
+    BuildContext context, EnglishSoundExample example) async {
+  final id = example.assetId;
+  if (id == null) return;
+  final ticker = BillingTicker.instance;
+  try {
+    final paused = await ticker.beginFreePractice();
+    if (!context.mounted) return;
+    if (!paused) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(practiceUi(context, 'pauseError'))));
+      return;
+    }
+    await showPractice(context, [
+      PracticeTarget(example.text, () => _asset(id, 'pronunciation'),
+          allowAssessment: false)
+    ]);
+  } finally {
+    // The parent practice popup owns any original study billing restoration.
+    ticker.endFreePractice();
+  }
 }
 
 class _Sheet extends StatefulWidget {
@@ -586,12 +839,12 @@ class _SheetState extends State<_Sheet> {
     await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-              backgroundColor: const Color(0xFFF2EFE7),
+              backgroundColor: Sv.canvas,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(24)),
               title: Text(t('azure'),
                   style: const TextStyle(
-                      color: Color(0xFF0E1B2E),
+                      color: Sv.hero,
                       fontSize: 20,
                       fontWeight: FontWeight.w700)),
               content: SingleChildScrollView(child: scorePanel()),
@@ -600,14 +853,16 @@ class _SheetState extends State<_Sheet> {
                     onPressed: () => Navigator.pop(ctx),
                     child: Text(t('close'),
                         style: const TextStyle(
-                            color: Color(0xFF167F75),
-                            fontWeight: FontWeight.w600)))
+                            color: Sv.teal, fontWeight: FontWeight.w600)))
               ],
             ));
   }
 
   Future<void> evaluate() async {
-    if (busy || evaluating) return;
+    if (busy ||
+        evaluating ||
+        target?.locale.isEmpty != false ||
+        target?.allowAssessment != true) return;
     if (evaluationResult != null) {
       await showAssessment();
       return;
@@ -643,6 +898,7 @@ class _SheetState extends State<_Sheet> {
           .call<Map<String, dynamic>>({
         'reference': item.text,
         'locale': item.locale,
+        'prosody': item.enableProsody && item.locale == 'en-US',
         'letter': item.reading == '영어 글자 이름 한 개',
         'wav': base64Encode(audio),
         'requestId': evaluationRequestId,
@@ -693,12 +949,12 @@ class _SheetState extends State<_Sheet> {
     }
   }
 
-  static const _navy = Color(0xFF0E1B2E);
-  static const _ink = Color(0xFF111D2D);
-  static const _muted = Color(0xFF66717D);
-  static const _teal = Color(0xFF4FD0BD);
-  static const _line = Color(0xFFDEDCD3);
-  static const _green = Color(0xFF167F75);
+  static const _navy = Sv.hero;
+  static const _ink = Sv.ink;
+  static const _muted = Sv.muted;
+  static const _teal = Sv.teal;
+  static const _line = Sv.line;
+  static const _green = Sv.teal;
 
   Widget scorePanel() {
     final data = evaluationResult!;
@@ -738,10 +994,7 @@ class _SheetState extends State<_Sheet> {
                     style: TextStyle(fontSize: 14, color: Color(0xFFB5C3D3))),
               ])),
               const SizedBox(height: 10),
-              Text(
-                  '${t('accuracy')} ${(data['accuracy'] as num).toStringAsFixed(1)}',
-                  style: const TextStyle(
-                      color: _teal, fontSize: 14, fontWeight: FontWeight.w600)),
+              PracticeScoreBreakdown(scores: data),
             ]),
           ),
           const SizedBox(height: 18),
@@ -769,13 +1022,14 @@ class _SheetState extends State<_Sheet> {
                 ]),
               ),
           ]),
+          PracticePhonemeBreakdown(scores: data, locale: target?.locale ?? ""),
         ]);
   }
 
   Widget _audioCard({required Widget child, bool active = false}) => Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: active ? const Color(0xFFE5F5F0) : Colors.white,
+          color: active ? Sv.mint : Colors.white,
           border: Border.all(color: active ? _green : _line),
           borderRadius: BorderRadius.circular(16),
         ),
@@ -793,13 +1047,13 @@ class _SheetState extends State<_Sheet> {
             TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
         backgroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.disabled)
-                ? const Color(0xFFE7E9E5)
+                ? Sv.line
                 : main
-                    ? _navy
-                    : const Color(0xFFE5F5F0)),
+                    ? Sv.purple
+                    : Sv.mint),
         foregroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.disabled)
-                ? const Color(0xFF89918F)
+                ? Sv.muted
                 : main
                     ? Colors.white
                     : _green),
@@ -823,7 +1077,7 @@ class _SheetState extends State<_Sheet> {
                           width: 42,
                           height: 42,
                           decoration: const BoxDecoration(
-                              color: Color(0xFFE5F5F0), shape: BoxShape.circle),
+                              color: Sv.mint, shape: BoxShape.circle),
                           child: Icon(
                               playingOriginal
                                   ? Icons.graphic_eq_rounded
@@ -892,17 +1146,19 @@ class _SheetState extends State<_Sheet> {
           style: _controlStyle().copyWith(
               backgroundColor: WidgetStateProperty.resolveWith((states) =>
                   states.contains(WidgetState.disabled)
-                      ? const Color(0xFFE3E6E1)
-                      : _teal),
+                      ? Sv.line
+                      : Sv.lavender),
               foregroundColor: WidgetStateProperty.resolveWith((states) =>
                   states.contains(WidgetState.disabled)
-                      ? const Color(0xFF87918B)
-                      : _navy)),
+                      ? Sv.muted
+                      : Sv.purple)),
           onPressed: busy || take == null ? null : () => play(true),
           icon: const Icon(Icons.compare_arrows_rounded, size: 20),
           label: Text(t('compare')),
         ),
-        if (_isPracticeMember()) ...[
+        if (target?.allowAssessment == true &&
+            target?.locale.isNotEmpty == true &&
+            _isPracticeMember()) ...[
           const SizedBox(height: 8),
           OutlinedButton.icon(
             style: OutlinedButton.styleFrom(
@@ -911,7 +1167,7 @@ class _SheetState extends State<_Sheet> {
                     borderRadius: BorderRadius.circular(12)),
                 side: BorderSide(color: take == null ? _line : _green),
                 foregroundColor: _green,
-                disabledForegroundColor: const Color(0xFF87918B),
+                disabledForegroundColor: Sv.muted,
                 textStyle:
                     const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                 padding:
@@ -953,7 +1209,7 @@ class _SheetState extends State<_Sheet> {
                         width: 36,
                         height: 4,
                         decoration: BoxDecoration(
-                            color: const Color(0xFFC4C8C2),
+                            color: Sv.line,
                             borderRadius: BorderRadius.circular(4)))),
                 const SizedBox(height: 4),
                 Row(children: [
@@ -1007,17 +1263,8 @@ class _SheetState extends State<_Sheet> {
                 if (target != null) ...[
                   const SizedBox(height: 4),
                   Container(
-                    padding: const EdgeInsets.fromLTRB(18, 20, 18, 20),
-                    decoration: BoxDecoration(
-                      color: _navy,
-                      borderRadius: BorderRadius.circular(18),
-                      boxShadow: const [
-                        BoxShadow(
-                            color: Color(0x1616243C),
-                            blurRadius: 10,
-                            offset: Offset(0, 4))
-                      ],
-                    ),
+                    padding: const EdgeInsets.all(20),
+                    decoration: Sv.card(),
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1030,11 +1277,11 @@ class _SheetState extends State<_Sheet> {
                           const SizedBox(height: 10),
                           Text(target!.text,
                               style: TextStyle(
-                                  color: const Color(0xFFF7F9FB),
+                                  color: Sv.ink,
                                   fontSize:
                                       target!.text.contains(' ') ? 24 : 32,
+                                  height: 1.45,
                                   fontWeight: FontWeight.w700,
-                                  height: 1.22,
                                   letterSpacing: -.35)),
                           if (target!.reading != null &&
                               (target!.reading == '영어 글자 이름 한 개' ||
@@ -1050,8 +1297,7 @@ class _SheetState extends State<_Sheet> {
                                         ? t('letter')
                                         : target!.reading!,
                                     style: const TextStyle(
-                                        color: Color(0xFFB5C3D3),
-                                        fontSize: 13))),
+                                        color: Sv.muted, fontSize: 13))),
                         ]),
                   ),
                   const SizedBox(height: 14),
@@ -1076,7 +1322,12 @@ class _SheetState extends State<_Sheet> {
                   const SizedBox(height: 14),
                   const Divider(color: _line, height: 1),
                   const SizedBox(height: 10),
-                  Text(t('notice'),
+                  Text(
+                      t(target?.allowAssessment == false
+                          ? 'free'
+                          : target?.locale.isEmpty == true
+                              ? 'unsupportedAssessment'
+                              : 'notice'),
                       textAlign: TextAlign.start,
                       style: const TextStyle(
                           color: _muted, fontSize: 12, height: 1.42)),

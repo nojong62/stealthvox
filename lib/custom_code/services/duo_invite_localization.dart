@@ -10,6 +10,69 @@ class DuoInviteCopy {
 
   String operator [](String key) => _values[key] ?? duoBoardUiAdditions[_language]?[key] ?? _english[key] ?? duoBoardUiAdditions['English']?[key] ?? key;
 
+  String get privateWaitNotice => _privateWait[_language] ?? _privateWait['English']!;
+  String get privateShareNotice => _privateShare[_language] ?? _privateShare['English']!;
+  String get privateManualTitle => _privateManualTitles[_language] ?? _privateManualTitles['English']!;
+  String get privateManualAnswer => _privateManualAnswers[_language] ?? _privateManualAnswers['English']!;
+
+  static const _privateManualTitles = <String, String>{
+    'English': 'Private Duo invitation (30 minutes)',
+    'Korean': '듀오 개인 초대코드 (30분)',
+    'Japanese': 'Duoの個人招待（30分）',
+    'Chinese': 'Duo 私人邀请（30分钟）',
+    'Spanish': 'Invitación privada de Duo (30 minutos)',
+    'French': 'Invitation privée Duo (30 minutes)',
+    'German': 'Private Duo-Einladung (30 Minuten)',
+    'Hindi': 'Duo का निजी आमंत्रण (30 मिनट)',
+    'Russian': 'Личное приглашение Duo (30 минут)',
+    'Portuguese': 'Convite privado Duo (30 minutos)',
+    'Italian': 'Invito privato Duo (30 minuti)',
+    'Dutch': 'Privé-uitnodiging Duo (30 minuten)',
+  };
+  static const _privateManualAnswers = <String, String>{
+    'English': 'Send a Duo invitation link to a friend. Both of you can enter within 30 minutes of sending it. You may leave the app or room while waiting. When your friend enters, you receive a notification if notifications are enabled. Tap it, or open Duo again, to return to your room. Your friend can reopen the same link if they leave. No time is deducted while waiting; the call starts when both are in the room. After 30 minutes, send a new link. The limit is for joining, not for the call itself.',
+    'Korean': '친구에게 듀오 초대코드를 보내세요. 보낸 시점부터 30분 동안 두 사람 모두 입장할 수 있습니다. 기다리는 동안 앱이나 대화방에서 나와도 됩니다. 친구가 입장하면 알림이 옵니다(알림 허용 시). 알림을 누르거나 다시 듀오에 들어가면 기존 대화방으로 복귀합니다. 친구가 먼저 나갔다면 같은 초대코드를 다시 눌러 입장할 수 있습니다. 대기 시간은 양쪽 모두 차감되지 않으며, 두 사람이 연결되면 통화가 시작됩니다. 30분이 지나면 새 초대코드를 보내세요. 30분은 통화시간 제한이 아닙니다.',
+    'Japanese': '友だちにDuoの招待リンクを送りましょう。送信から30分以内なら、双方が入室できます。待っている間はアプリや通話ルームを離れても構いません。相手が入室すると通知が届きます（通知を許可した場合）。通知をタップするかDuoを開き直すと元のルームに戻れます。相手が退出しても同じリンクで再入室できます。待機時間は消費されません。双方が入室すると通話が始まります。30分を過ぎたら新しいリンクを送ってください。',
+    'Chinese': '向朋友发送Duo邀请链接。自发送起30分钟内，双方都可以进入房间。等待时可以离开应用或房间。对方进入后会收到通知（已开启通知时）。点击通知或重新打开Duo即可返回原房间。朋友离开后可以点击同一链接再次进入。等待期间双方均不扣减使用时间；双方进入后开始通话。超过30分钟请发送新链接。',
+    'Spanish': 'Envía un enlace de Duo. Los dos podéis entrar durante 30 minutos desde el envío. Puedes salir de la aplicación mientras esperas. Si tu amigo entra, recibirás un aviso si permites las notificaciones. Toca el aviso o abre Duo de nuevo para volver. Tu amigo puede reutilizar el enlace si sale. No se descuenta tiempo mientras esperáis. La llamada comienza cuando ambos estáis dentro. Tras 30 minutos, envía un enlace nuevo.',
+    'French': 'Envoyez un lien Duo. Vous pouvez tous deux entrer dans les 30 minutes qui suivent son envoi. Vous pouvez quitter l’application en attendant. Si votre ami entre, vous recevez une notification si elles sont autorisées. Touchez-la ou rouvrez Duo pour revenir. Votre ami peut réutiliser le lien s’il quitte la salle. Aucun temps n’est déduit pendant l’attente. L’appel démarre quand vous êtes tous les deux présents. Après 30 minutes, envoyez un nouveau lien.',
+    'German': 'Sende einen Duo-Einladungslink. Ihr könnt beide innerhalb von 30 Minuten nach dem Senden eintreten. Du kannst die App währenddessen verlassen. Wenn dein Freund eintritt, erhältst du bei aktivierten Benachrichtigungen einen Hinweis. Tippe darauf oder öffne Duo erneut, um zurückzukehren. Dein Freund kann den gleichen Link erneut öffnen. Wartezeit wird nicht abgezogen. Der Anruf beginnt, wenn beide da sind. Nach 30 Minuten sende einen neuen Link.',
+    'Hindi': 'मित्र को Duo आमंत्रण लिंक भेजें। भेजने के बाद दोनों 30 मिनट के भीतर प्रवेश कर सकते हैं। प्रतीक्षा करते समय ऐप छोड़ सकते हैं। मित्र के आने पर, सूचनाएँ चालू होने पर सूचना मिलेगी। सूचना दबाएँ या Duo फिर खोलें। मित्र उसी लिंक से दोबारा आ सकता है। प्रतीक्षा में दोनों का समय नहीं कटता। दोनों के आने पर कॉल शुरू होती है। 30 मिनट बाद नया लिंक भेजें।',
+    'Russian': 'Отправьте другу ссылку Duo. Оба могут войти в течение 30 минут после отправки. В ожидании можно выйти из приложения. При входе друга поступит уведомление, если они разрешены. Нажмите его или откройте Duo снова, чтобы вернуться. Друг может повторно открыть ту же ссылку. Время ожидания не списывается. Звонок начнётся, когда оба войдут. Через 30 минут отправьте новую ссылку.',
+    'Portuguese': 'Envie um link Duo. Ambos podem entrar durante 30 minutos após o envio. Pode sair da aplicação enquanto aguarda. Quando o amigo entrar, recebe um aviso se as notificações estiverem ativadas. Toque no aviso ou abra Duo novamente para voltar. O amigo pode reutilizar o mesmo link. O tempo de espera não é descontado. A chamada começa quando ambos entram. Após 30 minutos, envie um novo link.',
+    'Italian': 'Invia un link Duo. Entrambi potete entrare entro 30 minuti dall’invio. Puoi uscire dall’app mentre aspetti. Quando il tuo amico entra, ricevi una notifica se consentita. Tocca la notifica o riapri Duo per tornare. Il tuo amico può riaprire lo stesso link. Il tempo di attesa non viene scalato. La chiamata inizia quando entrambi siete presenti. Dopo 30 minuti, invia un nuovo link.',
+    'Dutch': 'Stuur een Duo-link. Jullie kunnen allebei binnen 30 minuten na verzending binnenkomen. Je kunt de app verlaten terwijl je wacht. Wanneer je vriend binnenkomt, krijg je een melding als meldingen toegestaan zijn. Tik erop of open Duo opnieuw om terug te keren. Je vriend kan dezelfde link opnieuw openen. Wachttijd wordt niet afgetrokken. Het gesprek begint als jullie allebei binnen zijn. Stuur na 30 minuten een nieuwe link.',
+  };
+
+  static const _privateWait = <String, String>{
+    'English': 'Waiting for the host. No time is deducted while waiting.',
+    'Korean': '초대한 상대방의 응답을 기다리는 중입니다. 대기 시간은 차감되지 않습니다.',
+    'Japanese': '招待者の応答を待っています。待機時間は消費されません。',
+    'Chinese': '正在等待邀请者回应。等待期间不扣减使用时间。',
+    'Spanish': 'Esperando al anfitrión. No se descuenta tiempo durante la espera.',
+    'French': 'En attente de la personne qui a invité. Le temps d’attente n’est pas déduit.',
+    'German': 'Warte auf den Gastgeber. Die Wartezeit wird nicht abgezogen.',
+    'Hindi': 'आमंत्रण देने वाले के जवाब की प्रतीक्षा है। प्रतीक्षा का समय नहीं कटेगा।',
+    'Russian': 'Ожидаем ответа пригласившего. Время ожидания не списывается.',
+    'Portuguese': 'Aguardando quem convidou. O tempo de espera não será descontado.',
+    'Italian': 'In attesa di chi ti ha invitato. Il tempo di attesa non viene scalato.',
+    'Dutch': 'Wachten op de uitnodiger. Wachttijd wordt niet afgetrokken.',
+  };
+  static const _privateShare = <String, String>{
+    'English': 'Valid for 30 minutes. Leave the room and return when notified.',
+    'Korean': '30분간 유효합니다. 대화방을 나가도 상대가 입장하면 알림을 받을 수 있습니다.',
+    'Japanese': '有効期限は30分です。退室しても相手が参加すると通知されます。',
+    'Chinese': '邀请有效期为30分钟。离开房间后，对方进入时会收到通知。',
+    'Spanish': 'Válido durante 30 minutos. Puedes salir y volver al recibir el aviso.',
+    'French': 'Valable 30 minutes. Vous pouvez quitter et revenir sur notification.',
+    'German': '30 Minuten gültig. Du kannst gehen und bei der Benachrichtigung zurückkehren.',
+    'Hindi': '30 मिनट तक मान्य। कमरा छोड़ें और सूचना मिलने पर लौटें।',
+    'Russian': 'Действует 30 минут. Можно выйти и вернуться по уведомлению.',
+    'Portuguese': 'Válido por 30 minutos. Pode sair e voltar ao receber o aviso.',
+    'Italian': 'Valido per 30 minuti. Puoi uscire e tornare quando ricevi la notifica.',
+    'Dutch': '30 minuten geldig. Je kunt vertrekken en bij een melding terugkeren.',
+  };
+
   String get boardGuide => _values['boardGuide'] ?? this['boardSubtitle'];
   String get boardWriteInvitation =>
       _values['boardWriteInvitation'] ?? this['postToBoard'];

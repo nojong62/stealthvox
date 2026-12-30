@@ -290,8 +290,56 @@ service cloud.firestore {
       // joined; the host may re-invite someone else after the first guest
       // leaves, so this cannot require partnerUid to be absent. The host slot
       // itself must not change.
+      function privateInviteSeatAvailable() {
+        return !resource.data.keys().hasAny(['privateInviteExpiresAt'])
+          || (resource.data.get('privateInviteWaiting', false) != true
+              && resource.data.get('isDuoEnabled', false) == true
+              && resource.data.get('ended_at', null) == null
+              && request.time < resource.data.privateInviteExpiresAt
+              && (!resource.data.keys().hasAny(['privatePendingGuestUntil'])
+                  || request.time >= resource.data.privatePendingGuestUntil
+                  || resource.data.get('privatePendingGuestUid', '') == request.auth.uid));
+      }
+
+      function privateInviteFieldsValid() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        return !changed.hasAny(['privateInviteExpiresAt', 'privateInviteWaiting',
+                              'privatePendingGuestUid', 'privatePendingGuestUntil'])
+          || (resource.data.get('hostUid', '') == request.auth.uid
+              && (!changed.hasAny(['privatePendingGuestUid', 'privatePendingGuestUntil'])
+                  || !request.resource.data.keys().hasAny(['privatePendingGuestUid', 'privatePendingGuestUntil']))
+              && (!request.resource.data.keys().hasAny(['privateInviteExpiresAt'])
+                  || (request.resource.data.privateInviteExpiresAt is timestamp
+                      && request.resource.data.privateInviteExpiresAt <= request.time + duration.value(31, 'm')
+                      && request.resource.data.get('privateInviteWaiting', false) is bool)));
+      }
+
+      function privateGuestWaitUpdate() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        return isAuth()
+          && request.auth.uid != resource.data.get('hostUid', '')
+          && resource.data.get('isPartnerJoined', false) != true
+          && changed.hasOnly(['privatePendingGuestUid', 'privatePendingGuestUntil'])
+          && resource.data.keys().hasAny(['privateInviteExpiresAt'])
+          && (
+            (resource.data.get('privatePendingGuestUid', '') == request.auth.uid
+              && !request.resource.data.keys().hasAny(['privatePendingGuestUid','privatePendingGuestUntil']))
+            || (resource.data.get('privateInviteWaiting', false) == true
+              && resource.data.get('isDuoEnabled', false) == true
+              && resource.data.get('ended_at', null) == null
+              && request.time < resource.data.privateInviteExpiresAt
+              && (!resource.data.keys().hasAny(['privatePendingGuestUntil'])
+                  || request.time >= resource.data.privatePendingGuestUntil)
+              && request.resource.data.privatePendingGuestUid == request.auth.uid
+              && request.resource.data.privatePendingGuestUntil is timestamp
+              && request.resource.data.privatePendingGuestUntil > request.time
+              && request.resource.data.privatePendingGuestUntil == resource.data.privateInviteExpiresAt)
+          );
+      }
+
       function isTakingFreeSeat() {
         return isAuth()
+          && privateInviteSeatAvailable()
           && resource.data.get('isPartnerJoined', false) != true
           && request.resource.data.partnerUid == request.auth.uid
           && (!resource.data.keys().hasAny(['webMatchExpiresAt'])
@@ -450,15 +498,20 @@ service cloud.firestore {
       allow list: if false;
       allow create: if isAuth()
         && request.resource.data.hostUid == request.auth.uid
+        && !request.resource.data.keys().hasAny(['privatePendingGuestUid', 'privatePendingGuestUntil'])
         && interpreterNegotiationCreateValid();
-      allow update: if ((isParticipant() && ownersUnchanged())
+      allow update: if privateGuestWaitUpdate() || (((isParticipant() && ownersUnchanged())
           || isTakingFreeSeat())
+        && privateInviteFieldsValid()
+        && (resource.data.get('isPartnerJoined', false) == true
+            || request.resource.data.get('isPartnerJoined', false) != true
+            || privateInviteSeatAvailable())
         && (!resource.data.keys().hasAny(['webMatchExpiresAt'])
             || resource.data.get('isPartnerJoined', false) == true
             || request.resource.data.get('isPartnerJoined', false) != true
             || isTakingFreeSeat())
         && billingFieldsUntouched()
-        && interpreterNegotiationUpdateValid();
+        && interpreterNegotiationUpdateValid());
       allow delete: if isAuth()
         && resource.data.get('hostUid', '') == request.auth.uid;
 

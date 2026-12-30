@@ -1,10 +1,12 @@
 import 'duo_original_voice_help.dart';
+import 'duo_invite_localization.dart';
 import 'system_ui_language.dart';
 
 class GuideUiCopy {
-  const GuideUiCopy._(this._values, this._voiceHelp);
+  const GuideUiCopy._(this._values, this._voiceHelp, this._inviteHelp);
   final Map<String, String> _values;
   final DuoOriginalVoiceHelp _voiceHelp;
+  final DuoInviteCopy _inviteHelp;
 
   String operator [](String key) {
     final body = _values[key] ?? _copies['English']![key] ?? key;
@@ -17,8 +19,8 @@ class GuideUiCopy {
   String get talkModeBody {
     // All translated guides use the Circle Talk brand after the Duo section.
     const nextSection = '\n\nCircle Talk ·';
-    final body = this['modeBody']
-        .replaceFirst(nextSection, '\n\n${_voiceHelp.answer}$nextSection');
+    final body = this['modeBody'].replaceFirst(nextSection,
+        '\n\n${_voiceHelp.answer}\n\n${_inviteHelp.privateManualTitle}\n${_inviteHelp.privateManualAnswer}$nextSection');
     // Keep the final billing legend as the last block for the manual renderer.
     final legend = body.lastIndexOf('\n\n');
     final help = this['pronunciationHelp'];
@@ -27,9 +29,146 @@ class GuideUiCopy {
         : '$body\n\n$help';
   }
 
+  String _overviewTitle(String key) {
+    const labels = <String, List<String>>{
+      'English': [
+        'Create a circle',
+        'Choose roles and scenario',
+        'Use the Study Room'
+      ],
+      'Korean': ['서클 만들기', '역할과 상황 선택', '공부방 이용하기'],
+      'Japanese': ['サークルを作る', '役割と場面を選ぶ', '学習ルームを使う'],
+      'Chinese': ['创建圈子', '选择角色与情境', '使用学习室'],
+      'Spanish': [
+        'Crear un círculo',
+        'Elegir roles y situación',
+        'Usar la sala de estudio'
+      ],
+      'French': [
+        'Créer un cercle',
+        'Choisir les rôles et la situation',
+        'Utiliser la salle d’étude'
+      ],
+      'German': [
+        'Einen Kreis erstellen',
+        'Rollen und Situation wählen',
+        'Lernraum nutzen'
+      ],
+      'Hindi': [
+        'सर्कल बनाएँ',
+        'भूमिकाएँ और स्थिति चुनें',
+        'अध्ययन कक्ष का उपयोग'
+      ],
+      'Russian': [
+        'Создать круг',
+        'Выбрать роли и ситуацию',
+        'Использовать учебную комнату'
+      ],
+      'Portuguese': [
+        'Criar um círculo',
+        'Escolher papéis e situação',
+        'Usar a sala de estudos'
+      ],
+      'Italian': [
+        'Creare un cerchio',
+        'Scegliere ruoli e situazione',
+        'Usare la sala studio'
+      ],
+      'Dutch': [
+        'Een kring maken',
+        'Rollen en situatie kiezen',
+        'De studieruimte gebruiken'
+      ],
+    };
+    final language = _copies.entries
+        .firstWhere((entry) => identical(entry.value, _values),
+            orElse: () => _copies.entries.first)
+        .key;
+    final index = key == 'circleBody'
+        ? 0
+        : key == 'scenarioBody'
+            ? 1
+            : 2;
+    return (labels[language] ?? labels['English']!)[index];
+  }
+
+  /// One short topic per row, with the existing detailed copy behind it.
+  /// All 12 translations have the same paragraph order.
+  List<GuideSection> sections(String key) {
+    final blocks = this[key].split('\n\n');
+    GuideSection section(int start, int end, {String? title}) {
+      final detail = blocks.sublist(start, end).join('\n\n');
+      final lines = detail.split('\n');
+      return GuideSection(title ?? lines.first, detail);
+    }
+
+    switch (key) {
+      case 'lobbyBody':
+        if (blocks.length != 8) break;
+        return [
+          for (var i = 0; i < 4; i++) section(i, i + 1),
+          section(4, 8),
+        ];
+      case 'modeBody':
+        if (blocks.length != 11) break;
+        return [
+          section(0, 1),
+          section(1, 2),
+          GuideSection(_voiceHelp.question, _voiceHelp.answer),
+          GuideSection(
+              _inviteHelp.privateManualTitle, _inviteHelp.privateManualAnswer),
+          section(2, 3),
+          section(3, 4),
+          section(4, 5),
+          section(5, 10),
+          GuideSection(this['pronunciationHelp'].split('\n').first,
+              this['pronunciationHelp']),
+          section(10, 11),
+        ];
+      case 'circleBody':
+        if (blocks.length != 14) break;
+        return [
+          section(0, 2, title: _overviewTitle('circleBody')),
+          section(2, 4),
+          section(4, 5),
+          section(5, 6),
+          section(6, 7),
+          section(7, 10),
+          section(10, 14),
+        ];
+      case 'scenarioBody':
+        if (blocks.length != 12) break;
+        return [
+          section(0, 4, title: _overviewTitle('scenarioBody')),
+          section(4, 5),
+          section(5, 6),
+          section(6, 9),
+          section(9, 12),
+        ];
+      case 'studyBody':
+        if (blocks.length != 15) break;
+        return [
+          section(0, 1, title: _overviewTitle('studyBody')),
+          section(1, 2),
+          section(2, 4),
+          section(4, 6),
+          for (var i = 6; i < 10; i++) section(i, i + 1),
+          section(10, 13),
+          section(13, 14),
+          section(14, 15),
+        ];
+    }
+    // Future copy edits must never hide text even if paragraph counts change.
+    return [
+      for (var i = 0; i < blocks.length; i++)
+        if (blocks[i].trim().isNotEmpty) section(i, i + 1),
+    ];
+  }
+
   static GuideUiCopy forLanguage(String language) => GuideUiCopy._(
         _copies[language.trim()] ?? _copies['English']!,
         DuoOriginalVoiceHelp.forLanguage(language.trim()),
+        DuoInviteCopy.forLanguage(language.trim()),
       );
 
   static GuideUiCopy forSystemLocale() => forLanguage(systemUiLanguageName());
@@ -408,4 +547,10 @@ class GuideUiCopy {
           'In de studieruimte vind je het materiaal uit de chatroom om hardop te oefenen met spreken.\n\n🎞️ Shorts — kamers gemaakt met Shorts-links\nKamers die met Shorts-links zijn gemaakt, staan bij elkaar onder de Shorts-filter boven de lijst. Ook in de kamertitel wordt Shorts weergegeven.\nDe zinnen uit Shorts worden direct je studiemateriaal. De rest werkt hetzelfde als in andere kamers.\n\n📝 Je zinnen bewerken — op de eerste pagina van de chatroom\nBekijk na het gesprek op de eerste pagina nog eens wat je hebt gezegd.\nCorrigeer verkeerd herkende zinnen en wis regels die je niet wilt oefenen.\nTik op het potloodpictogram in een tekstballon om de zin meteen te bewerken.\n\nEen zin verwijderen doe je op dezelfde plek.\nEr is geen aparte verwijderknop: wis tijdens het bewerken alle tekst en sla op.\nDe zin verdwijnt dan van het scherm en uit het studiemateriaal.\n\n✅ Definitieve bewerking afronden — dit kan maar één keer\nTik na het nakijken op [Definitieve bewerking afronden] om de zinnen te vergrendelen.\nNa bevestiging kun je ze niet meer bewerken,\ndus voer eerst alle gewenste wijzigingen door.\n\nDe bevestigde zinnen vormen de basis voor al het studiemateriaal dat hierna komt.\nDaarom kun je pas na bevestiging verder naar de volgende stap, Practice.\nTik je eerder op Practice, dan verschijnt er een bevestigingsvenster.\nTik daar op [Definitief bevestigen] om meteen naar Practice te gaan.\n\n🏋️ Oefenen voor echte situaties — AI-coaching\nMaak een nieuwe zin met dezelfde structuur en spreek die zelf uit.\nKrijg correcties en feedback van AI.\nMaak steeds nieuwe, vergelijkbare zinnen om de patronen onder de knie te krijgen.\n\n🔄 Practice — gesprek oefenen met rolwisseling\nWissel van rol met AI en oefen alsof je een echt gesprek voert.\n\n✨ MY STORY — vertel je eigen verhaal\nVertel een vriend(in) wat er in het gesprek is gebeurd, alsof je je eigen verhaal deelt.\nEén regel is één ademhaling.\nOefen in betekenisvolle delen (Chunks) met Snap Echoing en Shadowing.\nStem, aantal herhalingen en snelheid worden ingesteld wanneer je voor het eerst op Start tikt en kunnen daarna niet meer worden gewijzigd.\n\n🔊 Volume — zet het zachter voor Shadowing\nZet het volume zachter terwijl je hardop meepraat.\nAlleen de stem van AI wordt zachter; jouw stem wordt op hetzelfde niveau opgenomen.\nZo overstemt AI je uitspraak niet en blijft die goed hoorbaar,\nzodat je jezelf kunt controleren en zelfstandig kunt oefenen.\nZet het volume weer hoger als je de opname terugluistert.\n\n💾 Keepers — jouw verzameling uitdrukkingen\nHoud een tekstballon die je leuk vindt in de gespreksgeschiedenis ongeveer 0,5 seconde ingedrukt\nom die zin op te slaan in Keepers.\n\nJe vindt je opgeslagen zinnen via het 🔖-pictogram bovenaan de studieruimte.\nJe kunt vijf dingen met elke zin doen:\n  ▶ Luisteren   🎓 Oefenen voor echte situaties   🔀 Andere formuleringen bekijken\n  ⬆ Naar boven verplaatsen   🗑 Verwijderen\n\nKeepers bewaart kopieën uit de gespreksgeschiedenis, dus beide blijven onafhankelijk van elkaar.\nOok als je de chatroom verwijdert, blijven de opgeslagen zinnen in Keepers staan.\nEn als je een zin uit Keepers verwijdert, blijft het oorspronkelijke gesprek ongewijzigd.\n\n⏸️ Auto Pause — bescherming tegen onnodige kosten\nAls er 60 seconden of langer geen activiteit is, wordt de sessie automatisch gepauzeerd en stopt de facturering.\nDe sessie wordt automatisch hervat wanneer je weer begint te praten of het scherm aanraakt.\nLoop gerust even weg zonder je zorgen te maken over kosten tijdens de pauze.',
     },
   };
+}
+
+class GuideSection {
+  const GuideSection(this.title, this.detail);
+  final String title;
+  final String detail;
 }

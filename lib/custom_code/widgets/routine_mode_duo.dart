@@ -1,3 +1,4 @@
+import '/custom_code/widgets/sv_design.dart';
 import '/custom_code/services/ai_duo_reply_transport.dart';
 import '/custom_code/services/openai_connection_pool.dart';
 import '/custom_code/services/taste_trial.dart';
@@ -112,6 +113,7 @@ import '/custom_code/services/duo_board_host_presence.dart';
 import '/custom_code/services/duo_board_human_preference.dart';
 import '/custom_code/services/duo_board_preference.dart';
 import '/custom_code/services/duo_board_service.dart';
+import '/custom_code/services/duo_board_push_service.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import '/custom_code/services/duo_history_handoff_ticket.dart';
 import '/custom_code/services/history_text_model.dart';
@@ -864,8 +866,11 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   final Map<String, double> _aiDuoBufferedVoiceLevels = {};
   bool get _isAiDuo => widget.aiBoardSession != null;
   bool get _aiDuoActive =>
-      mounted && !_isExiting && widget.aiBoardSession?.expired == false &&
-      _myUid.isNotEmpty && FirebaseAuth.instance.currentUser?.uid == _myUid;
+      mounted &&
+      !_isExiting &&
+      widget.aiBoardSession?.expired == false &&
+      _myUid.isNotEmpty &&
+      FirebaseAuth.instance.currentUser?.uid == _myUid;
 
   // ── 🆕 [직접 대화] 모드 상태 ─────────────────────────────────────────────
   // 기본값은 **직접 대화**다. 초대 팝업이 이 값으로 열리므로, 호스트가 아무것도
@@ -1210,6 +1215,11 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   bool _showLangOverlay = false;
   bool _boardGuestLanguagesConfirmed = false;
   String? _pendingJoinRoomId;
+  DateTime? _privateInviteExpiry;
+  Future<bool> _privateHostUpdate = Future<bool>.value(true);
+  bool _privateGuestWaiting = false;
+  bool _privateGuestInvite = false;
+  bool _privateGuestAdmitted = false;
 
   /// 게스트 언어 오버레이가 고를 수 있는 언어. 드롭다운 목록이자
   /// 저장값이 유효한지 판정하는 기준이다.
@@ -1321,8 +1331,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   bool _billingStarted = false;
 
   /// 🎙️ [VOICE-TIER] 내가 초대자일 때 쓸 등급. 비회원(홍보 통화)은 기본 음성.
-  VoiceTier get _hostVoiceTier =>
-      _iAmMember ? lobbyVoiceTier : VoiceTier.basic;
+  VoiceTier get _hostVoiceTier => _iAmMember ? lobbyVoiceTier : VoiceTier.basic;
 
   /// 로비가 하던 잔액 읽기. 실패하면 "아직 모름"으로 두고 통화는 계속한다.
   Future<void> _loadRemainingTimeForInvite() async {
@@ -1552,15 +1561,14 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          backgroundColor: const Color(0xFF1C2430),
+          backgroundColor: Colors.white,
           title: Text(
             copy['nonMemberHostTitle'],
-            style: const TextStyle(
-                color: Colors.white, fontWeight: FontWeight.w800),
+            style: const TextStyle(color: Sv.ink, fontWeight: FontWeight.w800),
           ),
           content: Text(
             copy[_isDirectMode ? 'nonMemberHostDirect' : 'nonMemberHostInterp'],
-            style: const TextStyle(color: Color(0xFFBCC7D9), height: 1.45),
+            style: const TextStyle(color: Sv.muted, height: 1.45),
           ),
           actions: [
             FilledButton(
@@ -1593,15 +1601,14 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       builder: (ctx) {
         dialogContext = ctx;
         return AlertDialog(
-          backgroundColor: const Color(0xFF1C2430),
+          backgroundColor: Colors.white,
           title: Text(
             copy['coverPartnerTitle'],
-            style: const TextStyle(
-                color: Colors.white, fontWeight: FontWeight.w800),
+            style: const TextStyle(color: Sv.ink, fontWeight: FontWeight.w800),
           ),
           content: Text(
             copy['coverPartnerBody'],
-            style: const TextStyle(color: Color(0xFFBCC7D9), height: 1.45),
+            style: const TextStyle(color: Sv.muted, height: 1.45),
           ),
           actions: [
             TextButton(
@@ -1683,11 +1690,10 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
               ),
             );
         return AlertDialog(
-          backgroundColor: const Color(0xFF1C2430),
+          backgroundColor: Colors.white,
           title: Text(
             fullTime ? copy['promoEndTitle'] : copy['promoEndTitleEarly'],
-            style: const TextStyle(
-                color: Colors.white, fontWeight: FontWeight.w800),
+            style: const TextStyle(color: Sv.ink, fontWeight: FontWeight.w800),
           ),
           // 글자를 크게 쓰는 폰에서 넘쳐 잘렸다(10-30 S25). 스크롤로 감싼다.
           content: SingleChildScrollView(
@@ -1698,7 +1704,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                   anonymous
                       ? copy['promoEndGuestBody']
                       : copy['promoEndMemberBody'],
-                  style: const TextStyle(color: Color(0xFFCFD2DA), height: 1.5),
+                  style: const TextStyle(color: Sv.muted, height: 1.5),
                 ),
                 if (anonymous) ...[
                   const SizedBox(height: 18),
@@ -1712,8 +1718,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                       ),
                       const SizedBox(width: 18),
                       logo(
-                        const Icon(Icons.chat_bubble,
-                            color: Color(0xFF191919), size: 22),
+                        const Icon(Icons.chat_bubble, color: Sv.ink, size: 22),
                         const Color(0xFFFEE500),
                       ),
                     ],
@@ -1725,8 +1730,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                       icon: const Icon(Icons.menu_book_rounded, size: 18),
                       label: Text(copy['promoTryStudy']),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF93C5FD),
-                        side: const BorderSide(color: Color(0xFF3B4A63)),
+                        foregroundColor: Sv.purple,
+                        side: const BorderSide(color: Sv.line),
                       ),
                     ),
                   ],
@@ -1765,11 +1770,10 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: const Color(0xFF1C2430),
-        title: Text(copy['reportTitle'],
-            style: const TextStyle(color: Colors.white)),
+        backgroundColor: Colors.white,
+        title: Text(copy['reportTitle'], style: const TextStyle(color: Sv.ink)),
         content: Text(copy['reportBody'],
-            style: const TextStyle(color: Color(0xFFCFD2DA), height: 1.5)),
+            style: const TextStyle(color: Sv.muted, height: 1.5)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -2122,7 +2126,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   /// (`started=2 ended=1`), 호스트에는 한 글자도 안 갔다.
   void _closeInterpGate(String reason) {
     if (_qaDuoPcmEnabled && !_isAiDuo && reason == 'tts_playing') {
-      _lgDuo('[QA-DUO-PCM]', 'receiver_pcm_begin_utc_ms=${DateTime.now().millisecondsSinceEpoch}');
+      _lgDuo('[QA-DUO-PCM]',
+          'receiver_pcm_begin_utc_ms=${DateTime.now().millisecondsSinceEpoch}');
     }
     if (_isAiDuo && reason == 'tts_playing') _aiDuoActualPlayback?.call();
     _interpGateReopenTimer?.cancel();
@@ -2315,8 +2320,10 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     final preference = _humanBoardPreference();
     if (preference != null && preference.markAcceptedLocalSpeech()) {
       DuoBoardPreference.record(
-        event: 'first_speech', kind: 'human',
-        language: preference.language, topic: 'unspecified',
+        event: 'first_speech',
+        kind: 'human',
+        language: preference.language,
+        topic: 'unspecified',
       );
     }
   }
@@ -2474,7 +2481,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         unawaited(_restoreBoardHostRoom());
         return;
       }
-      final boardWrite = _amIHost ? DuoGuestHostLaunch.consumeWithSource() : null;
+      final boardWrite =
+          _amIHost ? DuoGuestHostLaunch.consumeWithSource() : null;
       if (boardWrite != null) {
         unawaited(_startGuestHostInvite(boardWrite.$1, boardWrite.$2));
         return;
@@ -2488,7 +2496,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         if (mounted) {
           setState(() {
             _pendingJoinRoomId = pendingRoomId;
-            _boardGuestLanguagesConfirmed = DuoGuestHostLaunch.consumeLanguagesForRoom(pendingRoomId);
+            _boardGuestLanguagesConfirmed =
+                DuoGuestHostLaunch.consumeLanguagesForRoom(pendingRoomId);
             _showLangOverlay = true;
             _pendingModeLoading = true;
           });
@@ -2496,10 +2505,14 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         // 🆕 대화 방식은 딥링크가 아니라 **세션 문서**가 기준이다. 팝업을 띄운
         //    뒤 곧바로 방 문서를 읽어 호스트가 정한 방식을 표시한다.
         unawaited(_loadInvitedMode(pendingRoomId));
+      } else if (_amIHost) {
+        final pendingHostRoomId = DuoBoardPushService.pendingPrivateRoomId;
+        if (pendingHostRoomId != null) {
+          unawaited(_restoreBoardHostRoom(privateRoomId: pendingHostRoomId));
+        }
       }
     });
   }
-
 
   Future<void> _prepareAiDuo() async {
     if (!_aiDuoActive || _openAiKey.isEmpty || _aiDuoStarted) return;
@@ -2524,13 +2537,15 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       {
         'role': 'system',
         'content': buildAiDuoSystemPrompt(
-          slot: slot, replyLanguage: partnerLanguage, topic: topic,
+          slot: slot,
+          replyLanguage: partnerLanguage,
+          topic: topic,
         ),
       },
       ...context.map((line) => {
-        'role': line.fromAi ? 'assistant' : 'user',
-        'content': line.text,
-      }),
+            'role': line.fromAi ? 'assistant' : 'user',
+            'content': line.text,
+          }),
       {'role': 'user', 'content': message},
     ];
     // Same persistent HTTP connection and SSE used by Circle Talk.
@@ -2541,14 +2556,20 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       final stopwatch = Stopwatch()..start();
       final budget = Duration(milliseconds: fallback ? 3500 : 5400);
       final request = http.Request(
-        'POST', SecureAiGateway.openAiUri('/v1/chat/completions'),
+        'POST',
+        SecureAiGateway.openAiUri('/v1/chat/completions'),
       )..headers.addAll({
           'Authorization': 'Bearer $_openAiKey',
           'Content-Type': 'application/json; charset=utf-8',
         });
       request.body = jsonEncode({
-        if (fallback) ...{'model': 'gpt-4o-mini', 'max_tokens': 100}
-        else ...{...kDuoLiveTranslationModelOptions, 'max_completion_tokens': 256},
+        if (fallback) ...{
+          'model': 'gpt-4o-mini',
+          'max_tokens': 100
+        } else ...{
+          ...kDuoLiveTranslationModelOptions,
+          'max_completion_tokens': 256
+        },
         'stream': true,
         'messages': messages,
       });
@@ -2558,15 +2579,19 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           if (abandoned) unawaited(response.stream.listen((_) {}).cancel());
           return response;
         }).timeout(budget);
-        _lgDuo('[AI-DUO]', 'reply_sse_status=${response.statusCode} attempt=$attempt');
+        _lgDuo('[AI-DUO]',
+            'reply_sse_status=${response.statusCode} attempt=$attempt');
         if (response.statusCode == 200) {
           final reply = await readAiDuoReplyStream(
-            response.stream, isCurrent: isCurrent, budget: budget - stopwatch.elapsed,
+            response.stream,
+            isCurrent: isCurrent,
+            budget: budget - stopwatch.elapsed,
           );
           if (reply != null || !isCurrent()) return reply;
         } else {
           await response.stream.listen((_) {}).cancel();
-          if (response.statusCode != 408 && response.statusCode != 429 &&
+          if (response.statusCode != 408 &&
+              response.statusCode != 429 &&
               response.statusCode < 500) return null;
         }
       } on TimeoutException {
@@ -2607,7 +2632,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     try {
       await Future<void>.delayed(const Duration(milliseconds: 320));
       final listening = Stopwatch()..start();
-      while (_aiDuoActive && _interpMicPhase == InterpMicPhase.speaking &&
+      while (_aiDuoActive &&
+          _interpMicPhase == InterpMicPhase.speaking &&
           listening.elapsed < const Duration(seconds: 5)) {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       }
@@ -2627,20 +2653,24 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         partnerLanguage: _myListenLang(),
         message: heard,
         context: List<AiDuoContextLine>.unmodifiable(_aiDuoContext),
-        isCurrent: () => _aiDuoActive && _aiDuoInputSerial == inputSerial &&
+        isCurrent: () =>
+            _aiDuoActive &&
+            _aiDuoInputSerial == inputSerial &&
             _interpMicPhase != InterpMicPhase.speaking &&
             _aiDuoPendingSpeech == null,
       );
       if (!_aiDuoActive) return;
       if (_aiDuoInputSerial != inputSerial && _aiDuoPendingSpeech == null) {
         final handoff = Stopwatch()..start();
-        while (_aiDuoActive && _aiDuoPendingSpeech == null &&
+        while (_aiDuoActive &&
+            _aiDuoPendingSpeech == null &&
             handoff.elapsed < const Duration(milliseconds: 950)) {
           await Future<void>.delayed(const Duration(milliseconds: 80));
         }
       }
       if (!_aiDuoActive) return;
-      if (_aiDuoPendingSpeech != null || _interpMicPhase == InterpMicPhase.speaking) {
+      if (_aiDuoPendingSpeech != null ||
+          _interpMicPhase == InterpMicPhase.speaking) {
         _aiDuoCarryoverSpeech = heard;
         _lgDuo('[AI-DUO]', 'reply_deferred_for_active_human_turn');
         return;
@@ -2655,7 +2685,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       await _speakPartner(reply, onPlaybackStart: () {
         played = true;
         session.noteReplyPlayback();
-        _lgDuo('[AI-DUO]', 'reply_audio_started elapsed_ms=${sw.elapsedMilliseconds}');
+        _lgDuo('[AI-DUO]',
+            'reply_audio_started elapsed_ms=${sw.elapsedMilliseconds}');
       });
       if (!_aiDuoActive) return;
       if (!played) {
@@ -2706,7 +2737,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     );
     if (retention == null) return;
     final db = FirebaseFirestore.instance;
-    final history = db.collection('users').doc(uid).collection('chat_history').doc();
+    final history =
+        db.collection('users').doc(uid).collection('chat_history').doc();
     final batch = db.batch();
     final ended = DateTime.now();
     final lines = List<AiDuoContextLine>.of(_aiDuoStudyLines);
@@ -2731,7 +2763,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         'role': line.fromAi ? 'SYSTEM' : 'HOST',
         'original_text': line.text,
         'translated_text': '',
-        'created_at': Timestamp.fromDate(ended.add(Duration(microseconds: index))),
+        'created_at':
+            Timestamp.fromDate(ended.add(Duration(microseconds: index))),
         'source_lang': line.fromAi ? _myListenLang() : _myNative(),
         'speaker_role': line.fromAi ? 'PARTNER' : 'HOST',
         'speaker_seq': index,
@@ -2740,7 +2773,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     await batch.commit();
     _myHistoryRef = history;
     _historyMessageCount = lines.length;
-    _lgDuo('[AI-DUO]', 'practice_saved type=${retention.name} lines=${lines.length}');
+    _lgDuo('[AI-DUO]',
+        'practice_saved type=${retention.name} lines=${lines.length}');
   }
 
   Future<void> _finishAiDuo(AiBoardSession session) async {
@@ -2769,18 +2803,92 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     }
 
     await Future.wait<void>([
-      bounded('microphone', () async { await _stopInterpreterCapture('ai_duo_exit'); return null; }),
-      bounded('transcription', () async { await stt?.dispose(); return null; }),
-      bounded('billing', () async { await BillingTicker.instance.endSession(); return null; }),
+      bounded('microphone', () async {
+        await _stopInterpreterCapture('ai_duo_exit');
+        return null;
+      }),
+      bounded('transcription', () async {
+        await stt?.dispose();
+        return null;
+      }),
+      bounded('billing', () async {
+        await BillingTicker.instance.endSession();
+        return null;
+      }),
       bounded('admission', () => AiBoardInvites.finish(session)),
-      bounded('practice', () async { await _saveAiDuoPractice(); return null; }),
+      bounded('practice', () async {
+        await _saveAiDuoPractice();
+        return null;
+      }),
     ]);
     _aiDuoStudyLines.clear();
   }
 
-  Future<void> _restoreBoardHostRoom() async {
+  // Private invitations stay unbillable until the host is ready and a guest
+  // takes the normal seat. A reserved guest is not an active participant.
+  Future<bool> _setPrivateHostWaiting(bool waiting) {
+    final ref = _duoSessionRef;
+    final expiry = _privateInviteExpiry;
+    if (!_amIHost ||
+        ref == null ||
+        expiry == null ||
+        !expiry.isAfter(DateTime.now())) {
+      return Future<bool>.value(false);
+    }
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    _privateHostUpdate = _privateHostUpdate.then((_) async {
+      try {
+        return await FirebaseFirestore.instance
+            .runTransaction<bool>((tx) async {
+          final snap = await tx.get(ref);
+          final data = snap.data() as Map<String, dynamic>?;
+          if (data == null ||
+              data['hostUid'] != uid ||
+              data['isDuoEnabled'] != true ||
+              data['isPartnerJoined'] == true ||
+              data['privateInviteExpiresAt'] is! Timestamp ||
+              !(data['privateInviteExpiresAt'] as Timestamp)
+                  .toDate()
+                  .isAfter(DateTime.now())) {
+            return false;
+          }
+          if (data['privateInviteWaiting'] != waiting) {
+            tx.update(ref, {'privateInviteWaiting': waiting});
+          }
+          return true;
+        });
+      } catch (error) {
+        _lgDuo('[PrivateDuo]', 'host wait failed: ${error.runtimeType}');
+        return false;
+      }
+    });
+    return _privateHostUpdate;
+  }
+
+  Future<void> _cancelPrivateGuestWait() async {
+    final ref = _duoSessionRef;
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (ref == null || uid == null) return;
+    try {
+      await FirebaseFirestore.instance.runTransaction((tx) async {
+        final data = (await tx.get(ref)).data() as Map<String, dynamic>?;
+        if (data?['privatePendingGuestUid'] == uid &&
+            data?['isPartnerJoined'] != true) {
+          tx.update(ref, {
+            'privatePendingGuestUid': FieldValue.delete(),
+            'privatePendingGuestUntil': FieldValue.delete(),
+          });
+        }
+      });
+    } catch (error) {
+      _lgDuo('[PrivateDuo]',
+          'guest wait cancellation failed: ${error.runtimeType}');
+    }
+  }
+
+  Future<void> _restoreBoardHostRoom({String? privateRoomId}) async {
     final user = FirebaseAuth.instance.currentUser;
-    final roomId = widget.hostRoomId?.trim() ?? '';
+    final roomId = (privateRoomId ?? widget.hostRoomId)?.trim() ?? '';
     // 비회원 초대자(홍보 기간)도 자기 방으로 돌아온다. 방 주인 확인은 아래에서 한다.
     if (user == null || roomId.isEmpty) return;
     try {
@@ -2795,6 +2903,16 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       }
       _duoSessionRef = roomRef;
       _myUid = user.uid;
+      final privateExpiry = data?['privateInviteExpiresAt'];
+      if (privateExpiry is Timestamp) {
+        _privateInviteExpiry = privateExpiry.toDate();
+        if (!_privateInviteExpiry!.isAfter(DateTime.now()) ||
+            !await _setPrivateHostWaiting(false)) {
+          throw StateError('private invite expired or occupied');
+        }
+        DuoBoardPushService.activePrivateRoomId = roomId;
+        DuoBoardPushService.watchPrivateInvite(roomId, _privateInviteExpiry!);
+      }
       final historyPath = widget.hostHistoryPath?.trim() ?? '';
       if (historyPath.startsWith('users/${user.uid}/chat_history/')) {
         _myHistoryRef = FirebaseFirestore.instance.doc(historyPath);
@@ -2810,6 +2928,11 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       _listenForMessages();
     } catch (error) {
       _lgDuo('[BOARD]', 'host_restore_failed(${error.runtimeType})');
+      if (privateRoomId != null || _privateInviteExpiry != null) {
+        DuoBoardPushService.clearPrivateInvite(roomId);
+        _duoSessionRef = null;
+        _privateInviteExpiry = null;
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(_surfaceCopy['duoRoomReopenFailed'])),
@@ -2842,6 +2965,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
   @override
   void dispose() {
+    if (DuoBoardPushService.activePrivateRoomId == _duoSessionRef?.id) {
+      DuoBoardPushService.activePrivateRoomId = null;
+    }
     _aiDuoLimit?.cancel();
     _qaDuoPcmTimer?.cancel();
     DuoBrain.clearContext();
@@ -2854,13 +2980,11 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     //   시작조차 못 한다(실기기 2026-09-08).
     //
     // Wait for the old room's single finalization before consuming a new link.
-    unawaited(_finalizeDuoSession('dispose')
-        .catchError((Object error) {
-          _lgDuo('[DUO-EXIT]', 'dispose_finalize_failed type=${error.runtimeType}');
-        })
-        .whenComplete(
-          () => AppsFlyerManager.releaseDuoInviteOwner(_duoInviteOwner),
-        ));
+    unawaited(_finalizeDuoSession('dispose').catchError((Object error) {
+      _lgDuo('[DUO-EXIT]', 'dispose_finalize_failed type=${error.runtimeType}');
+    }).whenComplete(
+      () => AppsFlyerManager.releaseDuoInviteOwner(_duoInviteOwner),
+    ));
     _releasePartnerPays();
     BillingTicker.instance.balanceGraceActive
         .removeListener(_onGuestBalanceGrace);
@@ -2902,8 +3026,22 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (_isAiDuo) {
-      if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      if (state == AppLifecycleState.paused ||
+          state == AppLifecycleState.detached) {
         unawaited(_handleAutoSaveAndExit('ai_duo_background'));
+      }
+      return;
+    }
+    if (_amIHost &&
+        _privateInviteExpiry != null &&
+        !_isConversationActive &&
+        !_isExiting) {
+      if (state == AppLifecycleState.paused ||
+          state == AppLifecycleState.hidden ||
+          state == AppLifecycleState.detached) {
+        unawaited(_setPrivateHostWaiting(true));
+      } else if (state == AppLifecycleState.resumed) {
+        unawaited(_setPrivateHostWaiting(false));
       }
       return;
     }
@@ -4114,14 +4252,14 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       // 🌐 [TWO-LANG] 주입 글자도 실제 전사와 같은 두 언어 판정을 거친다.
       final String primary = _mySttLangCode();
       final String alternate = _myTargetSttLangCode();
-      final String spoken = primary.isNotEmpty &&
-              alternate.isNotEmpty &&
-              alternate != primary
-          ? (pickDuoSpokenLanguage(text,
-                  primary: primary, alternate: alternate) ??
-              primary)
-          : '';
-      _lgDuo('🧪 [STT-INJECT]', 'text="$text" spoken=${spoken.isEmpty ? '-' : spoken}');
+      final String spoken =
+          primary.isNotEmpty && alternate.isNotEmpty && alternate != primary
+              ? (pickDuoSpokenLanguage(text,
+                      primary: primary, alternate: alternate) ??
+                  primary)
+              : '';
+      _lgDuo('🧪 [STT-INJECT]',
+          'text="$text" spoken=${spoken.isEmpty ? '-' : spoken}');
       final String injectId = 'inject-${DateTime.now().microsecondsSinceEpoch}';
       final save = _handleDirectTranscript(generation, text, injectId,
           injectedSpokenCode: spoken);
@@ -4493,7 +4631,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       );
       socket.onSpeechStarted = () {
         if (generation != _interpGeneration) return;
-        if (_isAiDuo && !_aiDuoPlaybackLive && (_interpStt?.audioGateOpen ?? false)) {
+        if (_isAiDuo &&
+            !_aiDuoPlaybackLive &&
+            (_interpStt?.audioGateOpen ?? false)) {
           _aiDuoInputSerial++;
           if (_aiDuoTtsPriming) {
             _aiDuoYieldedToSpeech = true;
@@ -4520,26 +4660,30 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
             _interpSocketPcm?.commitSpeech(itemId);
         if (spoken != null) {
           if (_isAiDuo && itemId.isNotEmpty) {
-            final actual = aiDuoStrongestSpeechDbfs(spoken.pcm, spoken.sampleRate);
+            final actual =
+                aiDuoStrongestSpeechDbfs(spoken.pcm, spoken.sampleRate);
             if (actual != null) {
               _aiDuoBufferedVoiceLevels[itemId] = actual;
               if (_aiDuoBufferedVoiceLevels.length > 12) {
-                _aiDuoBufferedVoiceLevels.remove(_aiDuoBufferedVoiceLevels.keys.first);
+                _aiDuoBufferedVoiceLevels
+                    .remove(_aiDuoBufferedVoiceLevels.keys.first);
               }
             }
           }
-          if (!_isAiDuo) _stashDuoPcm(DuoSttResult(
-            utteranceId: spoken.utteranceId,
-            // 글자는 아직 없다. 창고는 소리만 본다.
-            text: '',
-            utterance: spoken,
-            languageCode: _mySttLangCode(),
-            elapsedMs: 0,
-            usedContext: false,
-          ));
+          if (!_isAiDuo)
+            _stashDuoPcm(DuoSttResult(
+              utteranceId: spoken.utteranceId,
+              // 글자는 아직 없다. 창고는 소리만 본다.
+              text: '',
+              utterance: spoken,
+              languageCode: _mySttLangCode(),
+              elapsedMs: 0,
+              usedContext: false,
+            ));
           // 🌐 [INTERP-ORIGIN] 판정이 아직이면 이 소리를 들고 있는다. 이제
           //   소켓 갈래에도 되들을 소리가 생겼다.
-          if (!_isAiDuo && kDuoInterpOriginCheck &&
+          if (!_isAiDuo &&
+              kDuoInterpOriginCheck &&
               !OriginLanguageSession.instance.settled) {
             _interpOriginProbe = spoken;
             _interpOriginProbeUttId = spoken.utteranceId;
@@ -5009,7 +5153,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       _interpAutoStartAttempted = false;
       return;
     }
-    final aiMicGranted = !_isAiDuo || (await Permission.microphone.request()).isGranted;
+    final aiMicGranted =
+        !_isAiDuo || (await Permission.microphone.request()).isGranted;
     if (!mounted || _isExiting) return;
     if (!aiMicGranted || !await _audioRecorder.hasPermission()) {
       _lgDuo('⚠️ [INTERP-LIVE]', 'start_blocked reason=no_mic_permission');
@@ -5340,7 +5485,11 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   }
 
   Future<void> _runQaDuoPcmFixture() async {
-    if (!_qaDuoPcmEnabled || _isAiDuo || _amIHost || !_interpReady || _qaDuoPcmFeeding) return;
+    if (!_qaDuoPcmEnabled ||
+        _isAiDuo ||
+        _amIHost ||
+        !_interpReady ||
+        _qaDuoPcmFeeding) return;
     _qaDuoPcmFeeding = true;
     try {
       final folder = await getApplicationDocumentsDirectory();
@@ -5357,17 +5506,22 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       if (!_interpReady || _isExiting) return;
       const tick = Duration(milliseconds: 40);
       const frameBytes = kStealthVoxSttSampleRate * 2 * 40 ~/ 1000;
-      _lgDuo('[QA-DUO-PCM]', 'guest_fixture_begin_utc_ms=${DateTime.now().millisecondsSinceEpoch}');
+      _lgDuo('[QA-DUO-PCM]',
+          'guest_fixture_begin_utc_ms=${DateTime.now().millisecondsSinceEpoch}');
       final clock = Stopwatch()..start();
       var index = 0;
       for (var i = 0; i < fixture.length; i += frameBytes) {
         if (!mounted || _isExiting || generation != _interpGeneration) return;
         final end = math.min(fixture.length, i + frameBytes);
-        _feedInterpreterPcm(Uint8List.sublistView(fixture, i, end), generation, qaFixture: true);
-        final remaining = (++index * tick.inMilliseconds) - clock.elapsedMilliseconds;
-        if (remaining > 0) await Future<void>.delayed(Duration(milliseconds: remaining));
+        _feedInterpreterPcm(Uint8List.sublistView(fixture, i, end), generation,
+            qaFixture: true);
+        final remaining =
+            (++index * tick.inMilliseconds) - clock.elapsedMilliseconds;
+        if (remaining > 0)
+          await Future<void>.delayed(Duration(milliseconds: remaining));
       }
-      _lgDuo('[QA-DUO-PCM]', 'guest_fixture_end_utc_ms=${DateTime.now().millisecondsSinceEpoch}');
+      _lgDuo('[QA-DUO-PCM]',
+          'guest_fixture_end_utc_ms=${DateTime.now().millisecondsSinceEpoch}');
       final silence = Uint8List(frameBytes);
       for (var i = 0; i < 48; i++) {
         if (!mounted || _isExiting || generation != _interpGeneration) return;
@@ -5381,7 +5535,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     }
   }
 
-  void _feedInterpreterPcm(Uint8List bytes, int generation, {bool qaFixture = false}) {
+  void _feedInterpreterPcm(Uint8List bytes, int generation,
+      {bool qaFixture = false}) {
     if (_qaDuoPcmEnabled && _qaDuoPcmFeeding && !qaFixture) return;
     if (bytes.isEmpty || generation != _interpGeneration) return;
     final stt = _interpStt;
@@ -5563,11 +5718,15 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     final int? voicedMs = session?.utteranceVoicedMsOf(itemId);
     final String voicedSrc = session?.utteranceVoicedSourceOf(itemId) ?? 'none';
     final liveRms = _utteranceRms?.rmsDbfsOf(itemId);
-    final bufferedRms = _isAiDuo ? _aiDuoBufferedVoiceLevels.remove(itemId) : null;
-    final double? rmsDbfs = bufferedRms != null && (liveRms == null || bufferedRms > liveRms)
-        ? bufferedRms : liveRms;
+    final bufferedRms =
+        _isAiDuo ? _aiDuoBufferedVoiceLevels.remove(itemId) : null;
+    final double? rmsDbfs =
+        bufferedRms != null && (liveRms == null || bufferedRms > liveRms)
+            ? bufferedRms
+            : liveRms;
     if (_isAiDuo && bufferedRms != null) {
-      _lgDuo('[AI-DUO]', 'voice_level live=${_fmtDb(liveRms)} buffered=${_fmtDb(bufferedRms)}');
+      _lgDuo('[AI-DUO]',
+          'voice_level live=${_fmtDb(liveRms)} buffered=${_fmtDb(bufferedRms)}');
     }
     // 받아들이든 버리든 숫자를 남긴다. **전사문은 싣지 않는다** — 문턱을
     // 다시 잡을 근거는 이 숫자뿐이고, 숫자만으로 충분하다.
@@ -5610,7 +5769,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     //   세기를 못 잰 발화(null)는 통과시킨다 — 모르는 것으로 사람 말을
     //   버리지 않는다.
     if (belowLevelGate(rmsDbfs, minDbfs: kDuoMinUtteranceRmsDbfs)) {
-      if (_isAiDuo && mounted) setState(() => _aiDuoQuietSpeechAt = DateTime.now());
+      if (_isAiDuo && mounted)
+        setState(() => _aiDuoQuietSpeechAt = DateTime.now());
       _lgDuo(
           '[INTERP-DROP]',
           'reason=${DuoDropReason.lowLevel} item=$itemId '
@@ -5788,9 +5948,13 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       _aiDuoActualPlayback = null;
       _aiDuoPlaybackLive = false;
       _aiDuoTtsPriming = false;
-      if (!aiPlaybackBegan && !_aiDuoYieldedToSpeech && usePresetVoice && _aiDuoActive) {
+      if (!aiPlaybackBegan &&
+          !_aiDuoYieldedToSpeech &&
+          usePresetVoice &&
+          _aiDuoActive) {
         _lgDuo('[AI-DUO]', 'preset_voice_failed_trying_duo_voice');
-        await _speakPartner(spoken, onPlaybackStart: onPlaybackStart, useDefaultAiVoice: true);
+        await _speakPartner(spoken,
+            onPlaybackStart: onPlaybackStart, useDefaultAiVoice: true);
       }
     }
   }
@@ -7016,10 +7180,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         sttSource: data['sttSource']?.toString(),
         // 상대가 말한 언어. 🌐 [TWO-LANG] 상대 폰이 가려 실어 보낸
         //   `spokenLang`이 있으면 그것이 우선이다(배울 언어를 섞어 말한 줄).
-        sourceLang:
-            (data['spokenLang'] ?? '').toString().trim().isNotEmpty
-                ? data['spokenLang'].toString().trim()
-                : srcLang,
+        sourceLang: (data['spokenLang'] ?? '').toString().trim().isNotEmpty
+            ? data['spokenLang'].toString().trim()
+            : srcLang,
       );
       return;
     }
@@ -7213,22 +7376,29 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           : _surfaceCopy['interpMicFailed'];
     }
     if (_isAiDuo) {
-      final ko = View.of(context).platformDispatcher.locale.languageCode == 'ko';
+      final ko =
+          View.of(context).platformDispatcher.locale.languageCode == 'ko';
       if (_interpPartnerPhase == InterpPartnerPhase.playing) {
         return ko ? 'AI 말하는 중' : 'AI is speaking';
       }
-      if (_aiDuoTurnBusy) return ko ? '말을 들었어요 · 답변 준비 중' : 'Heard you · Preparing a reply';
+      if (_aiDuoTurnBusy)
+        return ko ? '말을 들었어요 · 답변 준비 중' : 'Heard you · Preparing a reply';
       if (_aiDuoReplyUnavailable) {
-        return ko ? 'AI가 답하지 못했어요 · 다시 말해 주세요' : 'AI could not reply · Please try again';
+        return ko
+            ? 'AI가 답하지 못했어요 · 다시 말해 주세요'
+            : 'AI could not reply · Please try again';
       }
       final quietAt = _aiDuoQuietSpeechAt;
-      if (_interpReady && quietAt != null &&
+      if (_interpReady &&
+          quietAt != null &&
           DateTime.now().difference(quietAt) < const Duration(seconds: 15)) {
         return ko ? '휴대폰 가까이에서 다시 말해 주세요' : 'Try speaking closer to the phone';
       }
       if (_interpReady) {
         if (widget.aiBoardSession?.hadVoice == false) {
-          return ko ? 'AI \ub300\ud654 \u00b7 \uba3c\uc800 \ub9d0\ud574 \ubcf4\uc138\uc694' : 'AI call \u00b7 You speak first';
+          return ko
+              ? 'AI \ub300\ud654 \u00b7 \uba3c\uc800 \ub9d0\ud574 \ubcf4\uc138\uc694'
+              : 'AI call \u00b7 You speak first';
         }
         return ko ? '듣고 있어요' : 'Listening';
       }
@@ -7409,8 +7579,10 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       });
       _historyMessageCount++;
       // Validated incoming transcript, not local transcript or UI/system copy.
-      if (role == 'SYSTEM' && seq != null &&
-          (speakerRole == 'HOST' || (partnerOriginText?.trim().isNotEmpty ?? false)) &&
+      if (role == 'SYSTEM' &&
+          seq != null &&
+          (speakerRole == 'HOST' ||
+              (partnerOriginText?.trim().isNotEmpty ?? false)) &&
           original.trim().isNotEmpty) {
         _humanBoardPreference()?.markSavedRemoteSpeech();
       }
@@ -7686,7 +7858,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     final fromLobby = origin == DuoBoardWriteOrigin.lobby;
     if (!fromLobby) _normalizeGuestLangs();
     final posted = await _shareInviteCode(
-        forcedMode: kDuoModeInterpreter, guestBoard: true,
+        forcedMode: kDuoModeInterpreter,
+        guestBoard: true,
         funnelSource: funnelSource);
     if (!mounted) return;
     if (fromLobby) {
@@ -7741,7 +7914,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
   /// 반환값: 비회원 게시판 경로에서 글이 올라갔는가. 다른 경로는 늘 false.
   Future<bool> _shareInviteCode(
-      {String? forcedMode, bool guestBoard = false,
+      {String? forcedMode,
+      bool guestBoard = false,
       GuestFunnelSource funnelSource = GuestFunnelSource.inApp}) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return false;
@@ -7868,9 +8042,13 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
             detail: schedule != null
                 ? duoBoardPushSlotText(schedule)
                 : duoBoardLastPostedPushHours > 0
-                    ? DuoBuddyCopy.forSystemLocale().fill(
-                        'guestPostedPush', {'n': '$duoBoardLastPostedPushHours'})
-                    : (View.of(context).platformDispatcher.locale.languageCode == 'ko'
+                    ? DuoBuddyCopy.forSystemLocale().fill('guestPostedPush',
+                        {'n': '$duoBoardLastPostedPushHours'})
+                    : (View.of(context)
+                                .platformDispatcher
+                                .locale
+                                .languageCode ==
+                            'ko'
                         ? '앱을 열어 두면 참여 요청을 받을 수 있어요.'
                         : 'Keep the app open to receive participation requests.'),
           );
@@ -7879,42 +8057,39 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       }
       final destination = await showModalBottomSheet<String>(
         context: context,
-        backgroundColor: const Color(0xFF1C2430),
+        backgroundColor: Colors.white,
         builder: (sheetContext) => SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(inviteCopy['inviteMethod'],
                   style: const TextStyle(
-                      color: Colors.white,
+                      color: Sv.ink,
                       fontSize: 19,
                       fontWeight: FontWeight.w800)),
               const SizedBox(height: 12),
               ListTile(
-                leading:
-                    const Icon(Icons.copy_rounded, color: Color(0xFF93C5FD)),
+                leading: const Icon(Icons.copy_rounded, color: Sv.purple),
                 title: Text(inviteCopy['copyLink'],
-                    style: const TextStyle(color: Colors.white)),
+                    style: const TextStyle(color: Sv.ink)),
                 onTap: () => Navigator.pop(sheetContext, 'copy'),
               ),
               ListTile(
-                leading:
-                    const Icon(Icons.share_rounded, color: Color(0xFF93C5FD)),
+                leading: const Icon(Icons.share_rounded, color: Sv.purple),
                 title: Text(inviteCopy['share'],
-                    style: const TextStyle(color: Colors.white)),
+                    style: const TextStyle(color: Sv.ink)),
                 onTap: () => Navigator.pop(sheetContext, 'share'),
               ),
               if (chosenMode == kDuoModeInterpreter &&
+                  _privateInviteExpiry == null &&
                   FirebaseAuth.instance.currentUser?.isAnonymous == false)
                 ListTile(
-                  leading: const Icon(Icons.forum_outlined,
-                      color: Color(0xFF52D4C3)),
+                  leading: const Icon(Icons.forum_outlined, color: Sv.teal),
                   title: Text(inviteCopy['postToBoard'],
                       style: const TextStyle(
-                          color: Colors.white, fontWeight: FontWeight.w700)),
+                          color: Sv.ink, fontWeight: FontWeight.w700)),
                   subtitle: Text(inviteCopy['postToBoardDetail'],
-                      style:
-                          const TextStyle(color: Colors.white54, fontSize: 12)),
+                      style: const TextStyle(color: Sv.muted, fontSize: 12)),
                   onTap: () => Navigator.pop(sheetContext, 'board'),
                 ),
             ]),
@@ -7922,6 +8097,38 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         ),
       );
       if (!mounted || destination == null) return false;
+      final personalLink = destination == 'copy' || destination == 'share';
+      bool personalPushEnabled = false;
+      // Never turn a published board room into a private waiting room.
+      final posted = personalLink
+          ? await FirebaseFirestore.instance
+              .collection('duo_board_posts')
+              .doc(roomId)
+              .get()
+          : null;
+      if (personalLink && posted?.data()?['active'] != true) {
+        // Register this device for the same FCM service used by board invitations.
+        try {
+          personalPushEnabled =
+              await DuoBoardPushService.enableForCurrentUser();
+        } catch (error) {
+          _lgDuo('[PrivateDuo]',
+              'push permission unavailable: ${error.runtimeType}');
+        }
+        if (!mounted) return false;
+        final expiry = DateTime.now().add(const Duration(minutes: 30));
+        await _duoSessionRef!.update({
+          'privateInviteExpiresAt': Timestamp.fromDate(expiry),
+          'privateInviteWaiting': false,
+        });
+        _privateInviteExpiry = expiry;
+        DuoBoardPushService.activePrivateRoomId = roomId;
+        DuoBoardPushService.watchPrivateInvite(roomId, expiry);
+        if (WidgetsBinding.instance.lifecycleState !=
+            AppLifecycleState.resumed) {
+          await _setPrivateHostWaiting(true);
+        }
+      }
       if (destination == 'copy') {
         await Clipboard.setData(ClipboardData(text: inviteLink));
       } else if (destination == 'share') {
@@ -7954,11 +8161,15 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         // 방식 선택 팝업과 같은 로비 Chat Lang 문구를 쓴다.
         _showDuoSnack(
           icon: Icons.check_circle_rounded,
-          accent: const Color(0xFF60A5FA),
+          accent: Sv.purple,
           title: chosenMode == kDuoModeDirect
               ? t['inviteDoneDirect']!
               : t['inviteDoneInterp']!,
-          detail: t['inviteDoneDetail']!,
+          detail: personalLink && _privateInviteExpiry != null
+              ? (personalPushEnabled
+                  ? inviteCopy.privateShareNotice
+                  : inviteCopy['notifyBody'])
+              : t['inviteDoneDetail']!,
         );
       }
     } catch (e) {
@@ -7967,7 +8178,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         final t = modePickerTextForSystemUi();
         _showDuoSnack(
           icon: Icons.error_outline_rounded,
-          accent: const Color(0xFFF87171),
+          accent: Sv.error,
           title: t['inviteFailTitle']!,
           detail: t['inviteFailDetail']!,
         );
@@ -7993,7 +8204,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         behavior: SnackBarBehavior.floating,
         margin: const EdgeInsets.fromLTRB(16, 0, 16, 18),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-        backgroundColor: const Color(0xFF111827),
+        backgroundColor: Colors.white,
         elevation: 10,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
@@ -8011,7 +8222,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                 children: [
                   Text(title,
                       style: const TextStyle(
-                          color: Color(0xFFF8FAFC),
+                          color: Sv.ink,
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
                           height: 1.25)),
@@ -8019,9 +8230,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                     const SizedBox(height: 2),
                     Text(detail,
                         style: const TextStyle(
-                            color: Color(0xFF94A3B8),
-                            fontSize: 12,
-                            height: 1.3)),
+                            color: Sv.muted, fontSize: 12, height: 1.3)),
                   ],
                 ],
               ),
@@ -8066,6 +8275,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         return;
       }
 
+      _privateGuestInvite = data['privateInviteExpiresAt'] is Timestamp;
       final String? firebaseUid = FirebaseAuth.instance.currentUser?.uid;
       final String guestUid =
           firebaseUid ?? 'guest_${DateTime.now().millisecondsSinceEpoch}';
@@ -8089,46 +8299,113 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
       // Claim the guest seat atomically. A direct invite can be opened on
       // multiple phones at nearly the same time; only the first seat wins.
-      await FirebaseFirestore.instance.runTransaction((tx) async {
-        final current = await tx.get(_duoSessionRef!);
-        if (!current.exists) {
-          throw StateError('Duo room no longer exists');
-        }
-        final currentData = current.data() as Map<String, dynamic>?;
-        if (currentData == null ||
-            currentData['isDuoEnabled'] != true ||
-            currentData['hostUid']?.toString() == guestUid ||
-            currentData['isPartnerJoined'] == true) {
-          throw StateError('Duo room is already occupied');
-        }
-        final reservedPartner = currentData['partnerUid']?.toString() ?? '';
-        final boardReserved = currentData['boardReservedAt'] != null;
-        if (boardReserved &&
-            reservedPartner.isNotEmpty &&
-            reservedPartner != guestUid) {
-          throw StateError('Duo room is reserved for another guest');
-        }
-        final latestMode = _normalizeDuoMode(currentData['mode']);
-        if (latestMode != sessionMode) {
-          throw StateError('Duo room mode changed');
-        }
-        tx.update(_duoSessionRef!, <String, dynamic>{
-          'isPartnerJoined': true,
-          'partnerUid': guestUid,
-          if (sessionMode == kDuoModeInterpreter)
-            kDuoPartnerCallablePcV2Field: duoInterpreterCallableCapability(
-              remoteCandidate: _interpTransportRaw,
-            ),
-          if (sessionMode == kDuoModeInterpreter)
-            kDuoPartnerSameOriginDirectV1Field: duoSameOriginDirectCapability(),
-          'partnerJoinedAt': FieldValue.serverTimestamp(),
-          'partnerLang': _myRoomLang(),
-          // 💰 [DUO-PAY] 초대자가 내 몫까지 낼지 정하는 값. 비회원 초대자는
-          //   내 등급을 따라 듣는다.
-          'partnerIsMember': _iAmMember,
-          'partnerVoiceTier': VoiceTierSession.active.name,
+      // Atomically reserve a waiting seat or enter the normal call. A
+      // private waiting guest does not set isPartnerJoined until host return.
+      while (mounted && !_isExiting) {
+        final waitUntil = await FirebaseFirestore.instance
+            .runTransaction<DateTime?>((tx) async {
+          final current = await tx.get(_duoSessionRef!);
+          if (!current.exists) {
+            throw StateError('Duo room no longer exists');
+          }
+          final currentData = current.data() as Map<String, dynamic>?;
+          if (currentData == null ||
+              currentData['isDuoEnabled'] != true ||
+              currentData['hostUid']?.toString() == guestUid ||
+              currentData['isPartnerJoined'] == true) {
+            throw StateError('Duo room is already occupied');
+          }
+          final privateExpiry = currentData['privateInviteExpiresAt'];
+          if (privateExpiry is Timestamp) {
+            final now = DateTime.now();
+            final expiry = privateExpiry.toDate();
+            if (!expiry.isAfter(now) || currentData[kDuoEndedAtField] != null) {
+              throw StateError('Private invite expired');
+            }
+            final pendingUid = currentData['privatePendingGuestUid'];
+            final pendingUntil = currentData['privatePendingGuestUntil'];
+            final liveReservation =
+                pendingUntil is Timestamp && pendingUntil.toDate().isAfter(now);
+            if (liveReservation && pendingUid != guestUid) {
+              throw StateError('Private invite reserved');
+            }
+            if (currentData['privateInviteWaiting'] == true) {
+              if (liveReservation && pendingUid == guestUid)
+                return pendingUntil.toDate();
+              // A single shared deadline: both sides have until the invitation expires.
+              final until = expiry;
+              tx.update(_duoSessionRef!, {
+                'privatePendingGuestUid': guestUid,
+                'privatePendingGuestUntil': Timestamp.fromDate(until),
+              });
+              return until;
+            }
+          }
+          final reservedPartner = currentData['partnerUid']?.toString() ?? '';
+          final boardReserved = currentData['boardReservedAt'] != null;
+          if (boardReserved &&
+              reservedPartner.isNotEmpty &&
+              reservedPartner != guestUid) {
+            throw StateError('Duo room is reserved for another guest');
+          }
+          final latestMode = _normalizeDuoMode(currentData['mode']);
+          if (latestMode != sessionMode) {
+            throw StateError('Duo room mode changed');
+          }
+          tx.update(_duoSessionRef!, <String, dynamic>{
+            'isPartnerJoined': true,
+            'partnerUid': guestUid,
+            if (sessionMode == kDuoModeInterpreter)
+              kDuoPartnerCallablePcV2Field: duoInterpreterCallableCapability(
+                remoteCandidate: _interpTransportRaw,
+              ),
+            if (sessionMode == kDuoModeInterpreter)
+              kDuoPartnerSameOriginDirectV1Field:
+                  duoSameOriginDirectCapability(),
+            'partnerJoinedAt': FieldValue.serverTimestamp(),
+            'partnerLang': _myRoomLang(),
+            // 💰 [DUO-PAY] 초대자가 내 몫까지 낼지 정하는 값. 비회원 초대자는
+            //   내 등급을 따라 듣는다.
+            'partnerIsMember': _iAmMember,
+            'partnerVoiceTier': VoiceTierSession.active.name,
+          });
+          return null;
         });
-      });
+        if (waitUntil == null) {
+          _privateGuestAdmitted = true;
+          _privateGuestWaiting = false;
+          break;
+        }
+        _privateGuestWaiting = true;
+        if (!mounted || _isExiting) {
+          await _cancelPrivateGuestWait();
+          return;
+        }
+        setState(() {});
+        final remaining = waitUntil.difference(DateTime.now());
+        if (remaining <= Duration.zero)
+          throw TimeoutException('Private invite waiting');
+        final next = await _duoSessionRef!.snapshots().firstWhere((event) {
+          if (event.metadata.isFromCache) return false;
+          final info = event.data() as Map<String, dynamic>?;
+          return info == null ||
+              info['isDuoEnabled'] != true ||
+              info['privatePendingGuestUid'] != guestUid ||
+              info['privateInviteWaiting'] != true;
+        }).timeout(remaining);
+        if (!mounted || _isExiting) {
+          await _cancelPrivateGuestWait();
+          return;
+        }
+        final updated = next.data() as Map<String, dynamic>?;
+        if (updated == null ||
+            updated['isDuoEnabled'] != true ||
+            updated['privatePendingGuestUid'] != guestUid ||
+            !waitUntil.isAfter(DateTime.now())) {
+          throw StateError('Private invite waiting ended');
+        }
+      }
+      if (!mounted || _isExiting || !_privateGuestAdmitted) return;
       // 호스트 언어는 방 문서에 이미 있다(옛 방에는 없을 수 있다 — 그때는
       // 첫 메시지의 srcLang이 채운다).
       _notePartnerChatLang(data['hostLang']?.toString(), 'session_doc');
@@ -8223,8 +8500,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       }
       // 회원끼리인데 내 잔액이 이미 0이면 차감을 열지 않고 초대자에게 묻는다.
       // 열면 곧바로 소진으로 방이 닫힌다.
-      if (_myPayShare == DuoPayShare.own &&
-          FFAppState().hasConfirmedZeroTime) {
+      if (_myPayShare == DuoPayShare.own && FFAppState().hasConfirmedZeroTime) {
         unawaited(_reportPartnerBalanceEmpty('join_zero_balance'));
       } else {
         _startDuoBilling();
@@ -8239,6 +8515,13 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       //   것만 알려줄 뿐 "통화가 끝났다"를 뜻하지 않는다.
       _listenForHostExitAsDirectGuest();
     } catch (e) {
+      if (_privateGuestWaiting) {
+        await _cancelPrivateGuestWait();
+        if (FFAppState().duoRoomId == roomId)
+          AppsFlyerManager.clearPendingDuoInvite();
+        _privateGuestWaiting = false;
+        _duoSessionRef = null;
+      }
       debugPrint('[Duo] Guest join error: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -8693,6 +8976,26 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     if (mounted) setState(() {});
     final bool isInviteGuest = !_amIHost;
     _exitWasInviteGuest = isInviteGuest;
+    if (isInviteGuest && _privateGuestInvite && !_privateGuestAdmitted) {
+      _exitRoomId = _duoSessionRef?.id ?? widget.roomId ?? _pendingJoinRoomId;
+      await _cancelPrivateGuestWait();
+      if (FFAppState().duoRoomId == _exitRoomId) {
+        AppsFlyerManager.clearPendingDuoInvite();
+      }
+      _stopDuoBilling();
+      _duoSessionRef = null;
+      return;
+    }
+    if (!isInviteGuest &&
+        _privateInviteExpiry != null &&
+        !_isConversationActive) {
+      try {
+        await _duoSessionRef
+            ?.update({'isDuoEnabled': false, 'privateInviteWaiting': false});
+      } catch (error) {
+        _lgDuo('[PrivateDuo]', 'cancel failed: ${error.runtimeType}');
+      }
+    }
     final String? guestRoomId =
         _duoSessionRef?.id ?? widget.roomId ?? _pendingJoinRoomId;
     _exitRoomId = guestRoomId;
@@ -8757,9 +9060,10 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       final history = _myHistoryRef;
       if (history != null) {
         unawaited(history
-            .update(<String, dynamic>{kDuoRoomIdField: canonRoomId})
-            .catchError((Object error) {
-          _lgDuo('[DUO-EXIT]', 'history_room_link_failed type=${error.runtimeType}');
+            .update(<String, dynamic>{kDuoRoomIdField: canonRoomId}).catchError(
+                (Object error) {
+          _lgDuo('[DUO-EXIT]',
+              'history_room_link_failed type=${error.runtimeType}');
         }));
       }
       // 🚩 내 몫은 다 올렸다는 표시. 상대가 이걸 보고 만들기 시작한다.
@@ -8861,6 +9165,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
             if (_isDirectMode) {
               await _duoSessionRef!.set(<String, dynamic>{
                 'isPartnerJoined': false,
+                if (_privateInviteExpiry != null) 'isDuoEnabled': false,
                 kDuoEndedAtField: FieldValue.serverTimestamp(),
               }, SetOptions(merge: true));
             } else {
@@ -8981,7 +9286,31 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   }
 
   Future<void> _handleAutoSaveAndExit([String reason = 'user_exit']) =>
-      _exitFlow ??= _runAutoSaveAndExit(reason);
+      _exitFlow ??= _leaveOrEndDuo(reason);
+
+  Future<void> _leaveOrEndDuo(String reason) async {
+    if ((reason == 'user_exit' || reason == 'system_back') &&
+        _amIHost &&
+        !_isConversationActive &&
+        _privateInviteExpiry != null &&
+        await _setPrivateHostWaiting(true)) {
+      // This is a departure from the screen, not a call cancellation.
+      _isExiting = true;
+      _sessionFinalization = Future<void>.value();
+      _stopDuoBilling();
+      if (!mounted) return;
+      final exitMode = StealthRoomMaster.exitCurrentMode;
+      if (exitMode != null) {
+        exitMode();
+      } else if (Navigator.canPop(context)) {
+        context.pop();
+      } else {
+        context.goNamed('Lobby');
+      }
+      return;
+    }
+    await _runAutoSaveAndExit(reason);
+  }
 
   Future<void> _runAutoSaveAndExit(String reason) async {
     print('[DUO-DIAG] autoSaveAndExit reason=$reason');
@@ -8996,13 +9325,17 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     await _finalizeDuoSession(reason);
     if (preference != null && preference.markNormalCompletion(reason)) {
       DuoBoardPreference.record(
-        event: 'session_complete', kind: 'human',
-        language: preference.language, topic: 'unspecified',
+        event: 'session_complete',
+        kind: 'human',
+        language: preference.language,
+        topic: 'unspecified',
       );
     }
     // Restore the member's own board post after an incoming call ends.
     try {
-      if (!_isAiDuo) await DuoBoardHostPresence.instance.resumePausedPostAfterIncomingInvite();
+      if (!_isAiDuo)
+        await DuoBoardHostPresence.instance
+            .resumePausedPostAfterIncomingInvite();
     } catch (error) {
       _lgDuo('[DUO-EXIT]', 'board_resume_failed type=${error.runtimeType}');
     }
@@ -9018,13 +9351,15 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     if (TasteTrial.active) {
       _clearFinishedDuoInvite();
       if (hasLines) {
-        final choice = await TasteTrial.askExitChoice(context, allowLater: true);
+        final choice =
+            await TasteTrial.askExitChoice(context, allowLater: true);
         if (!mounted || _exitForDeferredDuoInvite()) return;
         if (choice == TasteExitChoice.quit) {
           await finalizeDuoHistoryBestEffort(
             write: () => TasteTrial.deleteRoom(historyRef),
             onFailure: (error) => _lgDuo(
-              '[DUO-EXIT]', 'taste_history_delete_failed type=${error.runtimeType}',
+              '[DUO-EXIT]',
+              'taste_history_delete_failed type=${error.runtimeType}',
             ),
           );
         } else if (choice == TasteExitChoice.studyRoom) {
@@ -9174,7 +9509,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           Container(
             width: widget.width,
             height: widget.height,
-            color: const Color(0xFF121212),
+            color: Sv.canvas,
             child: SafeArea(
               child: Column(
                 children: [
@@ -9183,15 +9518,12 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                   //   직접 대화 — 두 폰이 붙어 있다는 것만 보여준다.
                   //   만능 통역 — 각자 자기 대화 언어로 말하고 듣는다. 화면에
                   //     글자를 띄우지 않는다. 오간 말은 오리지널만 히스토리로
-                  //     보내고, 배울글(타겟)과 배울소리는 공부방이 만든다.
-                  // 그래서 말풍선·글자 크기·원어 보기가 통째로 없다.
-                  // 위에 있던 "나 / 상대" 언어 칩도 없앴다 — 두 방식 모두
-                  // 그림 한 장만 두고, 그림이 무대를 꽉 채운다.
                   Expanded(
-                    child: _isDirectMode
-                        ? _buildDirectStage()
-                        : _buildInterpreterStage(),
-                  ),
+                      child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 24),
+                          child: _isDirectMode
+                              ? _buildDirectStage()
+                              : _buildInterpreterStage())),
                   _buildControlArea(effectiveBottomPadding),
                 ],
               ),
@@ -9219,7 +9551,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   Widget _buildExitingOverlay() => Positioned.fill(
         child: AbsorbPointer(
           child: Container(
-            color: const Color(0xFF121212).withValues(alpha: 0.72),
+            color: Sv.canvas.withValues(alpha: 0.72),
             child: Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -9228,13 +9560,13 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                     width: 28,
                     height: 28,
                     child: CircularProgressIndicator(
-                        strokeWidth: 2.5, color: Colors.white70),
+                        strokeWidth: 2.5, color: Sv.muted),
                   ),
                   SizedBox(height: 16),
                   Text(
                     _surfaceCopy['wrappingUp'],
                     style: TextStyle(
-                        color: Colors.white70,
+                        color: Sv.muted,
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                         letterSpacing: 0.6),
@@ -9275,7 +9607,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         Text(
           t['waiting']!,
           style: const TextStyle(
-            color: Colors.white,
+            color: Sv.ink,
             fontSize: 25,
             fontWeight: FontWeight.bold,
             letterSpacing: -0.4,
@@ -9288,10 +9620,12 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 28),
           child: Text(
-            t['connecting']!,
+            _privateGuestWaiting
+                ? DuoInviteCopy.forSystemLocale().privateWaitNotice
+                : t['connecting']!,
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.38),
+              color: Sv.muted,
               fontSize: 13,
               height: 1.4,
             ),
@@ -9336,26 +9670,12 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
               margin: const EdgeInsets.only(bottom: 12),
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: selected
-                    ? const Color(0xFF253B63)
-                    : const Color(0xFF2A3445),
+                color: selected ? Sv.lavender : Colors.white,
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
-                  color: selected
-                      ? const Color(0xFF5B9BFF)
-                      : const Color(0xFF445066),
+                  color: selected ? Sv.purple : Sv.line,
                   width: selected ? 1.8 : 1.0,
                 ),
-                boxShadow: selected
-                    ? [
-                        BoxShadow(
-                          color:
-                              const Color(0xFF2563EB).withValues(alpha: 0.22),
-                          blurRadius: 18,
-                          offset: const Offset(0, 6),
-                        ),
-                      ]
-                    : null,
               ),
               // 📐 아이콘·글·표시를 **세로 가운데**로 맞춘다. 예전에는 위로
               //   붙여 놓아서, 설명이 두 줄이 되면 아이콘만 덩그러니 위에
@@ -9369,15 +9689,13 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                     width: 44,
                     height: 44,
                     decoration: BoxDecoration(
-                      color: selected
-                          ? const Color(0xFF3B82F6)
-                          : const Color(0xFF39465B),
+                      color: selected ? Sv.purple : Sv.lavender,
                       borderRadius: BorderRadius.circular(13),
                     ),
                     child: Icon(
                       isDirect ? Icons.call_rounded : Icons.graphic_eq_rounded,
                       size: 23,
-                      color: selected ? Colors.white : const Color(0xFFB9C5D8),
+                      color: selected ? Colors.white : Sv.muted,
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -9388,7 +9706,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                         Text(
                           isDirect ? t['directTitle']! : t['interpTitle']!,
                           style: const TextStyle(
-                            color: Color(0xFFF8FAFC),
+                            color: Sv.ink,
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                             letterSpacing: -0.2,
@@ -9398,7 +9716,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                         Text(
                           isDirect ? t['directDesc']! : t['interpDesc']!,
                           style: const TextStyle(
-                            color: Color(0xFFBCC7D9),
+                            color: Sv.muted,
                             fontSize: 13,
                             height: 1.45,
                           ),
@@ -9409,7 +9727,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                           Text(
                             t['interpPayNote']!,
                             style: const TextStyle(
-                              color: Color(0xFF8E9AB0),
+                              color: Sv.muted,
                               fontSize: 11,
                               height: 1.35,
                             ),
@@ -9427,9 +9745,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                           : Icons.circle_outlined,
                       key: ValueKey(selected),
                       size: 24,
-                      color: selected
-                          ? const Color(0xFF69A7FF)
-                          : const Color(0xFF718096),
+                      color: selected ? Sv.purple : Sv.muted,
                     ),
                   ),
                 ],
@@ -9451,9 +9767,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
               constraints: const BoxConstraints(maxWidth: 420),
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: const Color(0xFF202938),
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(26),
-                  border: Border.all(color: const Color(0xFF3C4A60)),
+                  border: Border.all(color: Sv.line),
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withValues(alpha: 0.42),
@@ -9474,7 +9790,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                         t['title']!,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
-                          color: Color(0xFFF8FAFC),
+                          color: Sv.ink,
                           fontSize: 22,
                           fontWeight: FontWeight.w800,
                           letterSpacing: -0.5,
@@ -9485,7 +9801,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                         t['subtitle']!,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
-                          color: Color(0xFFAEBACD),
+                          color: Sv.muted,
                           fontSize: 13,
                           height: 1.4,
                         ),
@@ -9501,7 +9817,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                           const Icon(
                             Icons.info_outline_rounded,
                             size: 16,
-                            color: Color(0xFF91A1B8),
+                            color: Sv.muted,
                           ),
                           const SizedBox(width: 7),
                           Flexible(
@@ -9509,7 +9825,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                               t['note']!,
                               textAlign: TextAlign.center,
                               style: const TextStyle(
-                                color: Color(0xFFAEBACD),
+                                color: Sv.muted,
                                 fontSize: 12,
                                 height: 1.4,
                               ),
@@ -9523,7 +9839,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                           Expanded(
                             child: TextButton(
                               style: TextButton.styleFrom(
-                                foregroundColor: const Color(0xFFCBD5E1),
+                                foregroundColor: Sv.muted,
                                 padding:
                                     const EdgeInsets.symmetric(vertical: 14),
                                 shape: RoundedRectangleBorder(
@@ -9544,7 +9860,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                             child: ElevatedButton.icon(
                               style: ElevatedButton.styleFrom(
                                 elevation: 0,
-                                backgroundColor: const Color(0xFF3478F6),
+                                backgroundColor: Sv.purple,
                                 foregroundColor: Colors.white,
                                 padding:
                                     const EdgeInsets.symmetric(vertical: 14),
@@ -9586,31 +9902,31 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: const Color(0xFF2563EB).withValues(alpha: 0.14),
+        color: Sv.purple.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFF2563EB), width: 1.2),
+        border: Border.all(color: Sv.purple, width: 1.2),
       ),
       child: Row(children: [
         Icon(direct ? Icons.record_voice_over : Icons.graphic_eq_rounded,
-            size: 20, color: const Color(0xFF93C5FD)),
+            size: 20, color: Sv.purple),
         const SizedBox(width: 12),
         Expanded(
           child: loading
               ? Text(_surfaceCopy['checkingInvitation'],
-                  style: TextStyle(color: Colors.white54, fontSize: 13))
+                  style: TextStyle(color: Sv.muted, fontSize: 13))
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                         '${direct ? t['directTitle'] : t['interpTitle']} ${_surfaceCopy['invitation']}',
                         style: const TextStyle(
-                            color: Colors.white,
+                            color: Sv.ink,
                             fontSize: 15,
                             fontWeight: FontWeight.bold)),
                     const SizedBox(height: 3),
                     Text(direct ? t['directDesc']! : t['interpDesc']!,
                         style: const TextStyle(
-                            color: Colors.white38, fontSize: 12, height: 1.3)),
+                            color: Sv.muted, fontSize: 12, height: 1.3)),
                   ],
                 ),
         ),
@@ -9662,14 +9978,13 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(
-                  color: const Color(0xFF2C2C2E),
-                  borderRadius: BorderRadius.circular(10)),
+                  color: Colors.white, borderRadius: BorderRadius.circular(10)),
               child: DropdownButton<String>(
                 value: value,
                 isExpanded: true,
                 underline: const SizedBox.shrink(),
-                dropdownColor: const Color(0xFF2C2C2E),
-                style: const TextStyle(color: Colors.white, fontSize: 15),
+                dropdownColor: Colors.white,
+                style: const TextStyle(color: Sv.ink, fontSize: 15),
                 items: langs
                     .map((l) =>
                         DropdownMenuItem<String>(value: l, child: Text(l)))
@@ -9692,7 +10007,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                 margin: const EdgeInsets.symmetric(horizontal: 28),
                 padding: const EdgeInsets.all(24),
                 decoration: BoxDecoration(
-                    color: const Color(0xFF1C1C1E),
+                    color: Colors.white,
                     borderRadius: BorderRadius.circular(20),
                     border:
                         Border.all(color: const Color(0xFFF59E0B), width: 1.5)),
@@ -9704,7 +10019,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                     // 사람이 못 읽는다(서클톡 안내가 같은 이유로 그렇다).
                     Text(originLanguageCheckPromptLine(detected),
                         style: const TextStyle(
-                            color: Colors.white,
+                            color: Sv.ink,
                             fontSize: 17,
                             fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
@@ -9713,15 +10028,17 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                     //   잡탕이었다.
                     Text(originLanguageResetHintLine(detected),
                         style: const TextStyle(
-                            color: Colors.white54, fontSize: 13, height: 1.35)),
+                            color: Sv.muted, fontSize: 13, height: 1.35)),
                     const SizedBox(height: 22),
-                    dropdown(_surfaceCopy['languageLabelOrigin'], native,
-                        const Color(0xFF93C5FD), (val) {
+                    dropdown(
+                        _surfaceCopy['languageLabelOrigin'], native, Sv.purple,
+                        (val) {
                       if (val != null) setLocal(() => native = val);
                     }),
                     const SizedBox(height: 18),
-                    dropdown(_surfaceCopy['languageLabelLearning'], target,
-                        const Color(0xFF4ADE80), (val) {
+                    dropdown(
+                        _surfaceCopy['languageLabelLearning'], target, Sv.teal,
+                        (val) {
                       if (val == null) return;
                       setLocal(() {
                         target = val;
@@ -9731,7 +10048,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                     const SizedBox(height: 26),
                     ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF2563EB),
+                          backgroundColor: Sv.purple,
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12))),
@@ -9748,8 +10065,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                     TextButton(
                       onPressed: _keepCurrentOrigin,
                       child: Text(_surfaceCopy['keepCurrent'],
-                          style:
-                              TextStyle(color: Colors.white70, fontSize: 15)),
+                          style: TextStyle(color: Sv.muted, fontSize: 15)),
                     ),
                   ],
                 ),
@@ -9792,9 +10108,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
               Flexible(
                 child: Text(subtitle,
                     style: const TextStyle(
-                        color: Colors.white38,
-                        fontSize: 10,
-                        letterSpacing: 0.5)),
+                        color: Sv.muted, fontSize: 10, letterSpacing: 0.5)),
               ),
             ]);
       } else if (subtitle != null && subtitleBelow) {
@@ -9809,7 +10123,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           const SizedBox(height: 2),
           Text(subtitle,
               style: const TextStyle(
-                  color: Colors.white38, fontSize: 10, letterSpacing: 0.3)),
+                  color: Sv.muted, fontSize: 10, letterSpacing: 0.3)),
         ]);
       } else {
         labelWidget = Text(label,
@@ -9827,20 +10141,18 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.5),
+                color: Sv.canvas,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white24)),
+                border: Border.all(color: Sv.line)),
             child: DropdownButtonHideUnderline(
               child: DropdownButton<String>(
                 isExpanded: true,
                 value: value,
-                dropdownColor: const Color(0xFF1E1E1E),
+                dropdownColor: Colors.white,
                 icon: const Icon(Icons.unfold_more_rounded,
-                    color: Colors.white54, size: 20),
+                    color: Sv.muted, size: 20),
                 style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600),
+                    color: Sv.ink, fontSize: 15, fontWeight: FontWeight.w600),
                 items: langs
                     .map((l) =>
                         DropdownMenuItem<String>(value: l, child: Text(l)))
@@ -9862,44 +10174,45 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
               margin: const EdgeInsets.symmetric(horizontal: 28),
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                  color: const Color(0xFF1C1C1E),
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(20),
-                  border:
-                      Border.all(color: const Color(0xFF2563EB), width: 1.5)),
+                  border: Border.all(color: Sv.purple, width: 1.5)),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(_surfaceCopy['conversationLanguages'],
                       style: TextStyle(
-                          color: Colors.white,
+                          color: Sv.ink,
                           fontSize: 20,
                           fontWeight: FontWeight.bold)),
                   const SizedBox(height: 20),
                   _buildInvitedModeBadge(),
                   if (!_boardGuestLanguagesConfirmed) ...[
-                  const SizedBox(height: 6),
-                  Text(_surfaceCopy['guestLanguageHint'],
-                      style: TextStyle(color: Colors.white54, fontSize: 13)),
-                  const SizedBox(height: 22),
-                  dropdown(_surfaceCopy['languageLabelOrigin'], native,
-                      const Color(0xFF93C5FD), (val) {
-                    if (val != null) {
-                      setState(() => FFAppState().chatLang = val);
-                    }
-                  }, subtitleBelow: false),
-                  const SizedBox(height: 18),
-                  dropdown(_surfaceCopy['languageLabelLearning'], target,
-                      const Color(0xFF4ADE80), (val) {
-                    if (val != null) {
-                      setState(() => FFAppState().targetLang = val);
-                    }
-                  }, subtitleBelow: true),
+                    const SizedBox(height: 6),
+                    Text(_surfaceCopy['guestLanguageHint'],
+                        style: TextStyle(color: Sv.muted, fontSize: 13)),
+                    const SizedBox(height: 22),
+                    dropdown(
+                        _surfaceCopy['languageLabelOrigin'], native, Sv.purple,
+                        (val) {
+                      if (val != null) {
+                        setState(() => FFAppState().chatLang = val);
+                      }
+                    }, subtitleBelow: false),
+                    const SizedBox(height: 18),
+                    dropdown(
+                        _surfaceCopy['languageLabelLearning'], target, Sv.teal,
+                        (val) {
+                      if (val != null) {
+                        setState(() => FFAppState().targetLang = val);
+                      }
+                    }, subtitleBelow: true),
                   ],
                   const SizedBox(height: 28),
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF2563EB),
+                        backgroundColor: Sv.purple,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12))),
@@ -9939,7 +10252,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        const Icon(Icons.person, color: Colors.white70, size: 20),
+        const Icon(Icons.person, color: Sv.muted, size: 20),
         Positioned(
           right: -2,
           top: -2,
@@ -9968,7 +10281,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
               // 항상 보인다. 아래 Cancel Connection과 같은 저장·종료 경로다.
               IconButton(
                   icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                      color: Colors.white70),
+                      color: Sv.muted),
                   tooltip: _surfaceCopy['back'],
                   padding: EdgeInsets.zero,
                   alignment: Alignment.centerLeft,
@@ -10001,7 +10314,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                     ),
                     child: const Icon(
                       Icons.person_add_alt_1,
-                      color: Colors.white,
+                      color: Sv.ink,
                       size: 24,
                     ),
                   ),
@@ -10011,8 +10324,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                   constraints:
                       const BoxConstraints(minWidth: 56, minHeight: 56),
                   style: IconButton.styleFrom(
-                    backgroundColor:
-                        const Color(0xFF2563EB).withValues(alpha: 0.22),
+                    backgroundColor: Sv.purple.withValues(alpha: 0.22),
                     shape: const CircleBorder(),
                     minimumSize: const Size(48, 48),
                   ),
@@ -10023,7 +10335,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
               if (_hasConversationPartner && !_isExiting && !_isAiDuo)
                 IconButton(
                   icon: const Icon(Icons.outlined_flag_rounded,
-                      color: Color(0xFFFCA5A5), size: 22),
+                      color: Sv.error, size: 22),
                   tooltip: DuoInviteCopy.forSystemLocale()['reportTooltip'],
                   onPressed: _reportPartner,
                   constraints:
@@ -10053,17 +10365,17 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           //   위젯을 그대로 쓴다 — 같은 신호가 모드마다 다르면 안 된다.
           //     · 30초 전 — 시간 칸이 남은 초를 센다
           //     · 10초 전 — 점이 주황으로 깜빡인다
-            Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                decoration: BoxDecoration(
-                    color: const Color(0xFF2563EB),
-                    borderRadius: BorderRadius.circular(20)),
-                child: Row(children: [
-                  BillingSessionDot(onTapWhenPaused: resetBillingIdle),
-                  const SizedBox(width: 6),
-                  const BillingTimeLabel(),
-                ])),
+          Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                  color: Colors.white, borderRadius: BorderRadius.circular(20)),
+              child: Row(children: [
+                BillingSessionDot(onTapWhenPaused: resetBillingIdle),
+                const SizedBox(width: 6),
+                const BillingTimeLabel(
+                    style:
+                        TextStyle(color: Sv.ink, fontWeight: FontWeight.bold)),
+              ])),
         ],
       ),
     );
@@ -10085,13 +10397,13 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: const Color(0x33FFFFFF)),
+            border: Border.all(color: Sv.line),
           ),
           child: const Text(
             "SR",
             maxLines: 1,
             style: TextStyle(
-              color: Color(0xFFE7E9EE),
+              color: Sv.ink,
               fontWeight: FontWeight.w600,
               fontSize: 13,
               letterSpacing: 1.2,
@@ -10111,7 +10423,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       final t = modePickerTextForSystemUi();
       return Container(
         padding: EdgeInsets.fromLTRB(24, 8, 24, bottomPadding),
-        decoration: const BoxDecoration(color: Color(0xFF121212)),
+        decoration: const BoxDecoration(color: Sv.canvas),
         child: SizedBox(
           height: 76,
           child: Center(
@@ -10127,9 +10439,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
                     letterSpacing: 1.2),
               ),
               style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFF3B82F6),
-                side: const BorderSide(color: Color(0xFF3B82F6)),
-                backgroundColor: const Color(0xFF1C1C1E).withValues(alpha: 0.5),
+                foregroundColor: Sv.purple,
+                side: const BorderSide(color: Sv.purple),
+                backgroundColor: Colors.white.withValues(alpha: 0.5),
                 padding:
                     const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
                 shape: const StadiumBorder(),
@@ -10145,8 +10457,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     // 문구만 남긴다. 기존 버튼 높이는 유지해 화면의 세로 배치가 흔들리지 않는다.
     if (_isDirectMode) {
       return Container(
-        padding: EdgeInsets.fromLTRB(24, 16, 24, bottomPadding),
-        decoration: const BoxDecoration(color: Color(0xFF121212)),
+        margin: EdgeInsets.fromLTRB(24, 14, 24, bottomPadding),
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        decoration: Sv.card(color: Sv.mint),
         child: SizedBox(
           height: 76,
           child: Align(
@@ -10154,7 +10467,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
             child: Text(
               _pttLabel(),
               style: const TextStyle(
-                color: Colors.white54,
+                color: Sv.teal,
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
                 letterSpacing: 1.0,
@@ -10166,8 +10479,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     }
 
     return Container(
-      padding: EdgeInsets.fromLTRB(24, 16, 24, bottomPadding),
-      decoration: const BoxDecoration(color: Color(0xFF121212)),
+      margin: EdgeInsets.fromLTRB(24, 14, 24, bottomPadding),
+      padding: const EdgeInsets.all(14),
+      decoration: Sv.card(color: Sv.mint),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -10175,7 +10489,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
             child: Text(
               _interpStatusLabel(),
               style: TextStyle(
-                color: _interpReady ? Colors.white70 : Colors.white38,
+                color: _interpReady ? Sv.teal : Sv.muted,
                 fontSize: 17,
                 fontWeight: FontWeight.bold,
                 letterSpacing: 0.5,
@@ -10189,7 +10503,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
             TextButton(
               onPressed: _retryInterpreterNow,
               style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFF93C5FD),
+                foregroundColor: Sv.purple,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 minimumSize: const Size(0, 48),
               ),
@@ -10216,9 +10530,8 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     final bool playing = _interpPartnerPhase == InterpPartnerPhase.playing;
 
     // 발화 중 초록 / 준비 완료 파랑 / 그 외 회색.
-    final Color accent = speaking
-        ? const Color(0xFF34D399)
-        : (ready ? const Color(0xFF2563EB) : Colors.white24);
+    final Color accent =
+        speaking ? const Color(0xFF34D399) : (ready ? Sv.purple : Sv.line);
     // 상대 말이 나가는 동안에는 glow를 줄여 "지금은 내 차례가 아니다"를 보인다.
     final double glow = speaking ? 0.30 : (ready ? 0.18 : 0.0);
 

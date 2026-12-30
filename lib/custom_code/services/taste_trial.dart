@@ -13,6 +13,7 @@
 //   · 문구는 전부 폰 시스템 언어다(아직 앱 언어를 고르기 전이다).
 // ====================================================================
 
+import '/custom_code/widgets/sv_design.dart';
 import 'dart:async';
 import 'guest_funnel.dart';
 import 'dart:ui' show PlatformDispatcher;
@@ -366,15 +367,13 @@ class _TasteDialog extends StatelessWidget {
   final String secondaryLabel;
   final VoidCallback onSecondary;
 
-  static const _teal = Color(0xFF52D4C3);
-
   @override
   Widget build(BuildContext context) {
     return Dialog(
-      backgroundColor: const Color(0xFF1A1C23),
+      backgroundColor: Colors.white,
       insetPadding: const EdgeInsets.symmetric(horizontal: 28),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(22, 22, 22, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -384,7 +383,7 @@ class _TasteDialog extends StatelessWidget {
               title,
               textAlign: TextAlign.center,
               style: const TextStyle(
-                color: Color(0xFFF1F2F5),
+                color: Sv.ink,
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
               ),
@@ -395,44 +394,21 @@ class _TasteDialog extends StatelessWidget {
                 body!,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  color: Color(0xFFB7BAC3),
+                  color: Sv.muted,
                   fontSize: 14.5,
                   height: 1.45,
                 ),
               ),
             ],
             const SizedBox(height: 20),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: ElevatedButton(
-                onPressed: onPrimary,
-                style: ElevatedButton.styleFrom(
-                  elevation: 0,
-                  // 인트로 버튼과 같은 옅은 청록 + 가는 테두리(2026-12-10 실장님).
-                  backgroundColor: _teal.withValues(alpha: 0.08),
-                  foregroundColor: const Color(0xFFE6E7EA),
-                  shadowColor: Colors.transparent,
-                  shape: StadiumBorder(
-                    side: BorderSide(color: _teal.withValues(alpha: 0.32)),
-                  ),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                ),
-                child: Text(
-                  primaryLabel,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ),
+            SvAction(primaryLabel, onPressed: onPrimary),
             const SizedBox(height: 6),
             ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: TextButton(
                 onPressed: onSecondary,
                 style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xFFB7BAC3),
+                  foregroundColor: Sv.muted,
                 ),
                 child: Text(
                   secondaryLabel,
@@ -452,10 +428,10 @@ class _TasteDialog extends StatelessWidget {
 class TasteTrialCopy {
   TasteTrialCopy._();
 
-  static Map<String, String> forSystemLocale() {
-    final code = PlatformDispatcher.instance.locale.languageCode.toLowerCase();
-    return _copies[code] ?? _copies['en']!;
-  }
+  static Map<String, String> forSystemLocale() =>
+      forLanguageCode(PlatformDispatcher.instance.locale.languageCode);
+  static Map<String, String> forLanguageCode(String code) =>
+      _copies[code.toLowerCase()] ?? _copies['en']!;
 
   static const Map<String, Map<String, String>> _copies = {
     'en': {

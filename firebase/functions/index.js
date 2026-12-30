@@ -78,6 +78,7 @@ exports.resumeDuoBoardPost = duoBoard.resumeDuoBoardPost;
 exports.setDuoBoardPostVisibility = duoBoard.setDuoBoardPostVisibility;
 exports.syncDuoBoardHostPresence = duoBoard.syncDuoBoardHostPresence;
 exports.completeDuoBoardPostOnJoin = duoBoard.completeDuoBoardPostOnJoin;
+exports.notifyPrivateDuoInviteWaiting = duoBoard.notifyPrivateDuoInviteWaiting;
 exports.expireInactiveDuoBoardPosts = duoBoard.expireInactiveDuoBoardPosts;
 exports.recoverDuoBoardReservations = duoBoard.recoverDuoBoardReservations;
 exports.reportDuoPartner = duoBoard.reportDuoPartner;

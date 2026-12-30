@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import '../lib/custom_code/services/duo_invite_localization.dart';
 import '../lib/custom_code/services/system_ui_language.dart';
+import '../lib/custom_code/services/guide_ui_localization.dart';
+import '../lib/custom_code/services/intro_faq_copy.dart';
 
 void main() {
   test('Duo board status, action and scheduling text in all twelve UI locales',
@@ -37,6 +39,15 @@ void main() {
       expect(copy.boardUntil('17:00', 'UTC+09:00'), contains('UTC+09:00'));
       expect(copy.boardGuide, isNotEmpty);
       expect(copy.boardWriteInvitation, isNotEmpty);
+      expect(copy.privateWaitNotice, isNotEmpty);
+      expect(copy.privateShareNotice, isNotEmpty);
+      expect(copy.privateManualAnswer, contains('30'));
+      expect(GuideUiCopy.forLanguage(systemUiLanguageNameForCode(code)).talkModeBody, contains(copy.privateManualAnswer));
+      expect(IntroFaqCopy.forLanguageCode(code).items.any((item) => item[0] == copy.privateManualTitle && item[1] == copy.privateManualAnswer), isTrue);
+      if (code != 'en') {
+        expect(copy.privateWaitNotice, isNot(en.privateWaitNotice));
+        expect(copy.privateShareNotice, isNot(en.privateShareNotice));
+      }
     }
     final spanish = DuoInviteCopy.forLocaleCode('es');
     expect(

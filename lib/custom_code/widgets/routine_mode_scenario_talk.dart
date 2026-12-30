@@ -1,6 +1,7 @@
+import '/custom_code/widgets/sv_design.dart';
+import 'sv_talk.dart';
 import '/custom_code/services/taste_trial.dart';
 import '/custom_code/services/conversation_history.dart';
-import '/custom_code/services/lang_icon_painter.dart';
 import '/custom_code/services/secure_ai_gateway.dart';
 // Automatic FlutterFlow imports
 import '/backend/backend.dart';
@@ -5112,45 +5113,35 @@ $finalLanguageRule''';
         ? 24.0
         : MediaQuery.of(context).viewPadding.bottom + 8.0;
     return PopScope(
-      canPop: false,
-      onPopInvoked: (didPop) async {
-        if (didPop) return;
-        await _handleAutoSaveAndExit();
-      },
-      child: Container(
-        color: const Color(0xFF121212),
-        child: SafeArea(
-          child: Column(children: [
-            _buildTopBar(),
-            _buildScenarioTitle(),
-            Expanded(
-              child: Stack(
-                children: [
-                  _buildChatList(),
-                  _buildIdleOverlay(),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 12,
-                    child: Center(
-                      child: Column(
-                        children: [
-                          SessionEndingSoonNotice(
-                            message: _uiCopy['sessionEndingSoon'],
-                          ),
-                          SessionSavedNotice(visible: _rolloverNoticeVisible),
-                        ],
-                      ),
+        canPop: false,
+        onPopInvoked: (didPop) async {
+          if (didPop) return;
+          await _handleAutoSaveAndExit();
+        },
+        child: SvTalkLayout(
+          bar: _buildTopBar(),
+          header: _buildScenarioTitle(),
+          messages: Stack(fit: StackFit.expand, children: [
+            _buildChatList(),
+            _buildIdleOverlay(),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 12,
+              child: Center(
+                child: Column(
+                  children: [
+                    SessionEndingSoonNotice(
+                      message: _uiCopy['sessionEndingSoon'],
                     ),
-                  ),
-                ],
+                    SessionSavedNotice(visible: _rolloverNoticeVisible),
+                  ],
+                ),
               ),
             ),
-            _buildControlArea(bottomPad),
           ]),
-        ),
-      ),
-    );
+          controls: _buildControlArea(bottomPad),
+        ));
   }
 
   /// 지금 하고 있는 상황을 본문 맨 위에 제목처럼 한 줄 건다.
@@ -5160,185 +5151,46 @@ $finalLanguageRule''';
   /// 제목이다 — 말풍선 공간을 먹지 않게 두 줄까지만 쓰고 넘치면 줄인다.
   /// 시작 카드와 수정 시트는 그대로 없는 채로 둔다. 상황과 두 역할은 입장 전
   /// Scenario Talk Settings 페이지에서 정한다.
-  Widget _buildScenarioTitle() {
-    final situation = _scenarioSituation.trim();
-    if (situation.isEmpty) return const SizedBox.shrink();
-    // "시나리오 주제" 라벨은 뺐다 — 공간만 먹는다(실장님, 2026-11-27).
-    //   상황·역할만 은은한 박스에 담는다.
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-      ),
-      child: Column(
-        children: [
-          Text(
-            situation,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white70,
-              fontSize: 13 * _fontScale,
-              fontWeight: FontWeight.w600,
-              height: 1.35,
-              letterSpacing: 0.2,
-            ),
-          ),
-          if (_scenarioUserRole.trim().isNotEmpty ||
-              _scenarioAiRole.trim().isNotEmpty) ...[
-            const SizedBox(height: 3),
-            Text(
-              [
-                if (_scenarioUserRole.trim().isNotEmpty)
-                  '${_uiCopy['me']}: ${_scenarioUserRole.trim()}',
-                if (_scenarioAiRole.trim().isNotEmpty)
-                  '${_uiCopy['partner']}: ${_scenarioAiRole.trim()}',
-              ].join('  ·  '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.white38,
-                fontSize: 10 * _fontScale,
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+  Widget _buildScenarioTitle() => SvTalkHeader(
+        title: _uiCopy['scenarioTalk'],
+        chat: _nativeLangName(),
+        learn: _targetLangName(),
+        topic: [
+          _scenarioSituation.trim(),
+          if (_scenarioUserRole.trim().isNotEmpty)
+            "${_uiCopy['me']}: ${_scenarioUserRole.trim()}",
+          if (_scenarioAiRole.trim().isNotEmpty)
+            "${_uiCopy['partner']}: ${_scenarioAiRole.trim()}",
+        ].where((s) => s.isNotEmpty).join('  ·  '),
+        listening: _isConversationActive && !_streamingConnectFailed,
+        responding: isBillingBusy || _isAiOpenerPlaying,
+      );
 
-  Widget _buildTopBar() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: _handleAutoSaveAndExit, // 🔧 [히스토리] AutoSave 연결
-            behavior: HitTestBehavior.opaque,
-            child: Container(
-              width: 72,
-              height: 56,
-              alignment: Alignment.centerLeft,
-              padding: const EdgeInsets.only(left: 8),
-              child: const Icon(Icons.arrow_back_ios_new_rounded,
-                  color: Colors.white70),
-            ),
-          ),
-          // 📏 아이콘 셋은 고정 크기로 두고, 폭이 모자랄 때는 잔여시간 칩만
-          //   줄어들게 한다. 예전에는 아이콘까지 한 FittedBox로 묶어서
-          //   시간 글자가 길어지면 아이콘이 통째로 작아졌다. (Circle Talk과 동일)
-          Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                // 📚 [STUDY-ROOM] 저장하고 바로 공부방으로.
-                IconButton(
-                  icon: const Icon(Icons.menu_book_rounded,
-                      color: Colors.white70, size: 22),
-                  tooltip: _uiCopy['studyRoom'],
-                  padding: EdgeInsets.zero,
-                  constraints:
-                      const BoxConstraints(minWidth: 48, minHeight: 48),
-                  onPressed: _handleSaveAndOpenStudyRoom,
-                ),
-                // 사용설명서는 **입장 전 설정 페이지에만** 둔다. 방 안에서는
-                // 대화가 목적이라 상단 자리를 글자 크기·나가기에 내준다.
-                IconButton(
-                  icon: Icon(
-                    Icons.format_size,
-                    color: _fontScale > 1.0
-                        ? const Color(0xFFFBBF24)
-                        : _fontScale < 1.0
-                            ? Colors.white38
-                            : Colors.white70,
-                    size: 22,
-                  ),
-                  padding: EdgeInsets.zero,
-                  constraints:
-                      const BoxConstraints(minWidth: 48, minHeight: 48),
-                  onPressed: () => setState(() {
-                    _fontScale = _fontScale == 1.0
-                        ? 1.3
-                        : _fontScale == 1.3
-                            ? 0.8
-                            : 1.0;
-                  }),
-                ),
-                IconButton(
-                  icon: CustomPaint(
-                    size: const Size(26, 26),
-                    painter: LangIconPainter(active: _showOriginal),
-                  ),
-                  tooltip: _showOriginal
-                      ? _uiCopy['hideOriginal']
-                      : _uiCopy['showOriginal'],
-                  onPressed: () =>
-                      setState(() => _showOriginal = !_showOriginal),
-                  padding: EdgeInsets.zero,
-                  constraints:
-                      const BoxConstraints(minWidth: 48, minHeight: 48),
-                ),
-                const SizedBox(width: 4),
-                // [v3.6] 잔여시간 표시 + 길게 누르면 로그 (개발자용)
-                Flexible(
-                  child: GestureDetector(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                          color: const Color(0xFF2563EB),
-                          borderRadius: BorderRadius.circular(20)),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          BillingSessionDot(
-                            onTapWhenPaused: resetBillingIdle,
-                          ),
-                          const SizedBox(width: 6),
-                          // 🐞 [잔여시간] 예전에는 billingState 리스너 안에서
-                          //   FFAppState().remainingTime을 직접 읽어, 과금 점
-                          //   색이 바뀔 때만 다시 그려졌다. 초 단위로 줄어드는
-                          //   값인데 화면은 멈춰 보였다. 이 위젯이 올바른
-                          //   notifier를 구독하며, 세션 종료 30초 전에만 같은
-                          //   칸이 카운트다운으로 바뀐다.
-                          const BillingTimeLabel(),
-                        ]),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildChatList() {
-    final double bottomPad = MediaQuery.of(context).size.height * 0.55;
-    return ListView.builder(
-      reverse: true,
+  Widget _buildTopBar() => SvTalkBar(
+        copy: _uiCopy,
+        onExit: _handleAutoSaveAndExit,
+        onStudy: _handleSaveAndOpenStudyRoom,
+        scale: _fontScale,
+        original: _showOriginal,
+        onResume: resetBillingIdle,
+        onOriginal: () => setState(() => _showOriginal = !_showOriginal),
+        onScale: () => setState(() {
+          _fontScale = _fontScale == 1.0
+              ? 1.3
+              : _fontScale == 1.3
+                  ? 0.8
+                  : 1.0;
+        }),
+      );
+  Widget _buildChatList() => SvTranscript(
       controller: _scrollController,
-      padding: EdgeInsets.fromLTRB(16, bottomPad, 16, 12),
-      itemCount: _localMessages.length,
-      itemBuilder: (context, idx) {
-        final realIdx = _localMessages.length - 1 - idx;
+      count: _localMessages.length,
+      itemBuilder: (context, realIdx) {
         _itemKeys[realIdx] ??= GlobalKey();
         return Container(
             key: _itemKeys[realIdx],
             child: _buildTextBlock(_localMessages[realIdx]));
-      },
-    );
-  }
+      });
 
   Widget _buildTextBlock(Map<String, dynamic> msg) {
     final role = (msg['role'] ?? '').toString();
@@ -5366,109 +5218,17 @@ $finalLanguageRule''';
     final String displayTarget = isThinking ? '...' : rawTarget;
     if (displayTarget.isEmpty) return const SizedBox.shrink();
 
-    // 말풍선
-    final Widget bubble = ConstrainedBox(
-      constraints:
-          BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.73),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: isHost
-              ? const Color(0xFF1E293B)
-              : const Color(0xFF22C55E).withValues(alpha: 0.13),
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(16),
-            topRight: const Radius.circular(16),
-            bottomLeft: Radius.circular(isHost ? 16 : 4),
-            bottomRight: Radius.circular(isHost ? 4 : 16),
-          ),
-          border: Border.all(
-            // 못 알아들은 말풍선과 되묻는 말은 주황으로 묶어 한 쌍으로 읽히게 한다.
-            color: (isUnheard || isAskBack)
-                ? const Color(0xFFF59E0B).withValues(alpha: 0.55)
-                : isHost
-                    ? const Color(0xFF3B82F6).withValues(alpha: 0.18)
-                    : const Color(0xFF22C55E).withValues(alpha: 0.25),
-            width: 1,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment:
-              isHost ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-          children: [
-            Text(displayTarget,
-                textAlign: isHost ? TextAlign.right : TextAlign.left,
-                style: TextStyle(
-                    // 흐리게 — 이 말은 대화에 반영되지 않았다는 표시다.
-                    color: isUnheard ? const Color(0xFF94A3B8) : Colors.white,
-                    fontSize: 16 * _fontScale,
-                    fontWeight: FontWeight.bold,
-                    height: 1.4)),
-            if (isUnheard) ...[
-              const SizedBox(height: 6),
-              Text(_unheardBubbleHint(),
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                      color: const Color(0xFFF59E0B),
-                      fontSize: 11 * _fontScale,
-                      height: 1.3)),
-            ],
-            if (_showOriginal &&
-                // ORIGIN과 TARGET이 같으면 원문 줄이 배울글과 똑같아진다.
-                // 세션에서 확정된 ORIGIN으로 봐야 한다 — 로비값과 다를 수 있다.
-                _nativeLangName() != _targetLangName() &&
-                !isThinking &&
-                msg['original'] != null &&
-                msg['original'].toString().isNotEmpty) ...[
-              const SizedBox(height: 5),
-              Text(msg['original'],
-                  textAlign: isHost ? TextAlign.right : TextAlign.left,
-                  style:
-                      TextStyle(color: Colors.grey, fontSize: 12 * _fontScale))
-            ],
-          ],
-        ),
-      ),
-    );
-
-    final String speakerLabel =
-        isHost ? _scenarioUserLabel : _scenarioPartnerLabel;
-    final Widget messageBlock = ConstrainedBox(
-      constraints:
-          BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.73),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment:
-            isHost ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              speakerLabel,
-              textAlign: isHost ? TextAlign.right : TextAlign.left,
-              softWrap: true,
-              style: TextStyle(
-                color:
-                    isHost ? const Color(0xFF93C5FD) : const Color(0xFF86EFAC),
-                fontSize: 12 * _fontScale,
-                fontWeight: FontWeight.w700,
-                height: 1.25,
-              ),
-            ),
-          ),
-          const SizedBox(height: 5),
-          bubble,
-        ],
-      ),
-    );
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        mainAxisAlignment:
-            isHost ? MainAxisAlignment.end : MainAxisAlignment.start,
-        children: [messageBlock],
-      ),
+    return SvUtterance(
+      mine: isHost,
+      scale: _fontScale,
+      text: displayTarget,
+      speaker: isHost ? _scenarioUserLabel : _scenarioPartnerLabel,
+      warning: isUnheard ? _unheardBubbleHint() : '',
+      askBack: isAskBack,
+      original:
+          _showOriginal && _nativeLangName() != _targetLangName() && !isThinking
+              ? (msg['original'] ?? '').toString()
+              : '',
     );
   }
 
@@ -5486,131 +5246,114 @@ $finalLanguageRule''';
   }
 
   Widget _buildControlArea(double bp) {
-    return Container(
-      padding: EdgeInsets.fromLTRB(24, 4, 24, bp),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              // 📏 폰 글꼴을 키워 둔 기기에서 이 제목이 커지면서 Start 버튼을
-              //   밀어내 줄 오른쪽이 잘렸다. 버튼 자리를 먼저 주고 제목은
-              //   남는 폭에 맞춰 줄어들게 한다.
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(_uiCopy['scenarioTalk'],
-                      maxLines: 1,
-                      style: TextStyle(
-                          color: Colors.white54,
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold)),
+    return SvTalkControls(
+      bottom: bp,
+      primary: !_freeTalk
+          ? ListeningStepSwitch(
+              step: _listeningStep,
+              replyLanguage: _listeningStep == ListeningStep.step1
+                  ? _targetLangName()
+                  : _nativeLangName(),
+              enabled: listeningStep2Available(
+                nativeLang: _nativeLangName(),
+                targetLang: _targetLangName(),
+              ),
+              onChanged: _setListeningStep,
+            )
+          : Text(_uiCopy['scenarioTalk'],
+              style: Sv.label.copyWith(color: Sv.teal)),
+      indicator: _isAiOpenerPlaying
+          ? const SizedBox(
+              width: 44,
+              height: 44,
+              child: Center(
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    color: Sv.teal,
+                    strokeWidth: 2,
+                  ),
                 ),
               ),
-              // 🎧 [LISTENING] Step 1 | Step 2. 배울 언어가 대화 언어와 같으면
-              //   잠근다.
-              // 🗣️ Free Talk 방이면 아예 그리지 않는다. 이미 배우는 언어로
-              //   대화하고 있고, Step 2 자리는 뜻을 볼 모국어라 AI가 모국어로
-              //   답하는 쪽이 된다(실장님, 2026-10-24).
-              if (!_freeTalk)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ListeningStepSwitch(
-                  step: _listeningStep,
-                  enabled: listeningStep2Available(
-                    nativeLang: _nativeLangName(),
-                    targetLang: _targetLangName(),
-                  ),
-                  onChanged: _setListeningStep,
-                  activeColor: const Color(0xFF4ADE80),
-                ),
-              ),
-              // Start 버튼은 없앴다. 시나리오가 정해지면 AI가 알아서 먼저
-              // 말을 건다(_maybeAutoStartScenario). 버튼을 한 번 더 누르게
-              // 하는 것은 "첫 소리는 AI부터"라는 대화 설계와 어긋난다.
-              if (_isAiOpenerPlaying)
-                // AI 첫 발화 재생 중
-                const SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: Center(
-                    child: SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        color: Color(0xFF4ADE80),
-                        strokeWidth: 2,
-                      ),
-                    ),
-                  ),
-                )
-              else
-                // 대화 중 on/off 토글
-                GestureDetector(
-                  onTap: () {
-                    if (_deepgramKey.isEmpty) return;
-                    resetBillingIdle();
-                    setState(
-                        () => _isConversationActive = !_isConversationActive);
-                    if (_isConversationActive) {
-                      _startConfiguredListening();
-                    } else {
-                      _stopEverything();
-                    }
-                  },
-                  child: Container(
-                    width: 44,
-                    height: 44,
+            )
+          :
+          // 대화 중 on/off 토글
+          GestureDetector(
+              onTap: () {
+                if (_deepgramKey.isEmpty) return;
+                resetBillingIdle();
+                setState(() => _isConversationActive = !_isConversationActive);
+                if (_isConversationActive) {
+                  _startConfiguredListening();
+                } else {
+                  _stopEverything();
+                }
+              },
+              child: Semantics(
+                button: true,
+                toggled: _isConversationActive,
+                child: Container(
+                    width: 48,
+                    height: 48,
                     alignment: Alignment.center,
-                    // 🔁 [LATE-CONTINUATION] 복구 창이 열려 있으면 점이 커지고
-                    //   초록으로 살아난다 — "아직 듣고 있다"를 글자 없이 알린다.
-                    child: AnimatedBuilder(
-                      animation: _continuationPulse,
-                      builder: (context, _) {
-                        final double t = _continuationListening
-                            ? Curves.easeInOut
-                                .transform(_continuationPulse.value)
-                            : 0.0;
-                        final double size = 12 + (18 - 12) * t;
-                        return Container(
-                          width: size,
-                          height: size,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: _continuationListening
-                                ? const Color(0xFF4ADE80)
-                                : (_isConversationActive
-                                    ? const Color(0xFFFBBF24)
-                                    : Colors.transparent),
-                            border: Border.all(
-                              color: _continuationListening
-                                  ? const Color(0xFF4ADE80)
-                                  : (_isConversationActive
-                                      ? const Color(0xFFFBBF24)
-                                      : Colors.white24),
-                              width: 1.5,
-                            ),
-                            boxShadow: _continuationListening
-                                ? <BoxShadow>[
-                                    BoxShadow(
-                                      color: const Color(0x664ADE80),
-                                      blurRadius: 6 + 6 * t,
-                                      spreadRadius: 1 + 2 * t,
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
+                    decoration: Sv.card(
+                        color: _isConversationActive ? Sv.mint : Colors.white,
+                        radius: Sv.actionRadius),
+                    child: Stack(alignment: Alignment.center, children: [
+                      Icon(
+                          _isConversationActive
+                              ? Icons.mic_rounded
+                              : Icons.mic_off_rounded,
+                          color: _isConversationActive ? Sv.teal : Sv.muted),
+                      Positioned(
+                          right: 0,
+                          top: 0,
+                          child: AnimatedBuilder(
+                            animation: _continuationPulse,
+                            builder: (context, _) {
+                              final double t = _continuationListening
+                                  ? Curves.easeInOut
+                                      .transform(_continuationPulse.value)
+                                  : 0.0;
+                              final double size = 7 + (10 - 7) * t;
+                              return Container(
+                                width: size,
+                                height: size,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: _continuationListening
+                                      ? Sv.teal
+                                      : (_isConversationActive
+                                          ? const Color(0xFFFBBF24)
+                                          : Colors.transparent),
+                                  border: Border.all(
+                                    color: _continuationListening
+                                        ? Sv.teal
+                                        : (_isConversationActive
+                                            ? const Color(0xFFFBBF24)
+                                            : Sv.line),
+                                    width: 1.5,
+                                  ),
+                                  boxShadow: _continuationListening
+                                      ? <BoxShadow>[
+                                          BoxShadow(
+                                            color: const Color(0x664ADE80),
+                                            blurRadius: 6 + 6 * t,
+                                            spreadRadius: 1 + 2 * t,
+                                          ),
+                                        ]
+                                      : null,
+                                ),
+                              );
+                            },
+                          )),
+                    ])),
+              )),
+      studyLabel: _uiCopy['studyRoom'],
+      onStudy: _currentRoomHasUserTurn && _myHistoryRef != null
+          ? _handleSaveAndOpenStudyRoom
+          : null,
     );
   }
 }

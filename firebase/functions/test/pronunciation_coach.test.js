@@ -11,3 +11,18 @@ test("assessment locale is explicitly whitelisted and legacy requests default to
  assert.equal(parseTake({...data,locale:"ko-KR"}).locale,"ko-KR");
  assert.throws(()=>parseTake({...data,locale:"other"}),/invalid-locale/);
 });
+
+test("only new English non-letter assessments opt in to prosody",()=>{
+ const data={reference:"Good morning",wav:wav().toString("base64")};
+ assert.equal(parseTake(data).prosody,false);
+ assert.equal(parseTake({...data,prosody:true}).prosody,true);
+ assert.equal(parseTake({...data,locale:"ko-KR",prosody:true}).prosody,false);
+ assert.equal(parseTake({...data,letter:true,prosody:true}).prosody,false);
+});
+
+test("supported multilingual take is accepted and never requests prosody outside en-US",()=>{
+ const data={reference:"Bonjour",wav:wav().toString("base64"),prosody:true};
+ assert.equal(parseTake({...data,locale:"fr-FR"}).locale,"fr-FR");
+ assert.equal(parseTake({...data,locale:"fr-FR"}).prosody,false);
+ assert.throws(()=>parseTake({...data,locale:"id-ID"}),/invalid-locale/);
+});

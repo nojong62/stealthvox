@@ -2,6 +2,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stealth_vox/custom_code/services/intro_faq_copy.dart';
 
 void main() {
+  test('Korean FAQ refers to free trial rather than the old label', () {
+    final all =
+        IntroFaqCopy.forLanguageCode('ko').items.expand((e) => e).join(' ');
+    expect(all, contains('[무료 체험]'));
+    expect(all, isNot(contains('맛보기')));
+  });
+
   test('Korean Duo FAQ uses only remaining time for each charge', () {
     final answer = IntroFaqCopy.forLanguageCode('ko')
         .items

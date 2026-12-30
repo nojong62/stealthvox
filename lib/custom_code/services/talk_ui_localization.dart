@@ -25,7 +25,7 @@ class TalkUiCopy {
     'English': {
       'modesTitle': 'Choose a Talk Mode',
       'duoMenuSubtitle': 'Direct Call / Interpretation Call',
-      'circleMenuSubtitle': 'Group Conversation',
+      'circleMenuSubtitle': 'Share your story with AI',
       'scenarioMenuSubtitle': 'Real-Life Scenarios',
       'navModes': 'Modes',
       'navStore': 'Store',
@@ -110,7 +110,7 @@ class TalkUiCopy {
     'Korean': {
       'modesTitle': '대화 모드 선택',
       'duoMenuSubtitle': '직접 통화 / 통화 통역',
-      'circleMenuSubtitle': '서클 구성원 대화',
+      'circleMenuSubtitle': 'AI와 내 이야기 나누기',
       'scenarioMenuSubtitle': '실전 상황 대화',
       'navModes': '모드',
       'navStore': '스토어',
@@ -178,7 +178,7 @@ class TalkUiCopy {
     'Japanese': {
       'modesTitle': '会話モードを選択',
       'duoMenuSubtitle': '直接通話 / 通訳通話',
-      'circleMenuSubtitle': 'グループ会話',
+      'circleMenuSubtitle': 'AIに自分の話をする',
       'scenarioMenuSubtitle': '実践シナリオ',
       'navModes': 'モード',
       'navStore': 'ストア',
@@ -249,7 +249,7 @@ class TalkUiCopy {
     'Chinese': {
       'modesTitle': '选择对话模式',
       'duoMenuSubtitle': '直接通话 / 翻译通话',
-      'circleMenuSubtitle': '群组对话',
+      'circleMenuSubtitle': '和 AI 聊聊自己的故事',
       'scenarioMenuSubtitle': '真实场景',
       'navModes': '模式',
       'navStore': '商店',
@@ -319,7 +319,7 @@ class TalkUiCopy {
     'Spanish': {
       'modesTitle': 'Elige un modo de conversación',
       'duoMenuSubtitle': 'Llamada directa / Llamada con intérprete',
-      'circleMenuSubtitle': 'Conversación en grupo',
+      'circleMenuSubtitle': 'Cuenta tu historia a la IA',
       'scenarioMenuSubtitle': 'Situaciones reales',
       'navModes': 'Modos',
       'navStore': 'Tienda',
@@ -408,7 +408,7 @@ class TalkUiCopy {
     'French': {
       'modesTitle': 'Choisir un mode de conversation',
       'duoMenuSubtitle': 'Appel direct / Appel interprété',
-      'circleMenuSubtitle': 'Conversation de groupe',
+      'circleMenuSubtitle': 'Raconte ta journée à l’IA',
       'scenarioMenuSubtitle': 'Situations réelles',
       'navModes': 'Modes',
       'navStore': 'Boutique',
@@ -498,7 +498,7 @@ class TalkUiCopy {
     'German': {
       'modesTitle': 'Gesprächsmodus wählen',
       'duoMenuSubtitle': 'Direktanruf / Gedolmetschter Anruf',
-      'circleMenuSubtitle': 'Gruppengespräch',
+      'circleMenuSubtitle': 'Erzähl der KI von dir',
       'scenarioMenuSubtitle': 'Reale Situationen',
       'navModes': 'Modi',
       'navStore': 'Shop',
@@ -587,7 +587,7 @@ class TalkUiCopy {
     'Hindi': {
       'modesTitle': 'बातचीत मोड चुनें',
       'duoMenuSubtitle': 'सीधी कॉल / अनुवाद कॉल',
-      'circleMenuSubtitle': 'समूह बातचीत',
+      'circleMenuSubtitle': 'AI को अपनी कहानी सुनाएँ',
       'scenarioMenuSubtitle': 'वास्तविक परिस्थितियाँ',
       'navModes': 'मोड',
       'navStore': 'स्टोर',
@@ -672,7 +672,7 @@ class TalkUiCopy {
     'Russian': {
       'modesTitle': 'Выберите режим разговора',
       'duoMenuSubtitle': 'Прямой звонок / Звонок с переводом',
-      'circleMenuSubtitle': 'Групповой разговор',
+      'circleMenuSubtitle': 'Расскажите о себе ИИ',
       'scenarioMenuSubtitle': 'Реальные ситуации',
       'navModes': 'Режимы',
       'navStore': 'Магазин',
@@ -761,7 +761,7 @@ class TalkUiCopy {
     'Portuguese': {
       'modesTitle': 'Escolha um modo de conversa',
       'duoMenuSubtitle': 'Chamada direta / Chamada com intérprete',
-      'circleMenuSubtitle': 'Conversa em grupo',
+      'circleMenuSubtitle': 'Conte sua história à IA',
       'scenarioMenuSubtitle': 'Situações reais',
       'navModes': 'Modos',
       'navStore': 'Loja',
@@ -849,7 +849,7 @@ class TalkUiCopy {
     'Italian': {
       'modesTitle': 'Scegli una modalità di conversazione',
       'duoMenuSubtitle': 'Chiamata diretta / Chiamata con interprete',
-      'circleMenuSubtitle': 'Conversazione di gruppo',
+      'circleMenuSubtitle': 'Raccontati all’IA',
       'scenarioMenuSubtitle': 'Situazioni reali',
       'navModes': 'Modalità',
       'navStore': 'Negozio',
@@ -935,7 +935,7 @@ class TalkUiCopy {
     'Dutch': {
       'modesTitle': 'Kies een gespreksmodus',
       'duoMenuSubtitle': 'Direct gesprek / Gesprek met tolk',
-      'circleMenuSubtitle': 'Groepsgesprek',
+      'circleMenuSubtitle': 'Vertel de AI je verhaal',
       'scenarioMenuSubtitle': 'Praktijksituaties',
       'navModes': 'Modi',
       'navStore': 'Winkel',
@@ -1044,12 +1044,16 @@ class TalkUiCopy {
       'premium': 'Premium',
       'storeVoiceNote':
           'Prices and usage time are based on the HD voice. With the basic voice, the same amount of time goes 2 times further.',
-      'finalizeEdits': 'Finish final edits',
+      'reviewTitle': 'Review your conversation',
+      'reviewHint': 'Check the lines below. Use the pencil for corrections, then finalize at the end.',
+      'finalizeEdits': 'Finalize for speaking practice',
+      'openConversation': 'Open a conversation',
+      'practiceHint': 'Start with one of your own lines. Listen and repeat in your target language.',
       'finishFinalEditsFirst':
           'Please finish the final edits before using this feature.',
       'cannotEditAfter': 'You cannot edit this conversation after finishing.',
       'noLinesToFinalize': 'There are no remaining lines to finalize.',
-      'finalizeTitle': 'Finalize this conversation?',
+      'finalizeTitle': 'Use this conversation for speaking practice?',
       'finalizeBody': 'You can’t edit the lines after finalizing.',
       'practiceTitle': 'Start Practice?',
       'practiceBody':
@@ -1084,11 +1088,15 @@ class TalkUiCopy {
       'bestValue': '최고 혜택',
       'premium': '프리미엄',
       'storeVoiceNote': '가격과 시간은 HD 음성 기준입니다. 기본 음성은 같은 시간으로 2배 오래 쓸 수 있습니다.',
-      'finalizeEdits': '최종 수정 완료',
+      'reviewTitle': '대화 기록 확인',
+      'reviewHint': '대사를 읽고 잘못된 부분은 연필로 고치세요. 맨 아래에서 확정할 수 있어요.',
+      'finalizeEdits': '내 말하기 자료로 확정하기',
+      'openConversation': '대화를 열어 보세요',
+      'practiceHint': '내 대사 한 줄을 골라 배울 언어로 듣고 따라 말해 보세요.',
       'finishFinalEditsFirst': '먼저 최종 수정 완료를 마친 후 이용해 주세요.',
       'cannotEditAfter': '완료 후에는 대화를 수정할 수 없습니다.',
       'noLinesToFinalize': '남은 대사가 없어 확정할 수 없습니다.',
-      'finalizeTitle': '이 대화를 최종 확정할까요?',
+      'finalizeTitle': '이 대화를 내 말하기 자료로 확정할까요?',
       'finalizeBody': '확정 후에는 대사를 수정할 수 없습니다.',
       'practiceTitle': 'Practice를 시작할까요?',
       'practiceBody':
@@ -1123,7 +1131,11 @@ class TalkUiCopy {
       'bestValue': 'お得',
       'premium': 'プレミアム',
       'storeVoiceNote': '料金と利用時間はHD音声を基準にしています。ベーシック音声なら、同じ時間で2倍長く使えます。',
-      'finalizeEdits': '最終編集を完了',
+      'reviewTitle': '会話を確認',
+      'reviewHint': '鉛筆でセリフを直し、下で確定します。',
+      'finalizeEdits': '会話練習用に確定',
+      'openConversation': '会話を開きましょう',
+      'practiceHint': 'PRACTICEで自分のセリフを一つ選び、学びたい言語で聞いてまねしましょう。',
       'finishFinalEditsFirst': '先に最終編集を完了してからご利用ください。',
       'cannotEditAfter': '完了後はこの会話を編集できません。',
       'noLinesToFinalize': '確定するセリフが残っていません。',
@@ -1161,7 +1173,11 @@ class TalkUiCopy {
       'bestValue': '最划算',
       'premium': '高级',
       'storeVoiceNote': '价格和使用时长以 HD 语音为准。使用基础语音时，同样的时长可使用 2 倍时间。',
-      'finalizeEdits': '完成最终修改',
+      'reviewTitle': '核对对话',
+      'reviewHint': '用铅笔修改台词，然后在下方确认。',
+      'finalizeEdits': '确认为口语练习素材',
+      'openConversation': '打开一段对话',
+      'practiceHint': '在 PRACTICE 中选一句自己说过的话，用目标语言听一遍，再跟读。',
       'finishFinalEditsFirst': '请先完成最终修改后再使用。',
       'cannotEditAfter': '完成后将无法修改此对话。',
       'noLinesToFinalize': '没有可确认的剩余台词。',
@@ -1201,7 +1217,11 @@ class TalkUiCopy {
       'premium': 'Premium',
       'storeVoiceNote':
           'Los precios y el tiempo de uso se calculan según la voz HD. Con la voz básica, el mismo tiempo rinde 2 veces más.',
-      'finalizeEdits': 'Terminar la edición final',
+      'reviewTitle': 'Revisa la conversación',
+      'reviewHint': 'Corrige las frases con el lápiz y confirma abajo.',
+      'finalizeEdits': 'Confirmar para practicar al hablar',
+      'openConversation': 'Abre una conversación',
+      'practiceHint': 'En PRACTICE, elige una frase tuya. Escúchala y repítela en el idioma que aprendes.',
       'finishFinalEditsFirst':
           'Primero termina la edición final para usar esta función.',
       'cannotEditAfter': 'No podrás editar esta conversación después.',
@@ -1243,7 +1263,11 @@ class TalkUiCopy {
       'premium': 'Premium',
       'storeVoiceNote':
           'Les prix et la durée d’utilisation sont calculés sur la base de la voix HD. Avec la voix de base, la même durée permet d’utiliser le service 2 fois plus longtemps.',
-      'finalizeEdits': 'Terminer les modifications',
+      'reviewTitle': 'Vérifiez la conversation',
+      'reviewHint': 'Corrigez les répliques avec le crayon, puis confirmez en bas.',
+      'finalizeEdits': 'Valider pour pratiquer à l’oral',
+      'openConversation': 'Ouvrez une conversation',
+      'practiceHint': 'Dans PRACTICE, choisissez une de vos répliques. Écoutez-la et répétez-la dans la langue étudiée.',
       'finishFinalEditsFirst':
           'Terminez d’abord les modifications finales avant d’utiliser cette fonction.',
       'cannotEditAfter': 'Vous ne pourrez plus modifier cette conversation.',
@@ -1286,7 +1310,11 @@ class TalkUiCopy {
       'premium': 'Premium',
       'storeVoiceNote':
           'Preise und Nutzungsdauer beziehen sich auf die HD-Stimme. Mit der Basis-Stimme reicht dieselbe Zeit doppelt so lange.',
-      'finalizeEdits': 'Endbearbeitung abschließen',
+      'reviewTitle': 'Gespräch prüfen',
+      'reviewHint': 'Korrigiere Sätze mit dem Stift und bestätige unten.',
+      'finalizeEdits': 'Für die Sprechübung bestätigen',
+      'openConversation': 'Öffne ein Gespräch',
+      'practiceHint': 'Wähle in PRACTICE einen deiner Sätze. Hör ihn in deiner Zielsprache an und sprich ihn nach.',
       'finishFinalEditsFirst':
           'Schließe zuerst die Endbearbeitung ab, bevor du diese Funktion verwendest.',
       'cannotEditAfter':
@@ -1330,7 +1358,11 @@ class TalkUiCopy {
       'premium': 'प्रीमियम',
       'storeVoiceNote':
           'कीमत और इस्तेमाल का समय HD आवाज़ के आधार पर है। बेसिक आवाज़ के साथ उतने ही समय में 2 गुना ज़्यादा इस्तेमाल कर सकते हैं।',
-      'finalizeEdits': 'अंतिम संपादन पूरा करें',
+      'reviewTitle': 'बातचीत जाँचें',
+      'reviewHint': 'पेंसिल से वाक्य सुधारें और नीचे पुष्टि करें।',
+      'finalizeEdits': 'बोलने के अभ्यास के लिए पुष्टि करें',
+      'openConversation': 'कोई बातचीत खोलें',
+      'practiceHint': 'PRACTICE में अपना एक वाक्य चुनें। जिस भाषा को सीख रहे हैं उसमें सुनें और दोहराएँ।',
       'finishFinalEditsFirst':
           'इस सुविधा का उपयोग करने से पहले अंतिम संपादन पूरा करें।',
       'cannotEditAfter': 'इसके बाद आप यह बातचीत संपादित नहीं कर सकेंगे।',
@@ -1372,7 +1404,11 @@ class TalkUiCopy {
       'premium': 'Премиум',
       'storeVoiceNote':
           'Цены и время использования указаны для HD-голоса. С базовым голосом того же времени хватает в 2 раза дольше.',
-      'finalizeEdits': 'Завершить правки',
+      'reviewTitle': 'Проверьте разговор',
+      'reviewHint': 'Исправьте реплики карандашом и подтвердите внизу.',
+      'finalizeEdits': 'Подтвердить для устной практики',
+      'openConversation': 'Откройте разговор',
+      'practiceHint': 'В PRACTICE выберите свою реплику. Послушайте и повторите её на изучаемом языке.',
       'finishFinalEditsFirst':
           'Сначала завершите окончательное редактирование.',
       'cannotEditAfter': 'После этого разговор нельзя будет изменить.',
@@ -1414,7 +1450,11 @@ class TalkUiCopy {
       'premium': 'Premium',
       'storeVoiceNote':
           'Os preços e o tempo de uso são calculados com base na voz HD. Com a voz básica, o mesmo tempo rende 2 vezes mais.',
-      'finalizeEdits': 'Concluir edição final',
+      'reviewTitle': 'Revise a conversa',
+      'reviewHint': 'Corrija as falas com o lápis e confirme abaixo.',
+      'finalizeEdits': 'Confirmar para praticar a fala',
+      'openConversation': 'Abra uma conversa',
+      'practiceHint': 'Em PRACTICE, escolha uma fala sua. Ouça e repita no idioma que está aprendendo.',
       'finishFinalEditsFirst':
           'Conclua primeiro a edição final antes de usar este recurso.',
       'cannotEditAfter': 'Você não poderá editar esta conversa depois.',
@@ -1456,7 +1496,11 @@ class TalkUiCopy {
       'premium': 'Premium',
       'storeVoiceNote':
           'Prezzi e tempo di utilizzo si riferiscono alla voce HD. Con la voce base, lo stesso tempo dura 2 volte di più.',
-      'finalizeEdits': 'Completa le modifiche finali',
+      'reviewTitle': 'Controlla la conversazione',
+      'reviewHint': 'Correggi le battute con la matita e conferma in basso.',
+      'finalizeEdits': 'Conferma per esercitarti a parlare',
+      'openConversation': 'Apri una conversazione',
+      'practiceHint': 'In PRACTICE scegli una tua battuta. Ascoltala e ripetila nella lingua che studi.',
       'finishFinalEditsFirst':
           'Completa prima le modifiche finali per usare questa funzione.',
       'cannotEditAfter': 'Dopo non potrai modificare questa conversazione.',
@@ -1498,7 +1542,11 @@ class TalkUiCopy {
       'premium': 'Premium',
       'storeVoiceNote':
           'Prijzen en gebruiksduur zijn gebaseerd op de HD-stem. Met de basisstem gaat dezelfde tijd 2 keer zo lang mee.',
-      'finalizeEdits': 'Laatste bewerkingen afronden',
+      'reviewTitle': 'Controleer het gesprek',
+      'reviewHint': 'Verbeter zinnen met het potlood en bevestig onderaan.',
+      'finalizeEdits': 'Bevestigen voor spreekoefeningen',
+      'openConversation': 'Open een gesprek',
+      'practiceHint': 'Kies in PRACTICE een eigen zin. Luister en spreek de zin na in de taal die je leert.',
       'finishFinalEditsFirst':
           'Rond eerst de laatste bewerkingen af voordat je deze functie gebruikt.',
       'cannotEditAfter': 'Hierna kun je dit gesprek niet meer bewerken.',

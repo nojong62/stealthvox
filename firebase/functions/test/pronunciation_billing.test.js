@@ -85,3 +85,25 @@ test("Korean success uses exact same 2x debit and locale-bound receipt; failure 
  const logs=[...f.docs.entries()].filter(([k])=>k.includes("/usage_logs/"));
  assert.equal(logs.length,1);assert.equal(logs[0][1].locale,"ko-KR");
 });
+
+test("prosody keeps the two-times debit and protects existing receipt semantics",async()=>{
+ const f=fake(), prosodyTake={...take,prosody:true};
+ const extended={...score,prosody:76,fluency:80,completeness:100};
+ const first=await run(f,{take:prosodyTake,evaluate:async()=>extended});
+ assert.equal(first.chargedSeconds,5);
+ assert.equal(first.prosody,76);
+ assert.equal(f.docs.get("users/test").remainingTime,95);
+ assert.deepEqual(await run(f,{take:prosodyTake}),first);
+ await assert.rejects(run(f,{take:{...take,prosody:false}}),{code:"already-exists"});
+ assert.equal(f.docs.get("users/test").remainingTime,95);
+});
+
+test("non-English locale binds receipts and uses the same two-times duration",async()=>{
+ const f=fake(), fr={...take,text:"Bonjour",locale:"fr-FR"};
+ const result=await run(f,{take:fr});
+ assert.equal(result.chargedSeconds,5);
+ assert.equal(f.docs.get("users/test").remainingTime,95);
+ assert.deepEqual(await run(f,{take:fr}),result);
+ await assert.rejects(run(f,{take:{...fr,locale:"ja-JP"}}),{code:"already-exists"});
+ assert.equal(f.docs.get("users/test").remainingTime,95);
+});

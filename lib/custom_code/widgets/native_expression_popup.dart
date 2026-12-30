@@ -7,12 +7,13 @@
 // 생성 규칙은 `services/native_expression.dart`에 있다.
 // ════════════════════════════════════════════════════════════════════
 
+import '/custom_code/widgets/sv_design.dart';
 import 'package:flutter/material.dart';
 
 import '/custom_code/services/native_expression.dart';
 import '/custom_code/services/origin_surface_localization.dart';
 
-const Color kNativeExprAccent = Color(0xFFFBBF24);
+const Color kNativeExprAccent = Sv.teal;
 
 Widget buildNativeExpressionButton({required VoidCallback onPressed}) {
   final copy = OriginSurfaceCopy.forSystemLocale();
@@ -47,7 +48,7 @@ void showNativeExpressionPopup({
         onKeep(expr);
       },
       child: Dialog(
-        backgroundColor: const Color(0xFF1E1E1E),
+        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
         child: ConstrainedBox(
@@ -93,8 +94,7 @@ void showNativeExpressionPopup({
                     if (expr == null)
                       Text(
                         copy['nativeExpressionFailed'],
-                        style: const TextStyle(
-                            color: Colors.white70, fontSize: 14),
+                        style: const TextStyle(color: Sv.muted, fontSize: 14),
                       )
                     else
                       Flexible(
@@ -106,7 +106,7 @@ void showNativeExpressionPopup({
                               Text(
                                 expr.expression,
                                 style: const TextStyle(
-                                  color: Colors.white,
+                                  color: Sv.ink,
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,
                                   height: 1.35,
@@ -117,7 +117,7 @@ void showNativeExpressionPopup({
                                 Text(
                                   expr.meaning,
                                   style: const TextStyle(
-                                    color: Colors.white70,
+                                    color: Sv.muted,
                                     fontSize: 14,
                                     height: 1.35,
                                   ),
@@ -128,7 +128,7 @@ void showNativeExpressionPopup({
                                 Text(
                                   expr.usage,
                                   style: const TextStyle(
-                                    color: Colors.white54,
+                                    color: Sv.muted,
                                     fontSize: 13,
                                     height: 1.45,
                                   ),
@@ -145,8 +145,7 @@ void showNativeExpressionPopup({
                             ? copy['tapToClose']
                             : copy['nativeExpressionHint'],
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                            color: Colors.white24, fontSize: 11),
+                        style: const TextStyle(color: Sv.muted, fontSize: 11),
                       ),
                     ),
                   ],

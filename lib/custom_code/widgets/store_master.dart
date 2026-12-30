@@ -1,4 +1,5 @@
 // Automatic FlutterFlow imports
+import '/custom_code/widgets/sv_design.dart';
 import '/backend/backend.dart';
 import '/backend/schema/structs/index.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
@@ -15,7 +16,6 @@ import 'usage_sheet.dart';
 import '/custom_code/actions/billing_ticker.dart';
 
 import '/auth/firebase_auth/auth_util.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
@@ -46,7 +46,7 @@ final List<Map<String, dynamic>> kStorePlans = [
     'subtitle': 'Trial',
     'subtitle_key': 'trial',
     'seconds': 600,
-    'theme_color': const Color(0xFF60A5FA),
+    'theme_color': Sv.purple,
     'icon': Icons.bolt_rounded,
   },
   {
@@ -56,7 +56,7 @@ final List<Map<String, dynamic>> kStorePlans = [
     'subtitle': 'Standard',
     'subtitle_key': 'standard',
     'seconds': 3600,
-    'theme_color': const Color(0xFF34D399),
+    'theme_color': Sv.teal,
     'icon': Icons.hourglass_top_rounded,
   },
   {
@@ -66,7 +66,7 @@ final List<Map<String, dynamic>> kStorePlans = [
     'subtitle': 'Best Value',
     'subtitle_key': 'bestValue',
     'seconds': 18000,
-    'theme_color': const Color(0xFFFBBF24),
+    'theme_color': Sv.warning,
     'icon': Icons.star_rounded,
   },
   {
@@ -76,7 +76,7 @@ final List<Map<String, dynamic>> kStorePlans = [
     'subtitle': 'Premium',
     'subtitle_key': 'premium',
     'seconds': 36000,
-    'theme_color': const Color(0xFFA78BFA),
+    'theme_color': Sv.purple,
     'icon': Icons.diamond_rounded,
   },
 ];
@@ -160,10 +160,10 @@ class _CouponCodeDialogState extends State<_CouponCodeDialog> {
   Widget build(BuildContext context) {
     final copy = widget.copy;
     return AlertDialog(
-      backgroundColor: const Color(0xFF222222),
+      backgroundColor: Colors.white,
       title: Text(
         copy['title'],
-        style: const TextStyle(color: Colors.white, fontSize: 17),
+        style: const TextStyle(color: Sv.ink, fontSize: 17),
       ),
       content: TextField(
         controller: _controller,
@@ -172,10 +172,10 @@ class _CouponCodeDialogState extends State<_CouponCodeDialog> {
         autocorrect: false,
         enableSuggestions: false,
         maxLength: 24,
-        style: const TextStyle(color: Colors.white, letterSpacing: 2),
+        style: const TextStyle(color: Sv.ink, letterSpacing: 2),
         decoration: InputDecoration(
           hintText: copy['hint'],
-          hintStyle: const TextStyle(color: Colors.white38),
+          hintStyle: const TextStyle(color: Sv.muted),
           counterText: '',
         ),
         onSubmitted: (value) => Navigator.pop(context, value),
@@ -183,13 +183,11 @@ class _CouponCodeDialogState extends State<_CouponCodeDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: Text(copy['cancel'],
-              style: const TextStyle(color: Colors.white54)),
+          child: Text(copy['cancel'], style: const TextStyle(color: Sv.muted)),
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, _controller.text),
-          child: Text(copy['apply'],
-              style: const TextStyle(color: Colors.amber)),
+          child: Text(copy['apply'], style: const TextStyle(color: Sv.purple)),
         ),
       ],
     );
@@ -256,7 +254,7 @@ class _StoreMasterState extends State<StoreMaster> {
           BillingTicker.instance.remainingSecondsNotifier.value = serverTime;
         }
         _showFeedback('✅ ' + _surfaceCopy['timeAdded'] + ' ($planTitle)',
-            const Color(0xFF34D399));
+            Sv.teal);
       }
     });
 
@@ -267,7 +265,7 @@ class _StoreMasterState extends State<StoreMaster> {
       _log('LISTEN', 'timeout server credit not detected within 20s');
       _showFeedback(
         _surfaceCopy['paymentUpdateDelay'],
-        const Color(0xFFFBBF24),
+        Sv.warning,
       );
     });
   }
@@ -420,7 +418,7 @@ class _StoreMasterState extends State<StoreMaster> {
         debugPrint('[RevenueCat] No current or default offering found');
         _showFeedback(
           _surfaceCopy['productsUnavailable'],
-          const Color(0xFFF87171),
+          Sv.error,
         );
         return;
       }
@@ -456,7 +454,7 @@ class _StoreMasterState extends State<StoreMaster> {
         );
         _showFeedback(
           _surfaceCopy['productsUnavailable'],
-          const Color(0xFFF87171),
+          Sv.error,
         );
         return;
       }
@@ -483,7 +481,7 @@ class _StoreMasterState extends State<StoreMaster> {
       _onPurchaseSuccess(plan, clientTxId);
       _showFeedback(
         '✅ ' + _surfaceCopy['paymentCompleteAdding'],
-        const Color(0xFF60A5FA),
+        Sv.purple,
       );
     } on PlatformException catch (e) {
       final errorCode = PurchasesErrorHelper.getErrorCode(e);
@@ -492,28 +490,28 @@ class _StoreMasterState extends State<StoreMaster> {
         'platform code=$errorCode message=${e.message} details=${e.details}',
       );
       if (errorCode == PurchasesErrorCode.purchaseCancelledError) {
-        _showFeedback(_surfaceCopy['paymentCanceled'], Colors.white54);
+        _showFeedback(_surfaceCopy['paymentCanceled'], Sv.muted);
       } else if (errorCode == PurchasesErrorCode.purchaseNotAllowedError) {
         _showFeedback(
           _surfaceCopy['paymentsUnavailable'],
-          const Color(0xFFF87171),
+          Sv.error,
         );
       } else if (errorCode == PurchasesErrorCode.paymentPendingError) {
-        _showFeedback(_surfaceCopy['paymentPending'], const Color(0xFFFBBF24));
+        _showFeedback(_surfaceCopy['paymentPending'], Sv.warning);
       } else if (errorCode == PurchasesErrorCode.networkError) {
         _showFeedback(
           _surfaceCopy['paymentFailed'],
-          const Color(0xFFF87171),
+          Sv.error,
         );
       } else if (errorCode == PurchasesErrorCode.storeProblemError) {
         _showFeedback(
           _surfaceCopy['paymentFailed'],
-          const Color(0xFFF87171),
+          Sv.error,
         );
       } else {
         _showFeedback(
           _surfaceCopy['paymentFailed'],
-          const Color(0xFFF87171),
+          Sv.error,
         );
       }
     } catch (e, stack) {
@@ -525,7 +523,7 @@ class _StoreMasterState extends State<StoreMaster> {
       );
       _showFeedback(
         _surfaceCopy['paymentFailed'],
-        const Color(0xFFF87171),
+        Sv.error,
       );
     } finally {
       if (mounted) setState(() => isProcessing = false);
@@ -602,7 +600,7 @@ class _StoreMasterState extends State<StoreMaster> {
         }
         _showFeedback(
           '✅ ${copy['added'].replaceAll('{time}', copy.duration(added))}',
-          const Color(0xFF34D399),
+          Sv.teal,
         );
       } else {
         failure = copy[(data['reason'] ?? 'failed').toString()];
@@ -638,7 +636,7 @@ class _StoreMasterState extends State<StoreMaster> {
   Future<void> _launchURL(String urlString) async {
     final Uri url = Uri.parse(urlString);
     if (!await launchUrl(url, mode: LaunchMode.inAppBrowserView)) {
-      _showFeedback(_surfaceCopy['linkOpenFailed'], const Color(0xFFF87171));
+      _showFeedback(_surfaceCopy['linkOpenFailed'], Sv.error);
     }
   }
 
@@ -671,7 +669,7 @@ class _StoreMasterState extends State<StoreMaster> {
             height: MediaQuery.of(context).size.height * 0.65,
             padding: const EdgeInsets.all(24),
             decoration: const BoxDecoration(
-              color: Color(0xFF222222), // 모달창 다크 그레이
+              color: Colors.white, // 모달창 다크 그레이
               borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
             ),
             child: Column(
@@ -687,8 +685,8 @@ class _StoreMasterState extends State<StoreMaster> {
                         child: Text(
                           "🧾 ${_copy['purchaseHistory']}",
                           maxLines: 1,
-                          style: GoogleFonts.orbitron(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: Sv.ink,
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
                           ),
@@ -698,18 +696,18 @@ class _StoreMasterState extends State<StoreMaster> {
                     IconButton(
                       icon: const Icon(
                         Icons.close_rounded,
-                        color: Colors.white54,
+                        color: Sv.muted,
                       ),
                       onPressed: () => Navigator.pop(context),
                     ),
                   ],
                 ),
-                const Divider(color: Colors.white12, height: 30),
+                const Divider(color: Sv.line, height: 30),
                 Expanded(
                   child: currentUserReference == null
                       ? Center(
                           child: Text(_copy['accessDenied'],
-                              style: const TextStyle(color: Colors.white54)),
+                              style: const TextStyle(color: Sv.muted)),
                         )
                       : StreamBuilder<QuerySnapshot>(
                           stream: currentUserReference!
@@ -720,15 +718,14 @@ class _StoreMasterState extends State<StoreMaster> {
                             if (!snapshot.hasData)
                               return const Center(
                                 child: CircularProgressIndicator(
-                                  color: Colors.amber,
+                                  color: Sv.purple,
                                 ),
                               );
                             final records = snapshot.data!.docs;
                             if (records.isEmpty)
                               return Center(
                                 child: Text(_copy['noPurchases'],
-                                    style:
-                                        const TextStyle(color: Colors.white54)),
+                                    style: const TextStyle(color: Sv.muted)),
                               );
 
                             return ListView.separated(
@@ -751,9 +748,9 @@ class _StoreMasterState extends State<StoreMaster> {
                                 return Container(
                                   padding: const EdgeInsets.all(16),
                                   decoration: BoxDecoration(
-                                    color: Colors.black,
+                                    color: Colors.white,
                                     borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(color: Colors.white10),
+                                    border: Border.all(color: Sv.line),
                                   ),
                                   child: Row(
                                     mainAxisAlignment:
@@ -774,7 +771,7 @@ class _StoreMasterState extends State<StoreMaster> {
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: const TextStyle(
-                                                color: Colors.white,
+                                                color: Sv.ink,
                                                 fontSize: 15,
                                                 fontWeight: FontWeight.bold,
                                               ),
@@ -785,7 +782,7 @@ class _StoreMasterState extends State<StoreMaster> {
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: const TextStyle(
-                                                color: Colors.white38,
+                                                color: Sv.muted,
                                                 fontSize: 12,
                                               ),
                                             ),
@@ -849,7 +846,7 @@ class _StoreMasterState extends State<StoreMaster> {
           height: MediaQuery.of(context).size.height * 0.8,
           padding: const EdgeInsets.all(20),
           decoration: const BoxDecoration(
-            color: Color(0xFF161616),
+            color: Sv.canvas,
             borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
           ),
           child: Column(
@@ -862,8 +859,8 @@ class _StoreMasterState extends State<StoreMaster> {
                       'Unified Log (${lines.length})',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.orbitron(
-                        color: Colors.amber,
+                      style: TextStyle(
+                        color: Sv.purple,
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
                       ),
@@ -883,7 +880,7 @@ class _StoreMasterState extends State<StoreMaster> {
                         ),
                         icon: const Icon(
                           Icons.copy_all_rounded,
-                          color: Colors.amber,
+                          color: Sv.purple,
                           size: 20,
                         ),
                         onPressed: () async {
@@ -910,7 +907,7 @@ class _StoreMasterState extends State<StoreMaster> {
                         ),
                         icon: const Icon(
                           Icons.delete_sweep_rounded,
-                          color: Colors.redAccent,
+                          color: Sv.error,
                           size: 20,
                         ),
                         onPressed: () {
@@ -928,7 +925,7 @@ class _StoreMasterState extends State<StoreMaster> {
                         ),
                         icon: const Icon(
                           Icons.close_rounded,
-                          color: Colors.white54,
+                          color: Sv.muted,
                         ),
                         onPressed: () => Navigator.pop(context),
                       ),
@@ -936,13 +933,13 @@ class _StoreMasterState extends State<StoreMaster> {
                   ),
                 ],
               ),
-              const Divider(color: Colors.white12, height: 24),
+              const Divider(color: Sv.line, height: 24),
               Expanded(
                 child: lines.isEmpty
                     ? const Center(
                         child: Text(
                           'No logs.',
-                          style: TextStyle(color: Colors.white38, fontSize: 13),
+                          style: TextStyle(color: Sv.muted, fontSize: 13),
                         ),
                       )
                     : ListView.builder(
@@ -953,7 +950,7 @@ class _StoreMasterState extends State<StoreMaster> {
                           child: Text(
                             lines[i],
                             style: const TextStyle(
-                              color: Colors.white70,
+                              color: Sv.muted,
                               fontFamily: 'monospace',
                               fontSize: 11,
                               height: 1.5,
@@ -983,7 +980,7 @@ class _StoreMasterState extends State<StoreMaster> {
           height: MediaQuery.of(context).size.height * 0.75,
           padding: const EdgeInsets.all(24),
           decoration: const BoxDecoration(
-            color: Color(0xFF222222),
+            color: Colors.white,
             borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
           ),
           child: Column(
@@ -994,8 +991,8 @@ class _StoreMasterState extends State<StoreMaster> {
                 children: [
                   Text(
                     "🔐 Admin Time Log",
-                    style: GoogleFonts.orbitron(
-                      color: Colors.amber,
+                    style: TextStyle(
+                      color: Sv.purple,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
                     ),
@@ -1003,19 +1000,19 @@ class _StoreMasterState extends State<StoreMaster> {
                   IconButton(
                     icon: const Icon(
                       Icons.close_rounded,
-                      color: Colors.white54,
+                      color: Sv.muted,
                     ),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
               ),
-              const Divider(color: Colors.white12, height: 30),
+              const Divider(color: Sv.line, height: 30),
               Expanded(
                 child: currentUserReference == null
                     ? const Center(
                         child: Text(
                           "Access denied.",
-                          style: TextStyle(color: Colors.white54),
+                          style: TextStyle(color: Sv.muted),
                         ),
                       )
                     : StreamBuilder<QuerySnapshot>(
@@ -1028,7 +1025,7 @@ class _StoreMasterState extends State<StoreMaster> {
                           if (!snapshot.hasData) {
                             return const Center(
                               child: CircularProgressIndicator(
-                                color: Colors.amber,
+                                color: Sv.purple,
                               ),
                             );
                           }
@@ -1037,7 +1034,7 @@ class _StoreMasterState extends State<StoreMaster> {
                             return const Center(
                               child: Text(
                                 "No usage logs.",
-                                style: TextStyle(color: Colors.white54),
+                                style: TextStyle(color: Sv.muted),
                               ),
                             );
                           }
@@ -1080,9 +1077,9 @@ class _StoreMasterState extends State<StoreMaster> {
                               return Container(
                                 padding: const EdgeInsets.all(14),
                                 decoration: BoxDecoration(
-                                  color: Colors.black,
+                                  color: Colors.white,
                                   borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: Colors.white10),
+                                  border: Border.all(color: Sv.line),
                                 ),
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1094,7 +1091,7 @@ class _StoreMasterState extends State<StoreMaster> {
                                         Text(
                                           modeRaw,
                                           style: const TextStyle(
-                                            color: Colors.amber,
+                                            color: Sv.purple,
                                             fontSize: 13,
                                             fontWeight: FontWeight.bold,
                                           ),
@@ -1102,7 +1099,7 @@ class _StoreMasterState extends State<StoreMaster> {
                                         Text(
                                           dateFormatted,
                                           style: const TextStyle(
-                                            color: Colors.white38,
+                                            color: Sv.muted,
                                             fontSize: 10,
                                           ),
                                         ),
@@ -1114,7 +1111,7 @@ class _StoreMasterState extends State<StoreMaster> {
                                       "  ·  Actual ${_formatDurationFromSeconds(actualSeconds)}"
                                       "${rate != null ? '  ·  ${rate}x' : ''}",
                                       style: const TextStyle(
-                                        color: Color(0xFF60A5FA),
+                                        color: Sv.purple,
                                         fontSize: 12,
                                       ),
                                     ),
@@ -1124,7 +1121,7 @@ class _StoreMasterState extends State<StoreMaster> {
                                       Text(
                                         "Left ${_formatDurationFromSeconds(beforeSeconds)} → ${_formatDurationFromSeconds(afterSeconds)}",
                                         style: const TextStyle(
-                                          color: Colors.white54,
+                                          color: Sv.muted,
                                           fontSize: 12,
                                         ),
                                       ),
@@ -1135,7 +1132,7 @@ class _StoreMasterState extends State<StoreMaster> {
                                       Text(
                                         "room: $roomId",
                                         style: const TextStyle(
-                                          color: Colors.white38,
+                                          color: Sv.muted,
                                           fontSize: 11,
                                         ),
                                         overflow: TextOverflow.ellipsis,
@@ -1159,7 +1156,7 @@ class _StoreMasterState extends State<StoreMaster> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: Colors.black,
+      color: Sv.canvas,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(
@@ -1176,7 +1173,7 @@ class _StoreMasterState extends State<StoreMaster> {
                         IconButton(
                           icon: const Icon(
                             Icons.arrow_back_ios_new_rounded,
-                            color: Colors.white,
+                            color: Sv.ink,
                             size: 20,
                           ),
                           tooltip: _surfaceCopy['back'],
@@ -1200,12 +1197,7 @@ class _StoreMasterState extends State<StoreMaster> {
                               child: Text(
                                 _copy['navStore'].toUpperCase(),
                                 maxLines: 1,
-                                style: GoogleFonts.orbitron(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                  letterSpacing: 2,
-                                ),
+                                style: Sv.title.copyWith(fontSize: 21),
                               ),
                             ),
                           ),
@@ -1218,7 +1210,7 @@ class _StoreMasterState extends State<StoreMaster> {
                               tooltip: _copy['navUsage'],
                               icon: const Icon(
                                 Icons.access_time_rounded,
-                                color: Color(0xFF60A5FA),
+                                color: Sv.purple,
                                 size: 22,
                               ),
                             ),
@@ -1227,7 +1219,7 @@ class _StoreMasterState extends State<StoreMaster> {
                               tooltip: _copy['purchaseHistory'],
                               icon: const Icon(
                                 Icons.receipt_long_rounded,
-                                color: Colors.amber,
+                                color: Sv.purple,
                                 size: 22,
                               ),
                             ),
@@ -1240,8 +1232,8 @@ class _StoreMasterState extends State<StoreMaster> {
                   Expanded(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
                         vertical: 10,
+                        horizontal: 24,
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1251,25 +1243,21 @@ class _StoreMasterState extends State<StoreMaster> {
                             width: double.infinity,
                             padding: const EdgeInsets.symmetric(vertical: 24),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF222222),
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(color: Colors.white10),
+                              color: Sv.hero,
+                              borderRadius: Sv.cardRadius,
+                              border: Border.all(color: Sv.line),
                             ),
                             child: Column(
                               children: [
                                 const Icon(
                                   Icons.shield_moon_rounded,
-                                  color: Colors.amber,
+                                  color: Sv.brand,
                                   size: 28,
                                 ),
                                 const SizedBox(height: 10),
                                 Text(
                                   _copy['remainingTime'],
-                                  style: GoogleFonts.orbitron(
-                                    color: Colors.amber,
-                                    fontSize: 11,
-                                    letterSpacing: 2,
-                                  ),
+                                  style: Sv.caption.copyWith(color: Sv.brand),
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
@@ -1281,11 +1269,8 @@ class _StoreMasterState extends State<StoreMaster> {
                                     final int m = (s % 3600) ~/ 60;
                                     return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
                                   }(),
-                                  style: GoogleFonts.orbitron(
-                                    color: Colors.white,
-                                    fontSize: 48,
-                                    fontWeight: FontWeight.w900,
-                                  ),
+                                  style: Sv.title.copyWith(
+                                      color: Colors.white, fontSize: 38),
                                 ),
                               ],
                             ),
@@ -1299,7 +1284,7 @@ class _StoreMasterState extends State<StoreMaster> {
                               _copy['storeVoiceNote'],
                               textAlign: TextAlign.center,
                               style: const TextStyle(
-                                color: Colors.white60,
+                                color: Sv.muted,
                                 fontSize: 12,
                                 height: 1.4,
                               ),
@@ -1334,9 +1319,9 @@ class _StoreMasterState extends State<StoreMaster> {
                                     vertical: 16,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFF222222),
+                                    color: Colors.white,
                                     borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(color: Colors.white10),
+                                    border: Border.all(color: Sv.line),
                                   ),
                                   child: Row(
                                     children: [
@@ -1366,8 +1351,8 @@ class _StoreMasterState extends State<StoreMaster> {
                                               child: Text(
                                                 _copy[plan['title_key']],
                                                 style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 15,
+                                                  color: Sv.ink,
+                                                  fontSize: 17,
                                                   fontWeight: FontWeight.bold,
                                                 ),
                                               ),
@@ -1383,8 +1368,8 @@ class _StoreMasterState extends State<StoreMaster> {
                                               child: Text(
                                                 _copy[plan['subtitle_key']],
                                                 style: const TextStyle(
-                                                  color: Colors.white54,
-                                                  fontSize: 11,
+                                                  color: Sv.muted,
+                                                  fontSize: 13,
                                                 ),
                                                 maxLines: 1,
                                               ),
@@ -1412,7 +1397,7 @@ class _StoreMasterState extends State<StoreMaster> {
                                             style: TextStyle(
                                               color: priceAvailable
                                                   ? plan['theme_color']
-                                                  : Colors.white38,
+                                                  : Sv.muted,
                                               fontSize: 12,
                                               fontWeight: FontWeight.w800,
                                             ),
@@ -1433,13 +1418,13 @@ class _StoreMasterState extends State<StoreMaster> {
                               onPressed: _openCouponDialog,
                               icon: const Icon(
                                 Icons.confirmation_number_outlined,
-                                color: Colors.amber,
+                                color: Sv.purple,
                                 size: 18,
                               ),
                               label: Text(
                                 _couponCopy['link'],
                                 style: const TextStyle(
-                                  color: Colors.white70,
+                                  color: Sv.muted,
                                   fontSize: 13,
                                   decoration: TextDecoration.underline,
                                 ),
@@ -1469,7 +1454,7 @@ class _StoreMasterState extends State<StoreMaster> {
                           child: Text(
                             _copy['privacyPolicy'],
                             style: const TextStyle(
-                              color: Colors.white38,
+                              color: Sv.muted,
                               fontSize: 11,
                               decoration: TextDecoration.underline,
                             ),
@@ -1482,7 +1467,7 @@ class _StoreMasterState extends State<StoreMaster> {
                           child: Text(
                             _copy['termsOfUse'],
                             style: const TextStyle(
-                              color: Colors.white38,
+                              color: Sv.muted,
                               fontSize: 11,
                               decoration: TextDecoration.underline,
                             ),
@@ -1499,7 +1484,7 @@ class _StoreMasterState extends State<StoreMaster> {
                         _versionText,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
-                          color: Colors.white24,
+                          color: Sv.muted,
                           fontSize: 10,
                         ),
                       ),
@@ -1509,9 +1494,9 @@ class _StoreMasterState extends State<StoreMaster> {
               ),
               if (isProcessing)
                 Container(
-                  color: Colors.black87,
+                  color: Sv.canvas.withValues(alpha: 0.9),
                   child: const Center(
-                    child: CircularProgressIndicator(color: Colors.amber),
+                    child: CircularProgressIndicator(color: Sv.purple),
                   ),
                 ),
             ],

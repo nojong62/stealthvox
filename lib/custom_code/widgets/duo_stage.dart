@@ -1,3 +1,4 @@
+import '/custom_code/widgets/sv_design.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -70,13 +71,18 @@ class DuoDirectStage extends StatelessWidget {
     return AnimatedOpacity(
       duration: const Duration(milliseconds: 260),
       opacity: opacity,
-      child: SizedBox.expand(
-        child: Image.asset(
-          'assets/images/duo_direct_call.png',
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.high,
-        ),
-      ),
+      child: SvPanel(
+          inset: 0,
+          color: Sv.hero,
+          child: ClipRRect(
+              borderRadius: Sv.cardRadius,
+              child: SizedBox.expand(
+                child: Image.asset(
+                  'assets/images/duo_direct_call.png',
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.high,
+                ),
+              ))),
     );
   }
 }
@@ -109,12 +115,17 @@ class DuoInterpreterStage extends StatelessWidget {
     return AnimatedOpacity(
       duration: const Duration(milliseconds: 260),
       opacity: partnerSpeaking ? 0.82 : (ready ? 1 : 0.6),
-      child: SizedBox.expand(
-        child: Image.asset(
-          'assets/images/duo_interpreter.png',
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.high,
-        ),
+      child: SvPanel(
+        inset: 0,
+        color: Sv.hero,
+        child: ClipRRect(
+            borderRadius: Sv.cardRadius,
+            child: SizedBox.expand(
+                child: Image.asset(
+              'assets/images/duo_interpreter.png',
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.high,
+            ))),
       ),
     );
   }
@@ -135,10 +146,10 @@ class DuoInterpreterStage extends StatelessWidget {
 //   · 그 밖은 전부 정지 (아래 통화 버튼들은 **그림**이다, 누를 수 없다)
 // ============================================================================
 
-const Color _kDuoBlue = Color(0xFF3B82F6);
-const Color _kDuoSurface = Color(0xFF1C1C1E);
-const Color _kDuoSurfaceBright = Color(0xFF393939);
-const Color _kDuoOutline = Color(0xFF424754);
+const Color _kDuoBlue = Sv.purple;
+const Color _kDuoSurface = Colors.white;
+const Color _kDuoSurfaceBright = Sv.line;
+const Color _kDuoOutline = Sv.line;
 const Color _kDuoWarning = Color(0xFFFF5252);
 
 class DuoWaitingStage extends StatefulWidget {
@@ -196,16 +207,8 @@ class _DuoWaitingStageState extends State<DuoWaitingStage>
               child: Container(
                 decoration: BoxDecoration(
                   color: _kDuoSurface,
-                  borderRadius: BorderRadius.circular(16),
-                  border:
-                      Border.all(color: Colors.white.withValues(alpha: 0.10)),
-                  boxShadow: [
-                    BoxShadow(
-                      color: _kDuoBlue.withValues(alpha: 0.10),
-                      blurRadius: 28,
-                      offset: const Offset(0, 10),
-                    ),
-                  ],
+                  borderRadius: Sv.cardRadius,
+                  border: Border.all(color: Sv.line),
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: Stack(

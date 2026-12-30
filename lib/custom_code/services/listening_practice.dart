@@ -16,6 +16,7 @@
 // 않아야 한다. 여기 함수들은 Step 2일 때만 호출된다.
 // ====================================================================
 
+import '/custom_code/widgets/sv_design.dart';
 import 'package:flutter/material.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import 'origin_surface_localization.dart';
@@ -162,7 +163,8 @@ class ListeningStepSwitch extends StatelessWidget {
     required this.step,
     required this.enabled,
     required this.onChanged,
-    this.activeColor = const Color(0xFFFBBF24),
+    this.activeColor = Sv.purple,
+    this.replyLanguage,
   });
 
   final ListeningStep step;
@@ -171,6 +173,7 @@ class ListeningStepSwitch extends StatelessWidget {
   final bool enabled;
   final ValueChanged<ListeningStep> onChanged;
   final Color activeColor;
+  final String? replyLanguage;
 
   /// 알약에 적히는 글자.
   static String labelOf(ListeningStep step) =>
@@ -190,31 +193,38 @@ class ListeningStepSwitch extends StatelessWidget {
           onTap: enabled ? () => onChanged(step.toggled) : null,
           // 표시등(44)과 같은 세로 터치 영역. 보이는 알약은 24 높이다.
           child: SizedBox(
-            height: 44,
+            height: 48,
             child: Center(
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 150),
-                height: 24,
+                height: 48,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   // Step 2는 채운 알약, Step 1은 테두리만 — 켜져 있음이 한눈에 보인다.
-                  color: step2 ? activeColor : Colors.transparent,
-                  borderRadius: BorderRadius.circular(12),
+                  color: step2 ? Sv.lavender : Colors.white,
+                  borderRadius: Sv.actionRadius,
                   border: Border.all(
-                    color: step2 ? activeColor : Colors.white38,
+                    color: step2 ? activeColor : Sv.line,
                     width: 1.2,
                   ),
                 ),
-                child: Text(
-                  labelOf(step),
-                  style: TextStyle(
-                    color: step2 ? Colors.black : Colors.white70,
-                    fontSize: 11,
-                    height: 1.0,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+                child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Text(labelOf(step),
+                          style: Sv.caption.copyWith(
+                              color: activeColor, fontWeight: FontWeight.w600)),
+                      if (replyLanguage != null) ...[
+                        const SizedBox(width: 10),
+                        Icon(Icons.volume_up_outlined,
+                            color: activeColor, size: 18),
+                        const SizedBox(width: 6),
+                        Text(
+                            'AI  →  ${OriginSurfaceCopy.forSystemLocale().languageName(replyLanguage!)}',
+                            style: Sv.label.copyWith(color: activeColor)),
+                      ],
+                    ])),
               ),
             ),
           ),

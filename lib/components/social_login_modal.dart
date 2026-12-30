@@ -2,6 +2,7 @@
 //
 // Account creation/login modal shown before purchases for anonymous users.
 
+import '/custom_code/widgets/sv_design.dart';
 import 'package:flutter/material.dart';
 
 import '/custom_code/widgets/auth_progress_view.dart';
@@ -23,8 +24,7 @@ class SocialLoginModal extends StatefulWidget {
 }
 
 class _SocialLoginModalState extends State<SocialLoginModal> {
-  OriginSurfaceCopy get _copy =>
-      OriginSurfaceCopy.forSystemLocale();
+  OriginSurfaceCopy get _copy => OriginSurfaceCopy.forSystemLocale();
   bool _isLoading = false;
   bool _showEmailForm = false;
   bool _isSignUp = false;
@@ -98,7 +98,9 @@ class _SocialLoginModalState extends State<SocialLoginModal> {
   Widget build(BuildContext context) {
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      elevation: 0,
+      shape: const RoundedRectangleBorder(
+          borderRadius: Sv.cardRadius, side: BorderSide(color: Sv.line)),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
         child: SingleChildScrollView(
@@ -129,6 +131,8 @@ class _SocialLoginModalState extends State<SocialLoginModal> {
   Widget _buildButtons() {
     return Column(
       children: [
+        const Text('StealthVox', style: Sv.title),
+        Sv.gap,
         SharedSocialButton(
           label: _copy['continueKakao'],
           backgroundColor: const Color(0xFFFEE500),
@@ -150,7 +154,7 @@ class _SocialLoginModalState extends State<SocialLoginModal> {
           label: _copy['continueGoogle'],
           backgroundColor: Colors.white,
           textColor: Colors.black87,
-          border: Border.all(color: Colors.grey.shade300),
+          border: Border.all(color: Sv.line),
           icon: Image.asset(
             'assets/images/google_logo.png',
             width: 20,
@@ -167,25 +171,22 @@ class _SocialLoginModalState extends State<SocialLoginModal> {
         Row(
           children: [
             const Expanded(child: Divider()),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text(
-                _copy['otherSignupOptions'],
-                style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
-              ),
-            ),
+            Flexible(
+                flex: 4,
+                child: Text(_copy['otherSignupOptions'],
+                    textAlign: TextAlign.center, style: Sv.caption)),
             const Expanded(child: Divider()),
           ],
         ),
         const SizedBox(height: 12),
         SharedSocialButton(
           label: _copy['continueEmail'],
-          backgroundColor: Colors.grey.shade100,
-          textColor: Colors.black87,
+          backgroundColor: Sv.lavender,
+          textColor: Sv.purple,
           icon: const Icon(
             Icons.email_outlined,
             size: 20,
-            color: Colors.black54,
+            color: Sv.purple,
           ),
           onTap: () => setState(() {
             _showEmailForm = true;
@@ -201,12 +202,12 @@ class _SocialLoginModalState extends State<SocialLoginModal> {
           child: RichText(
             text: TextSpan(
               text: _copy['alreadyAccount'] + ' ',
-              style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+              style: Sv.caption,
               children: [
                 TextSpan(
                   text: _copy['logIn'],
                   style: TextStyle(
-                    color: Colors.blue,
+                    color: Sv.purple,
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
                   ),
@@ -284,7 +285,7 @@ class _SocialLoginModalState extends State<SocialLoginModal> {
           decoration: BoxDecoration(
             border: Border(
               bottom: BorderSide(
-                color: active ? Colors.black : Colors.transparent,
+                color: active ? Sv.purple : Colors.transparent,
                 width: 2,
               ),
             ),
@@ -293,7 +294,7 @@ class _SocialLoginModalState extends State<SocialLoginModal> {
             label,
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: active ? Colors.black : Colors.grey,
+              color: active ? Sv.purple : Sv.muted,
               fontWeight: active ? FontWeight.bold : FontWeight.normal,
             ),
           ),

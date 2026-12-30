@@ -1,27 +1,27 @@
+import '/custom_code/widgets/sv_guide_disclosure.dart';
+import '/custom_code/widgets/sv_design.dart';
 import 'package:flutter/material.dart';
-import '/app_state.dart';
 import '/custom_code/services/guide_ui_localization.dart';
 
-const Color kScenarioGuideAccent = Color(0xFF4ADE80);
+const Color kScenarioGuideAccent = Sv.teal;
 
 Future<void> showScenarioTalkGuide(BuildContext context) {
   final copy = GuideUiCopy.forSystemLocale();
   return showDialog<void>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      backgroundColor: const Color(0xFF1A1A1A),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+          borderRadius: Sv.cardRadius, side: BorderSide(color: Sv.line)),
       title: Row(children: [
         const Icon(Icons.menu_book_rounded, color: kScenarioGuideAccent),
         const SizedBox(width: 10),
         Expanded(
             child: Text(copy['scenarioTitle'],
-                style: const TextStyle(color: Colors.white, fontSize: 18))),
+                style: Sv.title.copyWith(fontSize: 21))),
       ]),
       content: SingleChildScrollView(
-        child: Text(copy['scenarioBody'],
-            style: const TextStyle(
-                color: Colors.white70, fontSize: 14, height: 1.55)),
+        child: SvGuideList(copy.sections('scenarioBody')),
       ),
       actions: [
         TextButton(
