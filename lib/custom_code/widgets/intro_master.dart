@@ -1,3 +1,6 @@
+import '/custom_code/widgets/sv_guide_disclosure.dart';
+import '/custom_code/widgets/sv_design.dart';
+import 'sv_entry.dart';
 // Automatic FlutterFlow imports
 import '/backend/backend.dart';
 import '/flutter_flow/flutter_flow_util.dart';
@@ -9,7 +12,7 @@ import 'package:flutter/gestures.dart';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_functions/cloud_functions.dart';
-import 'package:google_fonts/google_fonts.dart';
+
 import 'package:url_launcher/url_launcher.dart';
 import 'dart:async';
 import '/custom_code/services/guest_funnel.dart';
@@ -428,7 +431,7 @@ class _IntroMasterState extends State<IntroMaster>
               color: Colors.white,
             ),
           ),
-          backgroundColor: Colors.redAccent,
+          backgroundColor: Sv.error,
         ),
       );
     } finally {
@@ -534,47 +537,6 @@ class _IntroMasterState extends State<IntroMaster>
     return TextScaler.linear(factor > maxFactor ? maxFactor : factor);
   }
 
-  Widget _buildBrandMark({bool compact = false}) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: compact ? 30 : 36,
-          height: compact ? 30 : 36,
-          decoration: BoxDecoration(
-            color: const Color(0xFF58D6BD).withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(compact ? 10 : 12),
-            border: Border.all(
-              color: const Color(0xFF58D6BD).withValues(alpha: 0.22),
-            ),
-          ),
-          child: Icon(
-            Icons.record_voice_over_rounded,
-            size: compact ? 17 : 20,
-            color: const Color(0xFF58D6BD),
-          ),
-        ),
-        SizedBox(width: compact ? 9 : 11),
-        // 워드마크는 상표라 줄바꿈도 생략부호도 어울리지 않는다. 배율만
-        // 묶어 두고, 그래도 모자라면 Flexible이 마지막으로 받아낸다.
-        Flexible(
-          child: Text(
-            'StealthVox',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textScaler: _cappedScaler(context, 1.15),
-            style: GoogleFonts.orbitron(
-              fontSize: compact ? 15 : 16,
-              fontWeight: FontWeight.w700,
-              color: const Color(0xFFF7F8FA),
-              letterSpacing: 0.2,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   /// 홍보 기간 안내(비회원끼리 3분 통화·예절·신고). 창 어디를 눌러도
   /// 게시판으로 간다. Duo 게시판 안내 창에 있던 내용을 이리 옮겼다.
   Future<void> _showGuestPromoNotice() async {
@@ -585,7 +547,7 @@ class _IntroMasterState extends State<IntroMaster>
         behavior: HitTestBehavior.opaque,
         onTap: () => Navigator.pop(dialogContext, true),
         child: AlertDialog(
-          backgroundColor: const Color(0xFF1E1E22),
+          backgroundColor: Colors.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
             side: BorderSide(
@@ -595,7 +557,7 @@ class _IntroMasterState extends State<IntroMaster>
           title: Text(
             notice.promoTitle,
             style: const TextStyle(
-              color: Color(0xFFFDE68A),
+              color: Sv.warning,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -603,7 +565,7 @@ class _IntroMasterState extends State<IntroMaster>
             child: Text(
               notice.promoBody,
               style: const TextStyle(
-                color: Color(0xFFF3F4F6),
+                color: Sv.ink,
                 height: 1.55,
               ),
             ),
@@ -670,10 +632,8 @@ class _IntroMasterState extends State<IntroMaster>
           margin: const EdgeInsets.symmetric(horizontal: 4),
           decoration: BoxDecoration(
             color: active
-                ? (tealActive
-                    ? const Color(0xFF52D4C3).withValues(alpha: 0.45)
-                    : const Color(0xFF7B71F4))
-                : Colors.white.withValues(alpha: 0.18),
+                ? (tealActive ? Sv.teal.withValues(alpha: 0.45) : Sv.purple)
+                : Sv.ink.withValues(alpha: 0.18),
             borderRadius: BorderRadius.circular(99),
           ),
         );
@@ -798,7 +758,7 @@ class _IntroMasterState extends State<IntroMaster>
 
   Future<bool?> _showStudyTrialGuide(int? remainingMinutes) {
     final copy = StudyTrialGuideCopy.forSystemLocale();
-    const teal = Color(0xFF45CDBD);
+    const teal = Sv.purple;
     final resuming = remainingMinutes != null;
     final timeBody = resuming
         ? copy['resumeTime']!.replaceAll('{m}', '$remainingMinutes')
@@ -811,7 +771,7 @@ class _IntroMasterState extends State<IntroMaster>
             children: [
               Text(title,
                   style: const TextStyle(
-                      color: Colors.white,
+                      color: Sv.ink,
                       fontWeight: FontWeight.w700,
                       fontSize: 14)),
               const SizedBox(height: 8),
@@ -833,7 +793,7 @@ class _IntroMasterState extends State<IntroMaster>
               Expanded(
                 child: Text(text,
                     style: const TextStyle(
-                        color: Colors.white70, fontSize: 13, height: 1.5)),
+                        color: Sv.muted, fontSize: 13, height: 1.5)),
               ),
             ],
           ),
@@ -843,7 +803,7 @@ class _IntroMasterState extends State<IntroMaster>
       context: context,
       barrierDismissible: true,
       builder: (dialogContext) => Dialog(
-        backgroundColor: const Color(0xFF1C1C1E),
+        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         insetPadding: const EdgeInsets.symmetric(horizontal: 16),
         child: ConstrainedBox(
@@ -860,7 +820,7 @@ class _IntroMasterState extends State<IntroMaster>
                   Expanded(
                     child: Text(copy['title']!,
                         style: const TextStyle(
-                            color: Colors.white,
+                            color: Sv.ink,
                             fontWeight: FontWeight.bold,
                             fontSize: 18)),
                   ),
@@ -877,33 +837,31 @@ class _IntroMasterState extends State<IntroMaster>
                         Container(
                           padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
                           decoration: BoxDecoration(
-                            color: (resuming ? Colors.orangeAccent : teal)
+                            color: (resuming ? Sv.warning : teal)
                                 .withValues(alpha: 0.10),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: row(Icons.timer_outlined,
-                              resuming ? Colors.orangeAccent : teal, timeBody),
+                              resuming ? Sv.warning : teal, timeBody),
                         ),
                         const SizedBox(height: 14),
                         Text(copy['lead']!,
                             style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 13,
-                                height: 1.5)),
+                                color: Sv.muted, fontSize: 13, height: 1.5)),
                         section(copy['bubbleTitle']!, [
-                          row(Icons.school_rounded, Colors.deepPurpleAccent,
+                          row(Icons.school_rounded, Sv.purple,
                               copy['tutoring']!),
                           row(Icons.swap_horiz_rounded, kAltStyleAccent,
                               copy['altExpr']!),
                         ]),
                         section(copy['speakTitle']!, [
-                          row(Icons.swap_horiz_rounded,
-                              const Color(0xFF4ADE80), copy['practice']!),
-                          row(Icons.record_voice_over_rounded,
-                              const Color(0xFF38BDF8), copy['essay']!),
+                          row(Icons.swap_horiz_rounded, Sv.teal,
+                              copy['practice']!),
+                          row(Icons.record_voice_over_rounded, Sv.purple,
+                              copy['essay']!),
                         ]),
                         section(copy['tipTitle']!, [
-                          row(Icons.volume_down_rounded, Colors.white54,
+                          row(Icons.volume_down_rounded, Sv.muted,
                               copy['tip']!),
                         ]),
                       ],
@@ -917,14 +875,13 @@ class _IntroMasterState extends State<IntroMaster>
                     TextButton(
                       onPressed: () => Navigator.of(dialogContext).pop(false),
                       child: Text(copy['close']!,
-                          style: const TextStyle(
-                              color: Colors.white54, fontSize: 15)),
+                          style:
+                              const TextStyle(color: Sv.muted, fontSize: 15)),
                     ),
                     const SizedBox(width: 4),
                     TextButton(
                       onPressed: () => Navigator.of(dialogContext).pop(true),
-                      child: Text(
-                          resuming ? copy['resume']! : copy['start']!,
+                      child: Text(resuming ? copy['resume']! : copy['start']!,
                           style: const TextStyle(
                               color: teal,
                               fontWeight: FontWeight.bold,
@@ -945,197 +902,25 @@ class _IntroMasterState extends State<IntroMaster>
   ///   체험  — 같은 그라데이션을 **반대로(보라→청록)** 테두리에만, 안은 어둡게,
   ///           글자에 그라데이션
   /// 움직임도 Duo와 같은 컨트롤러를 반대로 탄다.
-  Widget _buildWelcomeStudyTrialAction() {
-    final copy = IntroWelcomePageCopy.forSystemLocale();
-    const teal = Color(0xFF45CDBD);
-    const violet = Color(0xFF765EEB);
-    return AnimatedBuilder(
-      animation: _welcomeMotionController,
-      builder: (context, child) {
-        final shift = 1 - _welcomeMotionController.value * 4;
-        final gradient = LinearGradient(
-          begin: Alignment(shift, 0),
-          end: Alignment(shift + 2, 0),
-          colors: const [violet, teal, violet],
-        );
-        return Container(
-          width: double.infinity,
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.all(1.6),
-          decoration: BoxDecoration(
-            gradient: gradient,
-            borderRadius: BorderRadius.circular(99),
-          ),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 44.8),
-            decoration: BoxDecoration(
-              color: const Color(0xFF14151B),
-              borderRadius: BorderRadius.circular(99),
-            ),
-            child: Material(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(99),
-              child: InkWell(
-                onTap: _startingStudyTrial ? null : _onStudyTrialTap,
-                borderRadius: BorderRadius.circular(99),
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
-                  child: ShaderMask(
-                    blendMode: BlendMode.srcIn,
-                    shaderCallback: (rect) => gradient.createShader(rect),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _startingStudyTrial
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                    strokeWidth: 2, color: Colors.white),
-                              )
-                            : const Icon(Icons.auto_stories_rounded,
-                                size: 19, color: Colors.white),
-                        const SizedBox(width: 10),
-                        Flexible(
-                          child: Text(
-                            copy['studyTrial']!,
-                            maxLines: 2,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: -0.35,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  /// 첫 화면의 로그인/가입 버튼. 누르기 부담 없게 옅은 청록 바탕 + 가는 테두리로
-  /// 두고, 그라데이션·그림자·움직임은 쓰지 않는다(2026-12-04).
-  Widget _buildWelcomeDuoAction() {
-    final copy = IntroWelcomePageCopy.forSystemLocale();
-    const teal = Color(0xFF52D4C3);
-    const label = Color(0xFFE6E7EA);
-    // 가운데에 내용만큼의 폭. 글자 배율이 크면 두 줄로 자라도록 높이는 최소만 둔다.
-    return Center(
-      child: Material(
-        color: teal.withValues(alpha: 0.08),
-        shape: StadiumBorder(
-          side: BorderSide(color: teal.withValues(alpha: 0.32)),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          // Duo 초대 비활성 → 같은 자리에서 로그인/가입(2026-12-03).
-          onTap: _openAuthScreen,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48, minWidth: 240),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      copy['loginOrJoin']!,
-                      maxLines: 2,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: label,
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: -0.15,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Icon(Icons.arrow_forward_rounded,
-                      size: 17, color: teal),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// 🍬 [TASTE] 맛보기 버튼. 아래 로그인 버튼과 같은 모양·색·폭의 한 쌍이다.
-  ///   청록을 꽉 채우면 색이 너무 강했다(2026-12-10 실장님).
-  Widget _buildWelcomeTasteAction() {
-    final copy = TasteTrialCopy.forSystemLocale();
-    const teal = Color(0xFF52D4C3);
-    const label = Color(0xFF102321);
-    return Center(
-      child: Material(
-        color: teal,
-        shape: StadiumBorder(
-          side: BorderSide(color: teal.withValues(alpha: 0.32)),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: _startingTaste ? null : _onTasteTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48, minWidth: 240),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_startingTaste)
-                    const SizedBox(
-                      width: 17,
-                      height: 17,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: label),
-                    )
-                  else
-                    const Icon(Icons.play_arrow_rounded,
-                        size: 19, color: label),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      copy['button']!,
-                      maxLines: 2,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: label,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.15,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   // ── 🍬 [TASTE] 맛보기 시작 ────────────────────────────────────────────
   //   언어를 팝업으로 고르고(로비 대신) → 익명 계정에 1시간 → 모드 메뉴로.
   bool _startingTaste = false;
 
   static const List<String> _kTasteLanguages = [
-    'English', 'Japanese', 'Chinese', 'Spanish', 'French', 'German',
-    'Korean', 'Hindi', 'Russian', 'Portuguese', 'Italian', 'Dutch',
-    'Vietnamese', 'Indonesian',
+    'English',
+    'Japanese',
+    'Chinese',
+    'Spanish',
+    'French',
+    'German',
+    'Korean',
+    'Hindi',
+    'Russian',
+    'Portuguese',
+    'Italian',
+    'Dutch',
+    'Vietnamese',
+    'Indonesian',
   ];
 
   Future<void> _onTasteTap() async {
@@ -1227,8 +1012,6 @@ class _IntroMasterState extends State<IntroMaster>
     bool forDuoBoard = false,
     bool confirmTasteStart = false,
   }) {
-    final copy = TasteTrialCopy.forSystemLocale();
-    const teal = Color(0xFF52D4C3);
     String chat = _kTasteLanguages.contains(FFAppState().chatLangRaw)
         ? FFAppState().chatLangRaw
         : systemUiLanguageName();
@@ -1238,161 +1021,25 @@ class _IntroMasterState extends State<IntroMaster>
         : (chat == 'English' ? 'Korean' : 'English');
     if (learn == chat) learn = chat == 'English' ? 'Korean' : 'English';
 
-    Widget picker(String label, String value, ValueChanged<String> onChanged) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label,
-              style: const TextStyle(
-                  color: Color(0xFF9EA2AD),
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600)),
-          const SizedBox(height: 6),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: BoxDecoration(
-              color: const Color(0xFF22252E),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: teal.withValues(alpha: 0.28)),
-            ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                value: value,
-                isExpanded: true,
-                itemHeight: null,
-                dropdownColor: const Color(0xFF22252E),
-                borderRadius: BorderRadius.circular(14),
-                iconEnabledColor: const Color(0xFF9EA2AD),
-                style: const TextStyle(
-                    color: Color(0xFFF1F2F5),
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600),
-                items: _kTasteLanguages
-                    .map((lang) => DropdownMenuItem<String>(
-                          value: lang,
-                          child: Container(
-                            constraints: const BoxConstraints(minHeight: 48),
-                            alignment: Alignment.centerLeft,
-                            child: Text(lang),
-                          ),
-                        ))
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) onChanged(v);
-                },
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-
     return showDialog<(String, String)>(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => Dialog(
-          backgroundColor: const Color(0xFF1A1C23),
-          insetPadding: const EdgeInsets.symmetric(horizontal: 28),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(22, 22, 22, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  copy['pickTitle']!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      color: Color(0xFFF1F2F5),
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800),
+          builder: (ctx, setDialogState) => Dialog.fullscreen(
+                backgroundColor: Sv.canvas,
+                child: SvLanguages(
+                  chat: chat,
+                  learn: learn,
+                  options: _kTasteLanguages,
+                  onChat: (v) => setDialogState(() => chat = v),
+                  onLearn: (v) => setDialogState(() => learn = v),
+                  onBack: () => Navigator.pop(ctx),
+                  showConsent: !forDuoBoard || confirmTasteStart,
+                  onStart: () {
+                    if (chat == learn) return;
+                    Navigator.pop(ctx, (chat, learn));
+                  },
                 ),
-                const SizedBox(height: 18),
-                picker(copy['chatLang']!, chat,
-                    (v) => setDialogState(() => chat = v)),
-                const SizedBox(height: 14),
-                picker(copy['learnLang']!, learn,
-                    (v) => setDialogState(() => learn = v)),
-                const SizedBox(height: 20),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: ElevatedButton(
-                    onPressed: () {
-                      if (chat == learn) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(copy['sameLang']!)));
-                        return;
-                      }
-                      Navigator.pop(ctx, (chat, learn));
-                    },
-                    style: ElevatedButton.styleFrom(
-                      elevation: 0,
-                      // 인트로 버튼과 같은 옅은 청록 + 가는 테두리(2026-12-10 실장님).
-                      backgroundColor: teal.withValues(alpha: 0.08),
-                      foregroundColor: const Color(0xFFE6E7EA),
-                      shadowColor: Colors.transparent,
-                      shape: StadiumBorder(
-                        side: BorderSide(color: teal.withValues(alpha: 0.32)),
-                      ),
-                    ),
-                    child: Text(forDuoBoard && !confirmTasteStart
-                            ? MaterialLocalizations.of(ctx).okButtonLabel
-                            : copy['start']!,
-                        style: const TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w600)),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                // 작은 글씨 한 줄 — 별도 확인 단계 없이(2026-12-10 실장님).
-                if (!forDuoBoard || confirmTasteStart) Text(
-                  copy['consent']!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      color: Color(0xFF7D818C), fontSize: 11.5, height: 1.4),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildWelcomeLoginAction() {
-    final copy = IntroWelcomePageCopy.forSystemLocale();
-    return TextButton(
-      onPressed: _openAuthScreen,
-      style: TextButton.styleFrom(
-        minimumSize: const Size.fromHeight(48),
-        foregroundColor: const Color(0xFFB7BAC3),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            copy['loginOrJoin']!,
-            style: const TextStyle(
-              fontSize: 14.5,
-              fontWeight: FontWeight.w500,
-              letterSpacing: -0.15,
-            ),
-          ),
-          const SizedBox(height: 7),
-          Container(
-            width: 58,
-            height: 1.5,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF43CCBD), Color(0xFF7661EA)],
-              ),
-              borderRadius: BorderRadius.circular(99),
-            ),
-          ),
-        ],
-      ),
+              )),
     );
   }
 
@@ -1413,14 +1060,12 @@ class _IntroMasterState extends State<IntroMaster>
           style: ElevatedButton.styleFrom(
             elevation: 0,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            backgroundColor: const Color(0xFF756BE8),
+            backgroundColor: Sv.purple,
             foregroundColor: const Color(0xFFF9F9FB),
-            disabledBackgroundColor: const Color(
-              0xFF756BE8,
-            ).withValues(alpha: 0.45),
-            disabledForegroundColor: Colors.white54,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
+            disabledBackgroundColor: Sv.line,
+            disabledForegroundColor: Sv.muted,
+            shape: const RoundedRectangleBorder(
+              borderRadius: Sv.actionRadius,
             ),
             textStyle: const TextStyle(
               fontSize: 16,
@@ -1458,9 +1103,9 @@ class _IntroMasterState extends State<IntroMaster>
           onPressed: onPressed,
           style: OutlinedButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            foregroundColor: const Color(0xFFD9DAE1),
+            foregroundColor: Sv.muted,
             side: BorderSide(
-              color: const Color(0xFF756BE8).withValues(alpha: 0.72),
+              color: Sv.purple.withValues(alpha: 0.72),
               width: 1.15,
             ),
             shape: RoundedRectangleBorder(
@@ -1494,68 +1139,20 @@ class _IntroMasterState extends State<IntroMaster>
     required String title,
     required String description,
   }) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 28,
-          height: 28,
-          decoration: BoxDecoration(
-            color: const Color(0xFF756BE8).withValues(alpha: 0.17),
-            borderRadius: BorderRadius.circular(9),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            '$number',
-            style: const TextStyle(
-              color: Color(0xFFC7C2FF),
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  color: Color(0xFFF5F6F8),
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w800,
-                  height: 1.3,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                description,
-                style: const TextStyle(
-                  color: Color(0xFFAAADB7),
-                  fontSize: 13.5,
-                  height: 1.5,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
+    return SvGuideDisclosure(title: '$number. $title', detail: description);
   }
 
   Widget _buildWelcomeView(BuildContext context) {
     return Container(
       width: widget.width,
       height: widget.height,
-      color: const Color(0xFF121212),
+      color: Sv.canvas,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         resizeToAvoidBottomInset: false,
         body: Stack(
           fit: StackFit.expand,
           children: [
-            const _IntroAmbientBackground(),
             if (isLoading || _checkingEntryStatus)
               const SafeArea(
                 child: Center(
@@ -1621,11 +1218,11 @@ class _IntroMasterState extends State<IntroMaster>
         behavior: HitTestBehavior.opaque,
         onTap: () => Navigator.pop(dialogContext, true),
         child: AlertDialog(
-          backgroundColor: const Color(0xFF1E1E22),
+          backgroundColor: Colors.white,
           title: Text(
             notice.title,
             style: const TextStyle(
-              color: Colors.white,
+              color: Sv.ink,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -1637,7 +1234,7 @@ class _IntroMasterState extends State<IntroMaster>
                 Text(
                   notice.body,
                   style: const TextStyle(
-                    color: Color(0xFFCFD2DA),
+                    color: Sv.muted,
                     height: 1.55,
                   ),
                 ),
@@ -1724,7 +1321,7 @@ class _IntroMasterState extends State<IntroMaster>
       child: Text(
         hint,
         style: const TextStyle(
-          color: Color(0xFF777780),
+          color: Sv.muted,
           fontSize: 11.5,
           letterSpacing: 0.2,
         ),
@@ -1732,53 +1329,6 @@ class _IntroMasterState extends State<IntroMaster>
     );
   }
 
-  Widget _buildHtmlWelcomeHeader() {
-    return SizedBox(
-      height: 94,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(
-            left: 0,
-            right: 0,
-            top: 18,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _buildWelcomeWaveMark(),
-                const SizedBox(width: 15),
-                Text(
-                  'StealthVox',
-                  maxLines: 1,
-                  textScaler: _cappedScaler(context, 1.0),
-                  style: const TextStyle(
-                    color: Color(0xFFF7F7F8),
-                    fontSize: 34,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -2.3,
-                    height: 1,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // 📣 [AD] 인트로 AD 배지는 숨긴다(2026-11-10 실장님). 되살리려면
-          //   아래 값을 true로 둔다 — 배지 코드는 그대로 남아 있다.
-          if (kShowIntroAdBadge)
-            Positioned(
-              // 배지는 그대로 보이지만 터치 박스가 166×59로 커졌다. 중심점이
-              // 예전 126×27 배지와 같도록 위치를 절반 차이만큼 보정한다.
-              right: -37,
-              top: -13,
-              child: _buildAnimatedDuoSnapshotBadge(),
-            ),
-        ],
-      ),
-    );
-  }
-
-  /// 앱이 지원하는 대화 언어(14개, 2줄). 첫 화면의 메시지를 먼저 읽을 수 있도록
-  /// 주요 행동 버튼 아래, 페이지 안내 바로 위에 둔다.
   Widget _buildLanguageFlagCluster() {
     return Semantics(
       label: 'Supported languages',
@@ -1804,10 +1354,10 @@ class _IntroMasterState extends State<IntroMaster>
                       height: 30,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1B1E27),
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.11),
+                          color: Sv.ink.withValues(alpha: 0.11),
                         ),
                         boxShadow: [
                           BoxShadow(
@@ -1835,8 +1385,7 @@ class _IntroMasterState extends State<IntroMaster>
     );
   }
 
-  /// ❓ 첫 화면 아래로 이어지는 FAQ. 팝업이 아니라 **펼쳐 둔 글**이다 —
-  /// 처음 온 사람이 스크롤만으로 끝까지 읽는다(실장님, 2026-10-25).
+  /// FAQ questions are collapsed until the user taps.
   /// 안내 카드(`_buildUsageGuideSection`)와 같은 바탕을 쓴다.
   Widget _buildIntroFaqSection() {
     final copy = IntroFaqCopy.forSystemLocale();
@@ -1844,9 +1393,9 @@ class _IntroMasterState extends State<IntroMaster>
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(18, 20, 18, 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF17191F),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+        border: Border.all(color: Sv.ink.withValues(alpha: 0.07)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1855,7 +1404,7 @@ class _IntroMasterState extends State<IntroMaster>
             children: [
               ShaderMask(
                 shaderCallback: (rect) => const LinearGradient(
-                  colors: [Color(0xFF45CDBD), Color(0xFF765EEB)],
+                  colors: [Sv.purple, Sv.purple],
                 ).createShader(rect),
                 blendMode: BlendMode.srcIn,
                 child: const Icon(
@@ -1869,7 +1418,7 @@ class _IntroMasterState extends State<IntroMaster>
                 child: Text(
                   copy.title,
                   style: const TextStyle(
-                    color: Color(0xFFF7F8FA),
+                    color: Sv.ink,
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.3,
@@ -1879,40 +1428,8 @@ class _IntroMasterState extends State<IntroMaster>
             ],
           ),
           const SizedBox(height: 6),
-          for (int i = 0; i < copy.items.length; i++) ...[
-            if (i > 0)
-              Divider(
-                height: 1,
-                thickness: 1,
-                color: Colors.white.withValues(alpha: 0.06),
-              ),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    copy.items[i][0],
-                    style: const TextStyle(
-                      color: Color(0xFFE6E7EA),
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      height: 1.35,
-                    ),
-                  ),
-                  const SizedBox(height: 7),
-                  Text(
-                    copy.items[i][1],
-                    style: const TextStyle(
-                      color: Color(0xFFB8BBC6),
-                      fontSize: 13.5,
-                      height: 1.6,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+          for (final item in copy.items)
+            SvGuideDisclosure(title: item[0], detail: item[1]),
         ],
       ),
     );
@@ -1928,7 +1445,7 @@ class _IntroMasterState extends State<IntroMaster>
           width: 30,
           height: 34,
           child: CustomPaint(
-            painter: _IntroFlowWavePainter(
+            painter: SvWavePainter(
               progress: _welcomeMotionController.value,
             ),
           ),
@@ -2065,7 +1582,7 @@ class _IntroMasterState extends State<IntroMaster>
                 width: promo ? 142 : 126,
                 height: 27,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF7661EA),
+                  color: Sv.purple,
                   borderRadius: BorderRadius.circular(5),
                 ),
                 child: Center(
@@ -2089,220 +1606,29 @@ class _IntroMasterState extends State<IntroMaster>
     );
   }
 
-  Widget _buildHtmlSoundOrb(double size) {
-    final coreSize = size * 0.60;
-    return AnimatedBuilder(
-      animation: _welcomeMotionController,
-      builder: (context, child) {
-        final phase = _welcomeMotionController.value * math.pi * 2;
-        final pulse = 1 + math.sin(phase) * 0.025;
-        return Transform.translate(
-          offset: Offset(0, math.sin(phase) * 5),
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Positioned.fill(
-                  child: CustomPaint(
-                    painter: _IntroOrbitPainter(
-                      progress: _welcomeMotionController.value,
-                    ),
-                  ),
-                ),
-                Transform.scale(
-                  scale: pulse,
-                  child: Container(
-                    width: coreSize,
-                    height: coreSize,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        center: const Alignment(-0.25, -0.25),
-                        radius: 0.95,
-                        colors: [
-                          const Color(0xFF45CDBD).withValues(alpha: 0.32),
-                          const Color(0xFF765EEB).withValues(alpha: 0.17),
-                          const Color(0xFF1F1F1F),
-                        ],
-                        stops: const [0, 0.56, 1],
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(
-                            0xFF45CDBD,
-                          ).withValues(alpha: 0.14),
-                          blurRadius: 52,
-                          spreadRadius: 4,
-                        ),
-                      ],
-                    ),
-                    child: Center(
-                      child: _buildAnimatedOrbBars(
-                        phase: phase,
-                        height: coreSize * 0.36,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildAnimatedOrbBars({
-    required double phase,
-    required double height,
-  }) {
-    const colors = <Color>[
-      Color(0xFF45CDBD),
-      Color(0xFF62D8C9),
-      Color(0xFF765EEB),
-      Color(0xFF76F7E6),
-      Color(0xFF67E9D9),
-    ];
-    const factors = <double>[0.50, 0.84, 0.62, 0.98, 0.40];
-    return SizedBox(
-      height: height,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: List.generate(colors.length, (index) {
-          final movement =
-              0.84 + math.sin(phase * (1.1 + index * 0.09) + index) * 0.16;
-          return Container(
-            width: 6,
-            height: height * factors[index] * movement,
-            margin: const EdgeInsets.symmetric(horizontal: 3),
-            decoration: BoxDecoration(
-              color: colors[index],
-              borderRadius: BorderRadius.circular(99),
-              boxShadow: [
-                BoxShadow(
-                  color: colors[index].withValues(alpha: 0.28),
-                  blurRadius: 9,
-                ),
-              ],
-            ),
-          );
-        }),
-      ),
-    );
-  }
-
-  Widget _buildWelcomeStoryPage() {
-    final copy = IntroWelcomePageCopy.forSystemLocale();
-    return LayoutBuilder(
-      key: const ValueKey('welcome-story'),
-      builder: (context, constraints) {
-        final compact = constraints.maxHeight < 720;
-        final veryCompact = constraints.maxHeight < 620;
-        final headlineSize = constraints.maxWidth < 350 ? 24.0 : 28.0;
-        final headlineScaler = _cappedScaler(context, 1.15);
-
-        // 📜 첫 화면은 지금처럼 화면 높이를 채우고, FAQ와 국기는 그 아래로
-        //   이어 스크롤해 본다. 첫 화면을 화면보다 조금 짧게 잡아 FAQ 머리가
-        //   바닥에 살짝 보이게 한다 — 아래에 더 있다는 표시다.
-        return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(20, 0, 20, compact ? 12 : 18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: constraints.maxHeight - (compact ? 56 : 72),
-                ),
-                child: IntrinsicHeight(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _buildHtmlWelcomeHeader(),
-                      SizedBox(height: veryCompact ? 8 : 18),
-                      Center(child: _buildWelcomeTagline()),
-                      SizedBox(height: compact ? 18 : 28),
-                      Text.rich(
-                        TextSpan(
-                          text: copy['headlineBefore'],
-                          children: [
-                            TextSpan(
-                              text: copy['headlineAccent'],
-                              style: const TextStyle(color: Color(0xFF70DFD0)),
-                            ),
-                          ],
-                        ),
-                        textScaler: headlineScaler,
-                        style: TextStyle(
-                          fontFamily: 'Inter Tight',
-                          color: const Color(0xFFF7F8FA),
-                          fontSize: headlineSize,
-                          fontWeight: FontWeight.w800,
-                          height: 1.22,
-                          letterSpacing: -0.6,
-                        ),
-                      ),
-                      SizedBox(height: compact ? 12 : 18),
-                      for (final (icon, key) in const [
-                        (Icons.chat_bubble_outline_rounded, 'storyTalk'),
-                        (Icons.auto_stories_outlined, 'storyMaterial'),
-                        (Icons.record_voice_over_outlined, 'storyPractice'),
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 5),
-                          child: Row(
-                            children: [
-                              Icon(icon,
-                                  size: 19, color: const Color(0xFFC4ADFF)),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  copy[key]!,
-                                  style: const TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontSize: 15,
-                                    height: 1.45,
-                                    color: Color(0xFFE0DFE8),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      SizedBox(height: compact ? 16 : 24),
-                      const Spacer(flex: 5),
-                      if (_kShowStudyTrialButton) ...[
-                        _buildWelcomeStudyTrialAction(),
-                        const SizedBox(height: 10),
-                      ],
-                      // 🍬 [TASTE] 맛보기는 로그인 버튼 위(2026-12-10 실장님).
-                      //   '가입 즉시 1시간' 작은 글씨는 이날 지웠다.
-                      _buildWelcomeTasteAction(),
-                      const SizedBox(height: 10),
-                      // 로그인/가입은 아래 버튼(구 Duo 초대 자리)이 맡는다.
-                      _buildWelcomeDuoAction(),
-                      SizedBox(height: compact ? 4 : 8),
-                      const Spacer(flex: 2),
-                      Center(child: _buildPageIndicator(0, tealActive: true)),
-                      const Spacer(flex: 2),
-                      _buildWelcomePageFooter(copy['swipeContinue']!),
-                      SizedBox(height: compact ? 14 : 18),
-                    ],
-                  ),
-                ),
-              ),
-              _buildIntroFaqSection(),
-              const SizedBox(height: 28),
-              _buildLanguageFlagCluster(),
-              SizedBox(height: compact ? 6 : 10),
-            ],
-          ),
-        );
-      },
-    );
-  }
+  Widget _buildWelcomeStoryPage() => SvWelcome(
+        key: const ValueKey('welcome-story'),
+        mark: _buildWelcomeWaveMark(),
+        links: _buildWelcomeTagline(),
+        onGuide: _goToGuidePage,
+        onStart: _onTasteTap,
+        busy: _startingTaste,
+        onLogin: _openAuthScreen,
+        badge: kShowIntroAdBadge ? _buildAnimatedDuoSnapshotBadge() : null,
+        trial: _kShowStudyTrialButton
+            ? SvAction(
+                IntroWelcomePageCopy.forSystemLocale()['studyTrial']!,
+                onPressed: _onStudyTrialTap,
+                busy: _startingStudyTrial,
+                secondary: true,
+              )
+            : null,
+        after: Column(children: [
+          _buildIntroFaqSection(),
+          Sv.gap,
+          _buildLanguageFlagCluster()
+        ]),
+      );
 
   Widget _buildWelcomeGuidePage() {
     final copy = DuoBoardGuidePageCopy.forSystemLocale();
@@ -2332,8 +1658,8 @@ class _IntroMasterState extends State<IntroMaster>
                         onPressed: _goBackToStory,
                         tooltip: copy['back'],
                         style: IconButton.styleFrom(
-                          foregroundColor: const Color(0xFFE6E7EA),
-                          backgroundColor: Colors.white.withValues(
+                          foregroundColor: Sv.ink,
+                          backgroundColor: Sv.ink.withValues(
                             alpha: 0.045,
                           ),
                           minimumSize: const Size(48, 48),
@@ -2347,7 +1673,7 @@ class _IntroMasterState extends State<IntroMaster>
                         onPressed: _openAuthScreen,
                         style: TextButton.styleFrom(
                           minimumSize: const Size(48, 48),
-                          foregroundColor: const Color(0xFFBFC1C9),
+                          foregroundColor: Sv.muted,
                         ),
                         child: Text(
                           copy['login']!,
@@ -2363,7 +1689,7 @@ class _IntroMasterState extends State<IntroMaster>
                   Text(
                     copy['headline']!,
                     style: const TextStyle(
-                      color: Color(0xFFF7F8FA),
+                      color: Sv.ink,
                       fontSize: 30,
                       fontWeight: FontWeight.w800,
                       height: 1.2,
@@ -2396,7 +1722,7 @@ class _IntroMasterState extends State<IntroMaster>
                     copy['phoneSetup']!,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
-                      color: Color(0xFF9297A5),
+                      color: Sv.muted,
                       fontSize: 11.5,
                       height: 1.45,
                     ),
@@ -2405,8 +1731,7 @@ class _IntroMasterState extends State<IntroMaster>
                   Text(
                     copy['microphone']!,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        color: Color(0xFF737680), fontSize: 11.5),
+                    style: const TextStyle(color: Sv.muted, fontSize: 11.5),
                   ),
                   const SizedBox(height: 10),
                   _buildWelcomePageFooter(copy['swipeBack']!),
@@ -2426,9 +1751,9 @@ class _IntroMasterState extends State<IntroMaster>
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
       decoration: BoxDecoration(
-        color: const Color(0xFF17191F),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+        border: Border.all(color: Sv.ink.withValues(alpha: 0.07)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -2439,19 +1764,16 @@ class _IntroMasterState extends State<IntroMaster>
             title: copy['step1Title']!,
             description: copy['step1Body']!,
           ),
-          const SizedBox(height: 16),
           _buildGuideStep(
             number: 2,
             title: copy['step2Title']!,
             description: copy['step2Body']!,
           ),
-          const SizedBox(height: 16),
           _buildGuideStep(
             number: 3,
             title: copy['step3Title']!,
             description: copy['step3Body']!,
           ),
-          const SizedBox(height: 16),
           _buildGuideStep(
             number: 4,
             title: copy['step4Title']!,
@@ -2468,34 +1790,14 @@ class _IntroMasterState extends State<IntroMaster>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              if (!_requiresAuthOnlyIntro)
-                IconButton(
-                  onPressed: () => setState(() {
-                    _currentScreen = IntroScreen.welcome;
-                    _showEmailForm = false;
-                  }),
-                  tooltip: 'Back',
-                  style: IconButton.styleFrom(
-                    foregroundColor: const Color(0xFFE6E7EA),
-                    backgroundColor: Colors.white.withValues(alpha: 0.045),
-                    minimumSize: const Size(48, 48),
-                  ),
-                  icon: const Icon(Icons.arrow_back_rounded, size: 21),
-                )
-              else
-                const SizedBox(width: 44, height: 44),
-              const Spacer(),
-              // 양옆 Spacer가 남는 폭을 다 가져가지 않도록 워드마크에 자리를
-              // 준다. Flexible이 없으면 워드마크가 자기 크기를 고집해 Row가
-              // 넘친다 — 화면 우상단 노란 빗금이 그 자국이었다.
-              Flexible(child: _buildBrandMark(compact: true)),
-              const Spacer(),
-              const SizedBox(width: 44, height: 44),
-            ],
-          ),
-          const SizedBox(height: 38),
+          SvNav('StealthVox',
+              onBack: _requiresAuthOnlyIntro
+                  ? null
+                  : () => setState(() {
+                        _currentScreen = IntroScreen.welcome;
+                        _showEmailForm = false;
+                      })),
+          Sv.gap,
           ..._buildAuthHeader(),
           const SizedBox(height: 26),
           ..._buildProviderButtons(),
@@ -2518,22 +1820,16 @@ class _IntroMasterState extends State<IntroMaster>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: IconButton(
-              onPressed: _accountDiscoveryBusyProvider.isNotEmpty
+          SvNav('StealthVox',
+              onBack: _accountDiscoveryBusyProvider.isNotEmpty
                   ? null
-                  : () => setState(() => _currentScreen = IntroScreen.auth),
-              icon: const Icon(Icons.arrow_back, color: Colors.white),
-              tooltip: 'Back',
-            ),
-          ),
-          const SizedBox(height: 12),
+                  : () => setState(() => _currentScreen = IntroScreen.auth)),
+          Sv.gap,
           const Text(
             'Find My Account',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: Colors.white,
+              color: Sv.ink,
               fontSize: 22,
               fontWeight: FontWeight.w800,
               height: 1.32,
@@ -2544,7 +1840,7 @@ class _IntroMasterState extends State<IntroMaster>
             'Check each login method you may have used. Accounts and their data are kept separate.',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: Color(0xFFB7B7C2),
+              color: Sv.muted,
               fontSize: 13,
               height: 1.55,
             ),
@@ -2568,7 +1864,7 @@ class _IntroMasterState extends State<IntroMaster>
             provider: 'kakao',
             label: 'Check Kakao Account',
             backgroundColor: const Color(0xFFFEE500),
-            foregroundColor: const Color(0xFF191919),
+            foregroundColor: Sv.ink,
             icon: Image.asset(
               'assets/images/kakao_logo.png',
               width: 20,
@@ -2592,7 +1888,7 @@ class _IntroMasterState extends State<IntroMaster>
               _accountDiscoveryMessage,
               textAlign: TextAlign.center,
               style: const TextStyle(
-                color: Color(0xFFD7D7DE),
+                color: Sv.ink,
                 fontSize: 13,
                 height: 1.45,
               ),
@@ -2604,7 +1900,7 @@ class _IntroMasterState extends State<IntroMaster>
               const Text(
                 'Multiple accounts found. Their time and learning history cannot be combined. Choose one account.',
                 style: TextStyle(
-                  color: Color(0xFFB7B7C2),
+                  color: Sv.muted,
                   fontSize: 13,
                   height: 1.45,
                 ),
@@ -2621,8 +1917,8 @@ class _IntroMasterState extends State<IntroMaster>
             icon: const Icon(Icons.person_add_alt_1, size: 18),
             label: const Text('Create New Account'),
             style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.white,
-              side: BorderSide(color: Colors.white.withValues(alpha: 0.22)),
+              foregroundColor: Sv.ink,
+              side: BorderSide(color: Sv.ink.withValues(alpha: 0.22)),
               padding: const EdgeInsets.symmetric(vertical: 13),
             ),
           ),
@@ -2634,7 +1930,7 @@ class _IntroMasterState extends State<IntroMaster>
             icon: const Icon(Icons.support_agent, size: 18),
             label: const Text('Contact Support'),
             style: TextButton.styleFrom(
-              foregroundColor: const Color(0xFFB9D7FF),
+              foregroundColor: Sv.purple,
             ),
           ),
         ],
@@ -2647,8 +1943,8 @@ class _IntroMasterState extends State<IntroMaster>
     required String label,
     required Widget icon,
     required VoidCallback onTap,
-    Color backgroundColor = const Color(0xFF33333A),
-    Color foregroundColor = Colors.white,
+    Color backgroundColor = Sv.lavender,
+    Color foregroundColor = Sv.ink,
   }) {
     final busy = _accountDiscoveryBusyProvider == provider;
     return ConstrainedBox(
@@ -2691,10 +1987,10 @@ class _IntroMasterState extends State<IntroMaster>
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF1F242A),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: const Color(0xFF4A90D9).withValues(alpha: 0.34),
+          color: Sv.purple.withValues(alpha: 0.34),
         ),
       ),
       child: Column(
@@ -2703,7 +1999,7 @@ class _IntroMasterState extends State<IntroMaster>
           Text(
             account.providerLabel,
             style: const TextStyle(
-              color: Colors.white,
+              color: Sv.ink,
               fontSize: 16,
               fontWeight: FontWeight.w800,
             ),
@@ -2713,13 +2009,13 @@ class _IntroMasterState extends State<IntroMaster>
             account.maskedIdentifier.isEmpty
                 ? 'Verified Account'
                 : account.maskedIdentifier,
-            style: const TextStyle(color: Color(0xFFD7D7DE), fontSize: 13),
+            style: const TextStyle(color: Sv.ink, fontSize: 13),
           ),
           const SizedBox(height: 10),
           Text(
             'Time left: $minutes min\nLearning history: ${account.historyCount}\nLast used: $lastUsed',
             style: const TextStyle(
-              color: Color(0xFFB7B7C2),
+              color: Sv.muted,
               fontSize: 13,
               height: 1.55,
             ),
@@ -2729,7 +2025,7 @@ class _IntroMasterState extends State<IntroMaster>
             const Text(
               'Waiting for Parental Consent',
               style: TextStyle(
-                color: Color(0xFFFFD166),
+                color: Sv.warning,
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
               ),
@@ -2748,7 +2044,7 @@ class _IntroMasterState extends State<IntroMaster>
                   ? null
                   : () => _continueWithDiscoveredAccount(account),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF4A90D9),
+                backgroundColor: Sv.purple,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
@@ -2850,12 +2146,12 @@ class _IntroMasterState extends State<IntroMaster>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: const Color(0xFF161616),
+        backgroundColor: Sv.canvas,
         title: const Text('Create a New Account?',
-            style: TextStyle(color: Colors.white)),
+            style: TextStyle(color: Sv.ink)),
         content: const Text(
           'Time and learning history from your previous account will not transfer. Sign up with this login method?',
-          style: TextStyle(color: Colors.white70, height: 1.45),
+          style: TextStyle(color: Sv.muted, height: 1.45),
         ),
         actions: [
           TextButton(
@@ -2909,31 +2205,27 @@ class _IntroMasterState extends State<IntroMaster>
     required String title,
     required String description,
   }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(
-            color: Color(0xFFF7F8FA),
-            fontSize: 28,
-            fontWeight: FontWeight.w800,
-            height: 1.2,
-            letterSpacing: -0.8,
-          ),
-        ),
-        // 질문과 안내문이 붙어 보이지 않도록 제목 아래 간격을 둔다.
-        const SizedBox(height: 20),
-        Text(
-          description,
-          style: const TextStyle(
-            color: Color(0xFFA7ABB5),
-            fontSize: 14,
-            height: 1.5,
-          ),
-        ),
-      ],
-    );
+    return SvPanel(
+        color: Sv.lavender,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: Sv.title,
+            ),
+            // 질문과 안내문이 붙어 보이지 않도록 제목 아래 간격을 둔다.
+            const SizedBox(height: 8),
+            Text(
+              description,
+              style: const TextStyle(
+                color: Sv.muted,
+                fontSize: 14,
+                height: 1.5,
+              ),
+            ),
+          ],
+        ));
   }
 
   Widget _providerButton(String provider) {
@@ -2950,7 +2242,7 @@ class _IntroMasterState extends State<IntroMaster>
       case 'kakao':
         label = OriginSurfaceCopy.forSystemLocale()['continueKakao'];
         backgroundColor = const Color(0xFFFEE500);
-        foregroundColor = const Color(0xFF191919);
+        foregroundColor = Sv.ink;
         icon = Image.asset(
           'assets/images/kakao_logo.png',
           width: 20,
@@ -2958,7 +2250,7 @@ class _IntroMasterState extends State<IntroMaster>
           errorBuilder: (_, __, ___) => const Icon(
             Icons.chat_bubble_rounded,
             size: 20,
-            color: Color(0xFF191919),
+            color: Sv.ink,
           ),
         );
         onTap = () => _handleUnifiedAuth(
@@ -2968,9 +2260,9 @@ class _IntroMasterState extends State<IntroMaster>
         break;
       case 'google':
         label = OriginSurfaceCopy.forSystemLocale()['continueGoogle'];
-        backgroundColor = const Color(0xFFF7F7F8);
-        foregroundColor = const Color(0xFF17181B);
-        border = Border.all(color: Colors.white.withValues(alpha: 0.12));
+        backgroundColor = Colors.white;
+        foregroundColor = Sv.ink;
+        border = Border.all(color: Sv.ink.withValues(alpha: 0.12));
         icon = Image.asset(
           'assets/images/google_logo.png',
           width: 20,
@@ -2990,13 +2282,13 @@ class _IntroMasterState extends State<IntroMaster>
         label = _showEmailForm
             ? OriginSurfaceCopy.forSystemLocale()['cancel']
             : OriginSurfaceCopy.forSystemLocale()['continueEmail'];
-        backgroundColor = const Color(0xFF24262D);
-        foregroundColor = const Color(0xFFF2F3F6);
-        border = Border.all(color: Colors.white.withValues(alpha: 0.08));
+        backgroundColor = Colors.white;
+        foregroundColor = Sv.ink;
+        border = Border.all(color: Sv.ink.withValues(alpha: 0.08));
         icon = const Icon(
           Icons.email_outlined,
           size: 20,
-          color: Color(0xFFC4C6CE),
+          color: Sv.muted,
         );
         onTap = () => setState(() => _showEmailForm = !_showEmailForm);
         break;
@@ -3017,7 +2309,7 @@ class _IntroMasterState extends State<IntroMaster>
               color: backgroundColor,
               borderRadius: BorderRadius.circular(16),
               border: isRecent && provider != 'kakao'
-                  ? Border.all(color: const Color(0xFF8B82F5), width: 1.3)
+                  ? Border.all(color: Sv.purple, width: 1.3)
                   : border,
             ),
             // 높이를 56으로 못 박으면 배율이 큰 기기에서 라벨이 한 줄에
@@ -3061,7 +2353,7 @@ class _IntroMasterState extends State<IntroMaster>
                         decoration: BoxDecoration(
                           color: provider == 'kakao'
                               ? Colors.black.withValues(alpha: 0.08)
-                              : const Color(0xFF756BE8).withValues(alpha: 0.12),
+                              : Sv.purple.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(99),
                         ),
                         child: Text(
@@ -3069,7 +2361,7 @@ class _IntroMasterState extends State<IntroMaster>
                           style: TextStyle(
                             color: provider == 'kakao'
                                 ? const Color(0xFF3B3B36)
-                                : const Color(0xFFB9B4FF),
+                                : Sv.purple,
                             fontSize: 10.5,
                             fontWeight: FontWeight.w800,
                           ),
@@ -3196,13 +2488,7 @@ class _IntroMasterState extends State<IntroMaster>
     return Container(
       width: widget.width,
       height: widget.height,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF0C0D12), Color(0xFF050608), Color(0xFF030405)],
-        ),
-      ),
+      color: Sv.canvas,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         resizeToAvoidBottomInset: true,
@@ -3242,16 +2528,16 @@ class _IntroMasterState extends State<IntroMaster>
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF15171D),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.075)),
+        border: Border.all(color: Sv.ink.withValues(alpha: 0.075)),
       ),
       child: Column(
         children: [
           Container(
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.22),
+              color: Sv.canvas,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
@@ -3294,7 +2580,7 @@ class _IntroMasterState extends State<IntroMaster>
               onPressed: isLoading ? null : _handleAuth,
               style: ElevatedButton.styleFrom(
                 elevation: 0,
-                backgroundColor: const Color(0xFF756BE8),
+                backgroundColor: Sv.purple,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
@@ -3313,7 +2599,7 @@ class _IntroMasterState extends State<IntroMaster>
             TextButton(
               onPressed: _resetPassword,
               style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFF9FA2AC),
+                foregroundColor: Sv.muted,
                 minimumSize: const Size.fromHeight(48),
               ),
               child: const Text(
@@ -3329,13 +2615,13 @@ class _IntroMasterState extends State<IntroMaster>
 
   Widget _buildTermsInlineText() {
     const baseStyle = TextStyle(
-      color: Color(0xFF8A8A94),
+      color: Sv.muted,
       fontSize: 11.5,
       height: 1.4,
     );
     final linkStyle = baseStyle.copyWith(
       decoration: TextDecoration.underline,
-      color: const Color(0xFFAAAAAA),
+      color: Sv.muted,
     );
 
     return Padding(
@@ -3547,15 +2833,15 @@ class _IntroMasterState extends State<IntroMaster>
         return StatefulBuilder(
           builder: (dialogContext, setDialogState) {
             return AlertDialog(
-              backgroundColor: const Color(0xFF161616),
+              backgroundColor: Sv.canvas,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
-                side: const BorderSide(color: Color(0xFF2A3A36), width: 1),
+                side: const BorderSide(color: Sv.mint, width: 1),
               ),
               title: Text(
                 'What year were you born?',
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: Sv.ink,
                   fontWeight: FontWeight.bold,
                   fontSize: 18,
                 ),
@@ -3568,7 +2854,7 @@ class _IntroMasterState extends State<IntroMaster>
                       'This is required to verify your age.\nYou must be 14 or older to use StealthVox.',
                       textAlign: TextAlign.center,
                       style: const TextStyle(
-                        color: Colors.white70,
+                        color: Sv.muted,
                         fontSize: 13,
                         height: 1.5,
                       ),
@@ -3594,9 +2880,8 @@ class _IntroMasterState extends State<IntroMaster>
                               child: Text(
                                 '$year',
                                 style: TextStyle(
-                                  color: year == selectedYear
-                                      ? Colors.white
-                                      : Colors.white38,
+                                  color:
+                                      year == selectedYear ? Sv.ink : Sv.muted,
                                   fontSize: year == selectedYear ? 20 : 16,
                                   fontWeight: year == selectedYear
                                       ? FontWeight.bold
@@ -3622,7 +2907,7 @@ class _IntroMasterState extends State<IntroMaster>
                   ),
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF4A90D9),
+                      backgroundColor: Sv.purple,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -3664,17 +2949,15 @@ class _IntroMasterState extends State<IntroMaster>
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: const Color(0xFF161616),
+        backgroundColor: Sv.canvas,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: Color(0xFF2A3A36), width: 1),
+          side: const BorderSide(color: Sv.mint, width: 1),
         ),
         title: Text(
-          underAge
-              ? 'You must be 14 or older'
-              : 'Age verification is required',
+          underAge ? 'You must be 14 or older' : 'Age verification is required',
           style: const TextStyle(
-            color: Colors.white,
+            color: Sv.ink,
             fontWeight: FontWeight.bold,
             fontSize: 18,
           ),
@@ -3684,7 +2967,7 @@ class _IntroMasterState extends State<IntroMaster>
               ? 'StealthVox is available to users aged 14 and older.\nYou will return to the login page.'
               : 'Selecting your birth year is required to verify your age.\n\nStealthVox is available to users aged 14 and older.\nYou will return to the login page.',
           style: const TextStyle(
-            color: Colors.white70,
+            color: Sv.muted,
             fontSize: 14,
             height: 1.5,
           ),
@@ -3699,7 +2982,7 @@ class _IntroMasterState extends State<IntroMaster>
             ),
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF4A90D9),
+                backgroundColor: Sv.purple,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -3766,7 +3049,7 @@ class _IntroMasterState extends State<IntroMaster>
           duration: const Duration(milliseconds: 180),
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
-            color: active ? const Color(0xFF2A2D36) : Colors.transparent,
+            color: active ? Sv.purple : Colors.transparent,
             borderRadius: BorderRadius.circular(9),
           ),
           child: Text(
@@ -3774,7 +3057,7 @@ class _IntroMasterState extends State<IntroMaster>
             textAlign: TextAlign.center,
             style: TextStyle(
               fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-              color: active ? const Color(0xFFF3F4F6) : const Color(0xFF7E818B),
+              color: active ? Colors.white : Sv.muted,
               fontSize: 13.5,
             ),
           ),
@@ -3798,220 +3081,29 @@ class _IntroMasterState extends State<IntroMaster>
       focusNode: focusNode,
       textInputAction: textInputAction,
       onSubmitted: onSubmitted,
-      style: const TextStyle(color: Color(0xFFF2F3F5), fontSize: 14.5),
+      style: const TextStyle(color: Sv.ink, fontSize: 14.5),
       decoration: InputDecoration(
-        prefixIcon: Icon(icon, color: const Color(0xFF8F929C), size: 20),
+        prefixIcon: Icon(icon, color: Sv.muted, size: 20),
         hintText: hint,
-        hintStyle: const TextStyle(color: Color(0xFF6F727C), fontSize: 14),
+        hintStyle: const TextStyle(color: Sv.muted, fontSize: 14),
         filled: true,
-        fillColor: Colors.black.withValues(alpha: 0.24),
+        fillColor: Sv.canvas,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
           vertical: 15,
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(13),
-          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.07)),
+          borderSide: BorderSide(color: Sv.ink.withValues(alpha: 0.07)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(13),
-          borderSide: const BorderSide(color: Color(0xFF756BE8), width: 1.3),
+          borderSide: const BorderSide(color: Sv.purple, width: 1.3),
         ),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(13)),
       ),
     );
   }
-}
-
-class _IntroAmbientBackground extends StatelessWidget {
-  const _IntroAmbientBackground();
-
-  @override
-  Widget build(BuildContext context) {
-    return const IgnorePointer(
-      child: CustomPaint(
-        painter: _IntroAmbientPainter(),
-        child: SizedBox.expand(),
-      ),
-    );
-  }
-}
-
-class _IntroAmbientPainter extends CustomPainter {
-  const _IntroAmbientPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = const Color(0xFF121212),
-    );
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(-1.05, -1.05),
-          radius: 1.15,
-          colors: [
-            const Color(0xFF45CDBD).withValues(alpha: 0.075),
-            Colors.transparent,
-          ],
-        ).createShader(Offset.zero & size),
-    );
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(1.12, 1.05),
-          radius: 1.28,
-          colors: [
-            const Color(0xFF765EEB).withValues(alpha: 0.075),
-            Colors.transparent,
-          ],
-        ).createShader(Offset.zero & size),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _IntroAmbientPainter oldDelegate) => false;
-}
-
-/// 첨부된 네온 음파처럼 여러 개의 가는 선이 한 덩어리로 흐르는 파형.
-/// 중심에서 멀수록 진폭이 조금씩 달라져 입체적인 리본 결을 만든다.
-class _IntroFlowWavePainter extends CustomPainter {
-  const _IntroFlowWavePainter({required this.progress});
-
-  final double progress;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final phase = progress * math.pi * 2;
-    const strandCount = 15;
-    final gradient = const LinearGradient(
-      begin: Alignment.centerLeft,
-      end: Alignment.centerRight,
-      colors: [
-        Color(0xFF49E2D0),
-        Color(0xFF65D7E5),
-        Color(0xFF8970F4),
-        Color(0xFFB05BEE),
-      ],
-      stops: [0, 0.38, 0.7, 1],
-    ).createShader(rect);
-
-    // 한 겹의 흐린 빛을 먼저 깔아 작은 크기에서도 파형이 또렷하게 보인다.
-    final glowPath = _wavePath(size, phase, 0);
-    canvas.drawPath(
-      glowPath,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 5
-        ..strokeCap = StrokeCap.round
-        ..shader = gradient
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8)
-        ..color = Colors.white.withValues(alpha: 0.22),
-    );
-
-    for (var strand = 0; strand < strandCount; strand++) {
-      final normalized = strand / (strandCount - 1);
-      final offset = (normalized - 0.5) * 18;
-      canvas.drawPath(
-        _wavePath(size, phase, offset),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = strand == strandCount ~/ 2 ? 1.35 : 0.75
-          ..strokeCap = StrokeCap.round
-          ..shader = gradient
-          ..color = Colors.white.withValues(
-            alpha: 0.34 + (1 - (normalized - 0.5).abs() * 2) * 0.54,
-          ),
-      );
-    }
-  }
-
-  Path _wavePath(Size size, double phase, double strandOffset) {
-    final path = Path();
-    const samples = 72;
-    for (var index = 0; index <= samples; index++) {
-      final t = index / samples;
-      final x = t * size.width;
-      // 가장자리는 잔잔하고 가운데에서 크게 솟는 레퍼런스의 실루엣.
-      final envelope = math.pow(math.sin(t * math.pi), 1.35).toDouble();
-      final breathing = 0.92 + math.sin(phase + t * math.pi * 2) * 0.08;
-      final carrier = math.sin(t * math.pi * 3.7 + phase * 0.34);
-      final detail = math.sin(t * math.pi * 7.2 - phase * 0.22) * 0.18;
-      final strandShape = strandOffset *
-          envelope *
-          (0.44 + 0.56 * math.sin(t * math.pi * 2.15 + phase * 0.12));
-      final y = size.height / 2 +
-          (carrier + detail) * size.height * 0.29 * envelope * breathing +
-          strandShape;
-      if (index == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-    }
-    return path;
-  }
-
-  @override
-  bool shouldRepaint(covariant _IntroFlowWavePainter oldDelegate) =>
-      oldDelegate.progress != progress;
-}
-
-class _IntroOrbitPainter extends CustomPainter {
-  const _IntroOrbitPainter({required this.progress});
-
-  final double progress;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final outerRadius = size.shortestSide * 0.49;
-    final innerRadius = size.shortestSide * 0.43;
-    final outerPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..strokeCap = StrokeCap.round
-      ..color = const Color(0xFF45CDBD).withValues(alpha: 0.25);
-    final innerPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..color = const Color(0xFF765EEB).withValues(alpha: 0.32);
-
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.rotate(progress * math.pi * 2);
-    const dashCount = 54;
-    const gapRatio = 0.48;
-    const sweep = math.pi * 2 / dashCount;
-    final rect = Rect.fromCircle(center: Offset.zero, radius: outerRadius);
-    for (var index = 0; index < dashCount; index++) {
-      canvas.drawArc(rect, index * sweep, sweep * gapRatio, false, outerPaint);
-    }
-    canvas.restore();
-
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.rotate(-progress * math.pi * 2 * 0.72);
-    canvas.drawCircle(Offset.zero, innerRadius, innerPaint);
-    canvas.drawArc(
-      Rect.fromCircle(center: Offset.zero, radius: innerRadius),
-      0,
-      math.pi * 0.44,
-      false,
-      innerPaint
-        ..strokeWidth = 1.6
-        ..color = const Color(0xFF67E9D9).withValues(alpha: 0.42),
-    );
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _IntroOrbitPainter oldDelegate) =>
-      oldDelegate.progress != progress;
 }
 
 // ====================================================================

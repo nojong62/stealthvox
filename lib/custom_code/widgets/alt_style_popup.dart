@@ -6,6 +6,7 @@
 // 갈라진다. 생성 규칙은 `services/alt_style.dart`에 있다.
 // ════════════════════════════════════════════════════════════════════
 
+import '/custom_code/widgets/sv_design.dart';
 import 'package:flutter/material.dart';
 
 import '/app_state.dart';
@@ -14,8 +15,8 @@ import '/custom_code/services/origin_surface_localization.dart';
 import '/custom_code/services/ai_style.dart';
 import '/custom_code/services/alt_style.dart';
 
-const Color kAltStyleAccent = Color(0xFF38BDF8);
-const Color kAltStyleNameColor = Color(0xFFB46CFF);
+const Color kAltStyleAccent = Sv.purple;
+const Color kAltStyleNameColor = Sv.purple;
 
 /// 말풍선·카드 옆에 붙는 버튼.
 ///
@@ -82,7 +83,7 @@ void showAltStylePopup({
       behavior: HitTestBehavior.opaque,
       onTap: () => Navigator.of(dialogContext).pop(),
       child: Dialog(
-        backgroundColor: const Color(0xFF1E1E1E),
+        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
         // 문장이 길면 4개가 화면을 넘긴다. 높이를 화면의 75%로 묶고
@@ -128,7 +129,7 @@ void showAltStylePopup({
                     if (data.isEmpty)
                       Text(
                         copy['alternativesLoadFailed'],
-                        style: TextStyle(color: Colors.white70, fontSize: 14),
+                        style: TextStyle(color: Sv.muted, fontSize: 14),
                       )
                     else
                       Flexible(
@@ -157,7 +158,7 @@ void showAltStylePopup({
                                         Text(
                                           e.value,
                                           style: const TextStyle(
-                                            color: Colors.white,
+                                            color: Sv.ink,
                                             fontSize: 15,
                                             height: 1.35,
                                           ),
@@ -174,7 +175,7 @@ void showAltStylePopup({
                     Center(
                       child: Text(
                         copy['tapToClose'],
-                        style: TextStyle(color: Colors.white24, fontSize: 11),
+                        style: TextStyle(color: Sv.muted, fontSize: 11),
                       ),
                     ),
                   ],

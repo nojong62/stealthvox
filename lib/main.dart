@@ -1,3 +1,4 @@
+import '/custom_code/widgets/sv_design.dart';
 import 'dart:async';
 
 import 'package:provider/provider.dart';
@@ -298,32 +299,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: kSupportedSystemUiLocales,
-      theme: ThemeData(
-        brightness: Brightness.light,
-        useMaterial3: false,
-        // Keep every Material control finger-sized on phones. Individual
-        // icons may be visually small, but their hit target stays at least 48dp.
-        materialTapTargetSize: MaterialTapTargetSize.padded,
-        iconButtonTheme: IconButtonThemeData(
-          style: IconButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            tapTargetSize: MaterialTapTargetSize.padded,
-            visualDensity: VisualDensity.standard,
-          ),
-        ),
-      ),
-      darkTheme: ThemeData(
-        brightness: Brightness.dark,
-        useMaterial3: false,
-        materialTapTargetSize: MaterialTapTargetSize.padded,
-        iconButtonTheme: IconButtonThemeData(
-          style: IconButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            tapTargetSize: MaterialTapTargetSize.padded,
-            visualDensity: VisualDensity.standard,
-          ),
-        ),
-      ),
+      theme: Sv.theme(),
+      darkTheme: Sv.theme(),
       themeMode: _themeMode,
       routerConfig: _router,
       builder: (context, child) {

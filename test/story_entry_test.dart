@@ -24,7 +24,12 @@ void main() {
           'storyPractice'
         ])
           key: intro[key]!,
-        for (final key in ['languagePurpose', 'spokenChoice', 'replyHint'])
+        for (final key in [
+          'languagePurpose',
+          'languagePurposeLines',
+          'spokenChoice',
+          'replyHint'
+        ])
           key: surface[key],
         'circleMenuSubtitle': talk['circleMenuSubtitle'],
       }.entries) {
@@ -34,6 +39,7 @@ void main() {
       }
       expect(surface['languageLabelOrigin'],
           isNot(surface['languageLabelLearning']));
+      expect(surface['languagePurposeLines'], contains('\n'));
       expect(surface['replyHint'], contains('Step 1'));
       expect(surface['replyHint'], contains('Step 2'));
       if (code == 'ko') {
@@ -54,8 +60,8 @@ void main() {
         File('lib/custom_code/widgets/$name.dart').readAsStringSync();
     final intro = widget('intro_master');
     for (final action in [
-      '_buildWelcomeTasteAction()',
-      '_buildWelcomeDuoAction()',
+      'onStart: _onTasteTap',
+      'onLogin: _openAuthScreen',
       '_buildWelcomeTagline()',
       '_buildIntroFaqSection()'
     ]) {
@@ -63,12 +69,20 @@ void main() {
           contains(action));
     }
     expect(intro, contains('IntroPronunciationLinks(key: _taglineKey)'));
-    expect(intro, contains('onTap: _startingTaste ? null : _onTasteTap'));
+    expect(intro, contains('busy: _startingTaste'));
+    final entry = widget('sv_entry');
+    expect(entry, contains('onPressed: onStart'));
+    expect(entry, contains('onPressed: onLogin'));
+    expect(entry, contains('onPressed: onGuide'));
     final lobby = widget('lobby_master');
     expect(lobby, contains('appState.chatLangRaw'));
+    final body = lobby.substring(lobby.indexOf('Widget _buildLobbyBody'));
+    expect(body.indexOf('_buildEnterButton()'),
+        lessThan(body.indexOf('_buildTimeLeftCard(appState, displayTime)')));
+    expect(body, contains("['languagePurposeLines']"));
     expect(lobby, contains('appState.targetLang = val!'));
     expect(lobby, contains('onPressed: _openAiSettingsSheet'));
-    expect(lobby, contains('onTap: () => _handleEnterRoom(context)'));
+    expect(lobby, contains('onPressed: () => _handleEnterRoom(context)'));
     final room = widget('stealth_room_master');
     expect(room, contains("await _enterCircleTalk('', userOpens: true)"));
     expect(room, contains('setState(() => _circleSetupOpen = true)'));

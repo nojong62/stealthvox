@@ -1,3 +1,6 @@
+import '/custom_code/widgets/sv_guide_disclosure.dart';
+import '/custom_code/widgets/sv_design.dart';
+import 'sv_entry.dart';
 // Automatic FlutterFlow imports
 import '/backend/backend.dart';
 import '/backend/schema/structs/index.dart';
@@ -18,7 +21,7 @@ import 'index.dart'; // Imports other custom widgets
 import '/auth/firebase_auth/auth_util.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart' hide Type;
-import 'package:google_fonts/google_fonts.dart';
+
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'dart:convert';
@@ -58,18 +61,15 @@ import '../services/other_chat_language.dart';
 //   0xFF3B82F6으로 열몇 군데 흩어져 있어서, 강조색 하나 바꾸려면 전부 찾아야
 //   했다. **여기 있는 건 색뿐이다 — 어떤 값도 상태가 아니다.**
 // ============================================================================
-const Color _kLobbyBgTop = Color(0xFF05070D);
-const Color _kLobbyBgMid = Color(0xFF0B1120);
-const Color _kLobbySurface = Color(0xFF12151D);
-const Color _kLobbySurfaceHi = Color(0xFF1A1F2A);
-const Color _kLobbyBorder = Color(0x14FFFFFF);
-const Color _kLobbyCyan = Color(0xFF22D3EE);
-const Color _kLobbyBlue = Color(0xFF3B82F6);
-const Color _kLobbyBlueLine = Color(0xFF60A5FA);
-const Color _kLobbyViolet = Color(0xFFA78BFA);
-const Color _kLobbyTextHi = Color(0xFFF1F5F9);
-const Color _kLobbyTextMid = Color(0xFF94A3B8);
-const Color _kLobbyTextLow = Color(0xFF64748B);
+const _kLobbySurface = Colors.white;
+const _kLobbySurfaceHi = Colors.white;
+const _kLobbyBorder = Sv.line;
+const _kLobbyCyan = Sv.teal;
+const _kLobbyBlue = Sv.purple;
+const _kLobbyBlueLine = Sv.purple;
+const _kLobbyTextHi = Sv.ink;
+const _kLobbyTextMid = Sv.muted;
+const _kLobbyTextLow = Sv.muted;
 const Color _kLobbyDanger = Color(0xFFFF453A);
 
 /// 넓은 화면(태블릿·웹)에서 본문이 끝없이 늘어나지 않게 잡는 상한.
@@ -162,7 +162,9 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
       devKey: 'SQUmDTB2VzuPjrJGiy5SSC',
       appId: 'com.aienglishpractice.stealthvox',
     );
-    if (!mounted || _routeToPendingDuoBoard() || await _routeToPendingDuoInvite()) return;
+    if (!mounted ||
+        _routeToPendingDuoBoard() ||
+        await _routeToPendingDuoInvite()) return;
     _initAppState();
     unawaited(_initializeLobbyData());
   }
@@ -192,7 +194,8 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
   }
 
   bool _routeToPendingDuoBoard() {
-    if (!mounted || !AppsFlyerManager.hasPendingDuoBoard ||
+    if (!mounted ||
+        !AppsFlyerManager.hasPendingDuoBoard ||
         ModalRoute.of(context)?.isCurrent != true ||
         _routingDuoBoard) return false;
     _routingDuoBoard = true;
@@ -442,19 +445,19 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          backgroundColor: const Color(0xFF1C1C1E),
+          backgroundColor: Colors.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
           title: Row(
             children: [
-              const Icon(Icons.menu_book_outlined, color: Color(0xFF0A84FF)),
+              const Icon(Icons.menu_book_outlined, color: Sv.purple),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
                   guideCopy['lobbyTitle'],
                   style: TextStyle(
-                    color: Colors.white,
+                    color: Sv.ink,
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
                   ),
@@ -463,14 +466,7 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
             ],
           ),
           content: SingleChildScrollView(
-            child: Text(
-              guideCopy['lobbyBody'],
-              style: const TextStyle(
-                color: Colors.white70,
-                fontSize: 13,
-                height: 1.5,
-              ),
-            ),
+            child: SvGuideList(guideCopy.sections('lobbyBody')),
           ),
           actions: [
             TextButton(
@@ -478,7 +474,7 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
               child: Text(
                 guideCopy['confirm'],
                 style: TextStyle(
-                  color: Color(0xFF0A84FF),
+                  color: Sv.purple,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -496,7 +492,7 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
     showDialog(
       context: lobbyContext,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: const Color(0xFF1C1C1E),
+        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
@@ -506,7 +502,7 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
               child: Text(
                 _surfaceCopy['deleteAccount'],
                 style: TextStyle(
-                  color: Colors.white,
+                  color: Sv.ink,
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
@@ -516,7 +512,7 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
         ),
         content: Text(
           _surfaceCopy['deleteAccountQuestion'],
-          style: TextStyle(color: Colors.white70, fontSize: 13, height: 1.5),
+          style: TextStyle(color: Sv.muted, fontSize: 13, height: 1.5),
         ),
         actions: [
           TextButton(
@@ -524,7 +520,7 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
             child: Text(
               _surfaceCopy['cancel'],
               style: TextStyle(
-                color: Colors.white54,
+                color: Sv.muted,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -669,60 +665,20 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
     required bool highlighted,
     required VoidCallback onTap,
   }) {
-    const radius = BorderRadius.all(Radius.circular(12));
-    return SizedBox(
-      height: 42,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: highlighted
-                ? const [Color(0x2922D3EE), Color(0x1F3B82F6)]
-                : const [Color(0x0FFFFFFF), Color(0x05000000)],
-          ),
-          border: Border.all(
-            color: highlighted ? _kLobbyCyan : const Color(0x2EFFFFFF),
-            width: highlighted ? 1.3 : 1,
-          ),
-          boxShadow: highlighted
-              ? const [
-                  BoxShadow(
-                    color: Color(0x2922D3EE),
-                    blurRadius: 10,
-                    spreadRadius: -3,
-                  ),
-                ]
-              : null,
-        ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: radius,
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
+    return Material(
+        color: highlighted ? Sv.purple : Colors.white,
+        borderRadius: Sv.actionRadius,
+        child: InkWell(
             onTap: onTap,
-            borderRadius: radius,
-            splashColor: const Color(0x2422D3EE),
-            highlightColor: const Color(0x12FFFFFF),
-            child: Center(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: highlighted ? _kLobbyTextHi : const Color(0xFFB6C1D1),
-                  fontSize: 12,
-                  fontWeight: highlighted ? FontWeight.w800 : FontWeight.w700,
-                  letterSpacing: highlighted ? .2 : .1,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+            borderRadius: Sv.actionRadius,
+            child: Container(
+                alignment: Alignment.center,
+                constraints: const BoxConstraints(minHeight: 44),
+                child: Text(label,
+                    textAlign: TextAlign.center,
+                    style: Sv.label.copyWith(
+                        fontSize: 14,
+                        color: highlighted ? Colors.white : Sv.muted)))));
   }
 
   /// 남은 시간.
@@ -744,9 +700,9 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
     Widget numberText(Color color) => Text(
           displayTime,
           maxLines: 1,
-          style: GoogleFonts.orbitron(
+          style: TextStyle(
             color: color,
-            fontSize: 30,
+            fontSize: 18,
             fontWeight: FontWeight.w700,
             letterSpacing: 1.5,
           ),
@@ -787,47 +743,19 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
     } else if (isLow) {
       value = numberText(_kLobbyDanger);
     } else {
-      value = ShaderMask(
-        shaderCallback: (rect) => const LinearGradient(
-          colors: [_kLobbyCyan, Color(0xFFBFDBFE), _kLobbyViolet],
-        ).createShader(rect),
-        blendMode: BlendMode.srcIn,
-        child: numberText(Colors.white),
-      );
+      value = numberText(Sv.purple);
     }
-
-    return _buildSurfaceCard(
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              _surfaceCopy['timeLeft'].toUpperCase(),
-              maxLines: 1,
-              style: GoogleFonts.orbitron(
-                color: _kLobbyTextMid,
-                fontSize: 11,
-                letterSpacing: 2.5,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          FittedBox(fit: BoxFit.scaleDown, child: value),
-          if (lobbyVoiceTier == VoiceTier.basic) ...[
-            const SizedBox(height: 6),
-            Text(
-              _surfaceCopy['timeLeftBasicNote'],
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: _kLobbyTextMid, fontSize: 11),
-            ),
-          ],
-        ],
-      ),
-    );
+    return SvPanel(
+        inset: 8,
+        child: Column(children: [
+          Row(children: [
+            Expanded(child: Text(_surfaceCopy['timeLeft'], style: Sv.caption)),
+            const SizedBox(width: 8),
+            Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: value))
+          ]),
+          if (lobbyVoiceTier == VoiceTier.basic)
+            Text(_surfaceCopy['timeLeftBasicNote'], style: Sv.caption),
+        ]));
   }
 
   /// ORIGIN / TARGET 한 칸. **전체 폭을 쓴다.**
@@ -858,121 +786,14 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
       return found.isEmpty ? base : '$base ($found)';
     }
 
-    Widget labelRow() => Text(
-          label,
-          style: TextStyle(
-            color: includeOther
-                ? const Color(0xFF70DFD0)
-                : const Color(0xFFC4ADFF),
-            fontSize: 13,
-            height: 1.35,
-            fontWeight: FontWeight.w600,
-          ),
-        );
-
-    return Container(
-      decoration: BoxDecoration(
-        color: _kLobbySurfaceHi,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _kLobbyBorder),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: options.contains(value) ? value : null,
-          dropdownColor: _kLobbySurfaceHi,
-          isExpanded: true,
-          hint: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                labelRow(),
-                const SizedBox(height: 2),
-                Text(
-                  placeholder,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: _kLobbyTextLow,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // 닫혀 있을 때 상자 안에 그릴 것 — 라벨과 고른 언어를 함께 둔다.
-          // 이 위젯이 곧 버튼의 크기라, 라벨까지 누르는 자리가 된다.
-          selectedItemBuilder: (context) => options
-              .map(
-                (String lang) => Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      labelRow(),
-                      const SizedBox(height: 2),
-                      Text(
-                        display(lang),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: _kLobbyTextHi,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              )
-              .toList(),
-          icon: const Padding(
-            padding: EdgeInsets.only(right: 12),
-            child: Icon(
-              Icons.keyboard_arrow_down_rounded,
-              color: _kLobbyTextMid,
-              size: 22,
-            ),
-          ),
-          // 목록 쪽 글자. 닫힌 상자는 위 builder가 그리므로 여기 값은
-          // 펼친 목록에만 쓰인다.
-          style: const TextStyle(
-            color: _kLobbyTextHi,
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-          ),
-          // 📐 [높이] 예전에는 52로 못 박았다. 닫힌 상자 안에는 라벨줄과
-          //   언어 이름이 위아래로 쌓이는데, 기기 글자 크기를 키우면 그 둘이
-          //   52를 넘어 상자 바닥을 뚫었다(실기기 확인, 2026-08-27).
-          //   null로 두면 상자도 목록도 내용만큼 높아진다. 대신 목록 줄은
-          //   손가락이 짚을 수 있게 아래 minHeight로 따로 받쳐 준다.
-          itemHeight: null,
-          borderRadius: BorderRadius.circular(16),
-          items: options
-              .map(
-                (String lang) => DropdownMenuItem<String>(
-                  value: lang,
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      display(lang),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-              )
-              .toList(),
-          onChanged: onChanged,
-        ),
-      ),
-    );
+    return SvLanguageCard(
+        label: label,
+        value: value,
+        placeholder: placeholder,
+        options: options,
+        display: display,
+        learning: !includeOther,
+        onChanged: onChanged);
   }
 
   /// ⚙️ AI 설정 — STYLE과 TONE.
@@ -1077,15 +898,6 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
         color: isSelected ? _kLobbyBlue : _kLobbySurfaceHi,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: isSelected ? _kLobbyBlueLine : _kLobbyBorder),
-        boxShadow: isSelected
-            ? [
-                BoxShadow(
-                  color: _kLobbyBlue.withValues(alpha: 0.32),
-                  blurRadius: 16,
-                  spreadRadius: 1,
-                ),
-              ]
-            : null,
       ),
       child: Material(
         color: Colors.transparent,
@@ -1215,52 +1027,8 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
   /// 이 화면에서 가장 중요한 버튼. 누르면 기존 `_handleEnterRoom`이 그대로 돈다
   /// (중복탭 잠금 → 잔여시간 확인 → 히스토리 문서 생성 → StealthRoom).
   Widget _buildEnterButton() {
-    return SizedBox(
-      height: 54,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [_kLobbyCyan, _kLobbyBlue, _kLobbyViolet],
-            begin: Alignment.centerLeft,
-            end: Alignment.centerRight,
-          ),
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: [
-            BoxShadow(
-              color: _kLobbyBlue.withValues(alpha: 0.35),
-              blurRadius: 22,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: () => _handleEnterRoom(context),
-            borderRadius: BorderRadius.circular(18),
-            child: Center(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _surfaceCopy['enter'],
-                    maxLines: 1,
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.2,
-                    ),
-                  ),
-                  SizedBox(width: 10),
-                  Icon(Icons.login_rounded, color: Colors.white, size: 20),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+    return SvAction(_surfaceCopy['enter'],
+        onPressed: () => _handleEnterRoom(context));
   }
 
   /// 화면 맨 아래 고정 줄.
@@ -1367,13 +1135,7 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
     return Container(
       width: widget.width,
       height: widget.height,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [_kLobbyBgTop, _kLobbyBgMid, _kLobbyBgTop],
-        ),
-      ),
+      color: Sv.canvas,
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: SafeArea(
@@ -1455,10 +1217,12 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
           if (!mounted || fromComposer != true) return;
           continue;
         }
-        await DuoBoardHostPresence.instance.prepareForIncomingInvite(claim.roomId);
+        await DuoBoardHostPresence.instance
+            .prepareForIncomingInvite(claim.roomId);
         if (!mounted) return;
         if (claim.humanInviteLanguage != null) {
-          DuoBoardHumanPreference.arm(roomId: claim.roomId, language: claim.humanInviteLanguage!);
+          DuoBoardHumanPreference.arm(
+              roomId: claim.roomId, language: claim.humanInviteLanguage!);
         }
         app.isGuestSession = true;
         app.inviterUid = claim.ownerUid;
@@ -1478,144 +1242,130 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-          child: Row(
-            children: [
-              ShaderMask(
-                shaderCallback: (rect) => const LinearGradient(
-                  colors: [_kLobbyCyan, _kLobbyViolet],
-                ).createShader(rect),
-                blendMode: BlendMode.srcIn,
-                child: Text(
-                  'StealthVox',
-                  maxLines: 1,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.3,
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+          child: SvNav(
+            'SET UP · 2/5',
+            trailing:
+                // 👤 등록 정보 — 스텔스룸 아래 줄에 있는 것과 같은 시트다.
+                Material(
+              color: _kLobbySurfaceHi,
+              shape: const CircleBorder(
+                side: BorderSide(color: _kLobbyBorder),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => showAccountSheet(context),
+                child: const Padding(
+                  padding: EdgeInsets.all(9),
+                  child: Icon(
+                    Icons.person_outline_rounded,
+                    color: _kLobbyTextMid,
+                    size: 20,
                   ),
                 ),
               ),
-              const Spacer(),
-              // 👤 등록 정보 — 스텔스룸 아래 줄에 있는 것과 같은 시트다.
-              Material(
-                color: _kLobbySurfaceHi,
-                shape: const CircleBorder(
-                  side: BorderSide(color: _kLobbyBorder),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () => showAccountSheet(context),
-                  child: const Padding(
-                    padding: EdgeInsets.all(9),
-                    child: Icon(
-                      Icons.person_outline_rounded,
-                      color: _kLobbyTextMid,
-                      size: 20,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
           child: _buildTopSegments(),
         ),
         Expanded(
           child: SingleChildScrollView(
             physics: const ClampingScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+            padding: const EdgeInsets.fromLTRB(24, 14, 24, 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildTimeLeftCard(appState, displayTime),
-                const SizedBox(height: 22),
-                _buildSurfaceCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(child: _buildSectionLabel(_surfaceCopy['languageSection'])),
-                          // ⚙️ AI STYLE·TONE은 이 뒤에 있다. 로비 본문에
-                          //   두었더니 ENTER 아래로 밀려 안 보였다.
-                          //
-                          // 👆 [터치 영역] 34×34이라 눌리는 자리가 아이콘보다
-                          //   겨우 컸다. 안드로이드 권장 최소가 48이고, 이
-                          //   뒤에 있는 설정으로 가는 유일한 문이라 넓힌다.
-                          //   옅은 원도 깐다 — 아이콘만 떠 있으면 눌러도 되는
-                          //   곳인지 알기 어렵다(Duo 초대 버튼과 같은 처방).
-                          IconButton(
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(
-                              minWidth: 48,
-                              minHeight: 48,
-                            ),
-                            tooltip: _surfaceCopy['aiSettings'],
-                            icon: const Icon(
-                              Icons.settings_outlined,
-                              color: _kLobbyTextMid,
-                              size: 20,
-                            ),
-                            style: IconButton.styleFrom(
-                              backgroundColor: _kLobbySurfaceHi,
-                              shape: const CircleBorder(
-                                side: BorderSide(color: _kLobbyBorder),
-                              ),
-                              minimumSize: const Size(48, 48),
-                            ),
-                            onPressed: _openAiSettingsSheet,
-                          ),
-                        ],
+                Row(
+                  children: [
+                    Expanded(
+                        child: SvAdaptiveText(_surfaceCopy['spokenChoice'],
+                            preferredLines: 1,
+                            minFontSize: 19,
+                            style: Sv.title)),
+                    // ⚙️ AI STYLE·TONE은 이 뒤에 있다. 로비 본문에
+                    //   두었더니 ENTER 아래로 밀려 안 보였다.
+                    //
+                    // 👆 [터치 영역] 34×34이라 눌리는 자리가 아이콘보다
+                    //   겨우 컸다. 안드로이드 권장 최소가 48이고, 이
+                    //   뒤에 있는 설정으로 가는 유일한 문이라 넓힌다.
+                    //   옅은 원도 깐다 — 아이콘만 떠 있으면 눌러도 되는
+                    //   곳인지 알기 어렵다(Duo 초대 버튼과 같은 처방).
+                    IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
                       ),
-                      Text(
-                        _surfaceCopy['languagePurpose'],
-                        style: const TextStyle(
-                          color: _kLobbyTextHi,
-                          fontSize: 15,
-                          height: 1.45,
+                      tooltip: _surfaceCopy['aiSettings'],
+                      icon: const Icon(
+                        Icons.settings_outlined,
+                        color: _kLobbyTextMid,
+                        size: 20,
+                      ),
+                      style: IconButton.styleFrom(
+                        backgroundColor: _kLobbySurfaceHi,
+                        shape: const CircleBorder(
+                          side: BorderSide(color: _kLobbyBorder),
                         ),
+                        minimumSize: const Size(48, 48),
                       ),
-                      const SizedBox(height: 14),
-                      _buildLangField(
-                        _surfaceCopy['languageLabelOrigin'],
-                        _surfaceCopy['selectLanguage'],
-                        appState.chatLangRaw,
-                        (val) {
-                          setState(() => appState.chatLang = val!);
-                          unawaited(DuoBoardPushService
-                              .refreshChatLanguageForCurrentMember());
-                        },
-                        includeOther: true,
-                      ),
-                      const SizedBox(height: 10),
-                      _buildLangField(
-                        _surfaceCopy['languageLabelLearning'],
-                        _surfaceCopy['selectLanguage'],
-                        appState.targetLang,
-                        // ⚠️ AI STYLE은 여기서 건드리지 않는다. 비영어로 가면
-                        //   그 칸이 시트에서 사라지지만, 저장값은 마지막 영어
-                        //   선택 그대로 남겨 뒀다가 English로 돌아왔을 때
-                        //   복원한다.
-                        (val) => setState(() => appState.targetLang = val!),
-                      ),
-                      const SizedBox(height: 14),
-                      _buildSectionLabel(_surfaceCopy['voiceSection']),
-                      const SizedBox(height: 4),
-                      _buildVoiceTierSelector(),
-                    ],
-                  ),
+                      onPressed: _openAiSettingsSheet,
+                    ),
+                  ],
                 ),
+                Text(
+                  _surfaceCopy['languagePurposeLines'],
+                  style: Sv.caption.copyWith(fontSize: 13, height: 1.4),
+                ),
+                const SizedBox(height: 14),
+                _buildLangField(
+                  _surfaceCopy['languageLabelOrigin'],
+                  _surfaceCopy['selectLanguage'],
+                  appState.chatLangRaw,
+                  (val) {
+                    setState(() => appState.chatLang = val!);
+                    unawaited(DuoBoardPushService
+                        .refreshChatLanguageForCurrentMember());
+                  },
+                  includeOther: true,
+                ),
+                const SizedBox(height: 14),
+                _buildLangField(
+                  _surfaceCopy['languageLabelLearning'],
+                  _surfaceCopy['selectLanguage'],
+                  appState.targetLang,
+                  // ⚠️ AI STYLE은 여기서 건드리지 않는다. 비영어로 가면
+                  //   그 칸이 시트에서 사라지지만, 저장값은 마지막 영어
+                  //   선택 그대로 남겨 뒀다가 English로 돌아왔을 때
+                  //   복원한다.
+                  (val) => setState(() => appState.targetLang = val!),
+                ),
+                const SizedBox(height: 14),
+                _buildSurfaceCard(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                      _buildSectionLabel(_surfaceCopy['voiceSection']),
+                      _buildVoiceTierSelector()
+                    ])),
               ],
             ),
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(28, 12, 28, 12),
-          child: _buildEnterButton(),
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildEnterButton(),
+              const SizedBox(height: 6),
+              _buildTimeLeftCard(appState, displayTime),
+            ],
+          ),
         ),
         DuoWebMatchEntry(
           openOnArrival: true,
@@ -1784,6 +1534,7 @@ class AppsFlyerManager {
       return false;
     }
   }
+
   static DateTime? _lastDuoBoardLink;
 
   static bool get hasPendingDuoBoard => _duoBoardPending;
@@ -1852,7 +1603,8 @@ class AppsFlyerManager {
     if (prefs.getString(_consumedReferrerKey) == referrer) return false;
     if (!await handleDuoDeepLink(params, emitSignal: false)) return false;
     await prefs.setString(_consumedReferrerKey, referrer);
-    debugPrint('[AppsFlyerManager] Play install referrer applied: $destination');
+    debugPrint(
+        '[AppsFlyerManager] Play install referrer applied: $destination');
     return true;
   }
 
@@ -1928,7 +1680,8 @@ class AppsFlyerManager {
 
       _instance = AppsflyerSdk(options);
 
-      _instance!.onInstallConversionData((res) => _routeCallback(res, isInstall: true));
+      _instance!.onInstallConversionData(
+          (res) => _routeCallback(res, isInstall: true));
       _instance!.onAppOpenAttribution((res) => _routeCallback(res));
 
       _instance!.onDeepLinking((DeepLinkResult dp) {

@@ -9,6 +9,7 @@
 // 행동이라 문을 늘리지 않는다.
 // ════════════════════════════════════════════════════════════════════
 
+import '/custom_code/widgets/sv_design.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -19,9 +20,9 @@ import '/app_state.dart';
 import '/custom_code/services/origin_surface_localization.dart';
 import 'lobby_master.dart' show LobbyBrain;
 
-const Color _kSheetBg = Color(0xFF222222);
-const Color _kRowBg = Colors.black;
-const Color _kAccent = Color(0xFF22D3EE);
+const Color _kSheetBg = Sv.canvas;
+const Color _kRowBg = Colors.white;
+const Color _kAccent = Sv.teal;
 
 /// 로그인 방법을 사람 말로 옮긴다. 제공자 id는 Firebase가 정한 값이다.
 String describeSignInMethod(User? user, OriginSurfaceCopy copy) {
@@ -115,7 +116,7 @@ class _AccountSheetState extends State<_AccountSheet> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content:
           Text(message, style: const TextStyle(fontWeight: FontWeight.bold)),
-      backgroundColor: const Color(0xFF2C2C2E),
+      backgroundColor: Colors.white,
       duration: const Duration(seconds: 2),
     ));
   }
@@ -160,18 +161,17 @@ class _AccountSheetState extends State<_AccountSheet> {
                   Flexible(
                     child: Text(_copy['accountInfo'],
                         style: TextStyle(
-                            color: Colors.white,
+                            color: Sv.ink,
                             fontSize: 18,
                             fontWeight: FontWeight.bold)),
                   ),
                   IconButton(
-                    icon:
-                        const Icon(Icons.close_rounded, color: Colors.white54),
+                    icon: const Icon(Icons.close_rounded, color: Sv.muted),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
               ),
-              const Divider(color: Colors.white12, height: 20),
+              const Divider(color: Sv.line, height: 20),
 
               // ── 프로필 + 표시 이름 ──
               Row(
@@ -207,7 +207,7 @@ class _AccountSheetState extends State<_AccountSheet> {
                   onPressed: _saving ? null : _signOut,
                   icon: const Icon(Icons.logout_rounded, size: 18),
                   style: TextButton.styleFrom(
-                    foregroundColor: Colors.white60,
+                    foregroundColor: Sv.muted,
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
                   label: Text(_copy['logOut']),
@@ -246,7 +246,7 @@ class _AccountSheetState extends State<_AccountSheet> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-                color: name.isEmpty ? Colors.white38 : Colors.white,
+                color: name.isEmpty ? Sv.muted : Sv.ink,
                 fontSize: 17,
                 fontWeight: FontWeight.w600),
           ),
@@ -268,22 +268,22 @@ class _AccountSheetState extends State<_AccountSheet> {
             controller: _nameController,
             autofocus: true,
             enabled: !_saving,
-            style: const TextStyle(color: Colors.white, fontSize: 16),
+            style: const TextStyle(color: Sv.ink, fontSize: 16),
             decoration: InputDecoration(
               isDense: true,
               hintText: _copy['displayName'],
-              hintStyle: const TextStyle(color: Colors.white24),
+              hintStyle: const TextStyle(color: Sv.muted),
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               filled: true,
               fillColor: _kRowBg,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Colors.white24),
+                borderSide: const BorderSide(color: Sv.line),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Colors.white24),
+                borderSide: const BorderSide(color: Sv.line),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -315,14 +315,13 @@ class _AccountSheetState extends State<_AccountSheet> {
       decoration: BoxDecoration(
         color: _kRowBg,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white10),
+        border: Border.all(color: Sv.line),
       ),
       child: Row(
         children: [
-          Icon(icon, color: Colors.white38, size: 17),
+          Icon(icon, color: Sv.muted, size: 17),
           const SizedBox(width: 10),
-          Text(label,
-              style: const TextStyle(color: Colors.white54, fontSize: 13)),
+          Text(label, style: const TextStyle(color: Sv.muted, fontSize: 13)),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
@@ -331,9 +330,7 @@ class _AccountSheetState extends State<_AccountSheet> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500),
+                  color: Sv.ink, fontSize: 13, fontWeight: FontWeight.w500),
             ),
           ),
         ],

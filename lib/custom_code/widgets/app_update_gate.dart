@@ -1,3 +1,4 @@
+import '/custom_code/widgets/sv_design.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:in_app_update/in_app_update.dart';
@@ -127,20 +128,20 @@ class _AppUpdateGateState extends State<AppUpdateGate> {
                   child: Material(
                     color: Colors.transparent,
                     child: AlertDialog(
-                      backgroundColor: const Color(0xFF1C1C1E),
+                      backgroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
                       ),
                       title: Text(
                         _copy['updateAvailable'],
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: Sv.ink,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       content: Text(
                         _copy['updateMessage'],
-                        style: const TextStyle(color: Colors.white70),
+                        style: const TextStyle(color: Sv.muted),
                       ),
                       actions: [
                         if (!isRequired)
@@ -150,7 +151,7 @@ class _AppUpdateGateState extends State<AppUpdateGate> {
                             ),
                             child: Text(
                               _copy['later'],
-                              style: const TextStyle(color: Colors.white60),
+                              style: const TextStyle(color: Sv.muted),
                             ),
                           ),
                         TextButton(
@@ -158,7 +159,7 @@ class _AppUpdateGateState extends State<AppUpdateGate> {
                           child: Text(
                             _copy['update'],
                             style: const TextStyle(
-                              color: Color(0xFF0A84FF),
+                              color: Sv.purple,
                               fontWeight: FontWeight.bold,
                             ),
                           ),

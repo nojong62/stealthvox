@@ -455,7 +455,7 @@ void main() {
       expect(data.getUint8(0), anyOf(73, 255));
     }
   });
-  testWidgets('separate mint self-study entry is accessible and opens practice',
+  testWidgets('separate dark self-study entry is accessible and opens practice',
       (tester) async {
     tester.binding.platformDispatcher.localeTestValue = const Locale('ko');
     addTearDown(tester.binding.platformDispatcher.clearLocaleTestValue);
@@ -474,7 +474,7 @@ void main() {
     expect(find.text('영어 · 한국어'), findsOneWidget);
     final card = tester.widget<Material>(
         find.byKey(const ValueKey('pronunciation-entry-card')));
-    expect(card.color, const Color(0xFFEAF5F1));
+    expect(card.color, const Color(0xFF262044));
     expect(tester.takeException(), isNull);
     await tester.tap(find.text('Pronunciation Practice'));
     expect(taps, 1);

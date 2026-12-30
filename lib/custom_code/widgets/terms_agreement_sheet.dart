@@ -1,6 +1,6 @@
+import '/custom_code/widgets/sv_design.dart';
 import 'package:flutter/material.dart';
 
-import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/flutter_flow_util.dart';
 import '/custom_code/services/origin_surface_localization.dart';
 import '/custom_code/services/system_ui_language.dart';
@@ -47,12 +47,11 @@ class _TermsAgreementSheetState extends State<TermsAgreementSheet> {
       'https://docs.google.com/document/d/1qz1aCx6ZcxCkANFUSvbnE18H2-SbEhPUWlvZw27-DAQ/edit';
   static const String _privacyEnglishUrl =
       'https://docs.google.com/document/d/1AyK3KM9anwsVo7PaLdYRdxNnwa0MmRHuhxAN7yXbOjk/edit';
-  static const Color _backgroundColor = Color(0xFF1E1E22);
-  static const Color _brandBlue = Color(0xFF4A90D9);
-  static const Color _primaryText = Colors.white;
-  static const Color _secondaryText = Color(0xFFB8B8C0);
-  static const Color _dividerColor = Color(0xFF36363C);
-  static const Color _disabledButton = Color(0xFF4A4A52);
+  static const Color _backgroundColor = Colors.white;
+  static const Color _brandBlue = Sv.purple;
+  static const Color _secondaryText = Sv.muted;
+  static const Color _dividerColor = Sv.line;
+  static const Color _disabledButton = Sv.line;
 
   bool _termsAccepted = false;
   bool _privacyAccepted = false;
@@ -112,8 +111,6 @@ class _TermsAgreementSheetState extends State<TermsAgreementSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = FlutterFlowTheme.of(context);
-    final bool english = _useEnglishLegalDocs;
     final bottomPadding = MediaQuery.viewInsetsOf(context).bottom +
         MediaQuery.paddingOf(context).bottom;
 
@@ -125,7 +122,8 @@ class _TermsAgreementSheetState extends State<TermsAgreementSheet> {
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         padding: EdgeInsets.fromLTRB(24, 12, 24, 16 + bottomPadding),
-        child: Column(
+        child: SingleChildScrollView(
+            child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -134,7 +132,7 @@ class _TermsAgreementSheetState extends State<TermsAgreementSheet> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.45),
+                  color: Sv.ink.withValues(alpha: 0.45),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -142,23 +140,12 @@ class _TermsAgreementSheetState extends State<TermsAgreementSheet> {
             const SizedBox(height: 28),
             Text(
               _copy['signUp'],
-              style: theme.titleMedium.override(
-                fontFamily: theme.titleMediumFamily,
-                color: _primaryText,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                useGoogleFonts: false,
-              ),
+              style: Sv.title,
             ),
             const SizedBox(height: 8),
             Text(
               _copy['termsIntro'],
-              style: theme.bodyMedium.override(
-                fontFamily: theme.bodyMediumFamily,
-                color: _secondaryText,
-                fontSize: 14,
-                useGoogleFonts: false,
-              ),
+              style: Sv.body,
             ),
             const SizedBox(height: 28),
             _AgreementRow(
@@ -210,20 +197,14 @@ class _TermsAgreementSheetState extends State<TermsAgreementSheet> {
                   backgroundColor: _brandBlue,
                   disabledBackgroundColor: _disabledButton,
                   foregroundColor: Colors.white,
-                  disabledForegroundColor: Colors.white.withValues(alpha: 0.45),
+                  disabledForegroundColor: Sv.muted,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: Sv.actionRadius,
                   ),
                 ),
                 child: Text(
                   _copy['continue'],
-                  style: theme.titleSmall.override(
-                    fontFamily: theme.titleSmallFamily,
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    useGoogleFonts: false,
-                  ),
+                  style: Sv.label,
                 ),
               ),
             ),
@@ -233,17 +214,12 @@ class _TermsAgreementSheetState extends State<TermsAgreementSheet> {
               style: TextButton.styleFrom(
                 foregroundColor: _secondaryText,
                 padding: const EdgeInsets.symmetric(vertical: 10),
-                textStyle: theme.bodyMedium.override(
-                  fontFamily: theme.bodyMediumFamily,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  useGoogleFonts: false,
-                ),
+                textStyle: Sv.body,
               ),
               child: Text(_copy['cancel']),
             ),
           ],
-        ),
+        )),
       ),
     );
   }
@@ -268,15 +244,10 @@ class _AgreementRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = FlutterFlowTheme.of(context);
-    final textStyle =
-        (isPrimary ? theme.titleSmall : theme.bodyMedium).override(
-      fontFamily: isPrimary ? theme.titleSmallFamily : theme.bodyMediumFamily,
-      color: Colors.white,
-      fontSize: isPrimary ? 17 : 15,
-      fontWeight: isPrimary ? FontWeight.w700 : FontWeight.w500,
-      useGoogleFonts: false,
-    );
+    final textStyle = Sv.body.copyWith(
+        color: Sv.ink,
+        fontSize: isPrimary ? 17 : 15,
+        fontWeight: isPrimary ? FontWeight.w700 : FontWeight.w500);
 
     return InkWell(
       onTap: () => onChanged(!checked),
@@ -303,7 +274,7 @@ class _AgreementRow extends StatelessWidget {
               IconButton(
                 onPressed: onTrailingTap,
                 icon: const Icon(Icons.chevron_right_rounded),
-                color: const Color(0xFF8F8F98),
+                color: Sv.muted,
                 iconSize: 24,
                 visualDensity: VisualDensity.standard,
                 tooltip: OriginSurfaceCopy.forSystemLocale()['viewTerms'],
@@ -333,9 +304,9 @@ class _CircleCheckBox extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: checked ? const Color(0xFF4A90D9) : Colors.transparent,
+        color: checked ? Sv.purple : Colors.transparent,
         border: Border.all(
-          color: checked ? const Color(0xFF4A90D9) : const Color(0xFF74747C),
+          color: checked ? Sv.purple : Sv.muted,
           width: 1.6,
         ),
       ),

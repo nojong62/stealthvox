@@ -1,6 +1,7 @@
+import '/custom_code/widgets/sv_design.dart';
+import 'sv_talk.dart';
 import '/custom_code/services/taste_trial.dart';
 import '/custom_code/services/conversation_history.dart';
-import '/custom_code/services/lang_icon_painter.dart';
 import '/custom_code/services/secure_ai_gateway.dart';
 // Automatic FlutterFlow imports
 import '/backend/backend.dart';
@@ -358,11 +359,15 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
 
   void _recordAiFirstSpeech(String transcript, {bool typed = false}) {
     final session = widget.aiBoardSession;
-    if (session == null || !session.acceptFirstVoice(
-        recognized: transcript.trim().isNotEmpty, typed: typed)) return;
+    if (session == null ||
+        !session.acceptFirstVoice(
+            recognized: transcript.trim().isNotEmpty, typed: typed)) return;
     _aiFirstSpeech = true;
-    DuoBoardPreference.record(event: 'first_speech', kind: 'ai',
-        language: session.invite.locale, topic: session.invite.topic);
+    DuoBoardPreference.record(
+        event: 'first_speech',
+        kind: 'ai',
+        language: session.invite.locale,
+        topic: session.invite.topic);
   }
 
   Future<void> _closeAiInvite() {
@@ -374,8 +379,11 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
       } catch (_) {}
       final completed = await AiBoardInvites.finish(session);
       if (completed && _aiFirstSpeech) {
-        DuoBoardPreference.record(event: 'session_complete', kind: 'ai',
-            language: session.invite.locale, topic: session.invite.topic);
+        DuoBoardPreference.record(
+            event: 'session_complete',
+            kind: 'ai',
+            language: session.invite.locale,
+            topic: session.invite.topic);
       }
     }();
   }
@@ -383,7 +391,8 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
   AiBoardSession? _voiceInvite(ListeningStep? step) {
     final session = widget.aiBoardSession;
     return session != null && _spokenLangName(step) == session.invite.language
-        ? session : null;
+        ? session
+        : null;
   }
 
   bool _isAiOpenerPlaying = false; // AI가 서클 일원으로 먼저 거는 첫 마디
@@ -471,8 +480,7 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
   StudyTrialAuthorRelay? _authorRelay;
 
   /// 이 방에 저장된 줄. 제작을 늦게 켜도 통로가 처음부터 싣게 한다.
-  final List<Map<String, String>> _savedLinesForRelay =
-      <Map<String, String>>[];
+  final List<Map<String, String>> _savedLinesForRelay = <Map<String, String>>[];
 
   /// AI가 말하지 않고 처리 중인 턴도 없다 — 다음 대사를 넣어도 된다.
   bool get _authorCanTakeLine =>
@@ -550,10 +558,12 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
   late final bool _freeTalk = widget.freeTalk;
 
   /// 이 방에서 말하는 로비 언어. Free Talk이면 로비 Target이다.
-  String _lobbySpokenLang() => widget.aiBoardSession?.invite.language ?? freeTalkSpokenLobbyLang(
-      freeTalk: _freeTalk,
-      chatLang: FFAppState().chatLang,
-      targetLang: FFAppState().targetLang);
+  String _lobbySpokenLang() =>
+      widget.aiBoardSession?.invite.language ??
+      freeTalkSpokenLobbyLang(
+          freeTalk: _freeTalk,
+          chatLang: FFAppState().chatLang,
+          targetLang: FFAppState().targetLang);
 
   /// Circle Talk AI 음성은 로비 설정과 무관하게 tts-1 + shimmer로 고정한다.
   static const String _aiVoice = kVoiceFemale;
@@ -1157,15 +1167,18 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
   ///   유저가 첫 마디를 로비 설정과 다른 언어로 했으면 그 언어가 여기서
   ///   나온다. 세션 한정이라 방을 나가면 로비값으로 돌아간다.
   ///   🗣️ Free Talk 방은 로비 Target에서 출발한다([_lobbySpokenLang]).
-  String _nativeLangName() => widget.aiBoardSession?.invite.language ?? resolveNativeLanguageName(
-      OriginLanguageSession.instance.resolve(_lobbySpokenLang()));
+  String _nativeLangName() =>
+      widget.aiBoardSession?.invite.language ??
+      resolveNativeLanguageName(
+          OriginLanguageSession.instance.resolve(_lobbySpokenLang()));
 
   /// 전사기에 넘길 ORIGIN 언어 코드. 예열(`stealth_room_master`)이 쓰는 것과
   /// **같은 함수**라야 `take()`가 예열 세션을 채택한다.
   // 🌍 [OTHER-LANG] 기타 언어는 언어를 박지 않는다(늘 자동 감지).
-  String _nativeLangCode() => widget.aiBoardSession == null && isOtherChatLanguageSelected && !_freeTalk
-      ? ''
-      : deepgramLanguageCode(_nativeLangName());
+  String _nativeLangCode() =>
+      widget.aiBoardSession == null && isOtherChatLanguageSelected && !_freeTalk
+          ? ''
+          : deepgramLanguageCode(_nativeLangName());
   TalkUiCopy get _uiCopy => TalkUiCopy.forSystemLocale();
 
   /// 첫 발화 전사에 넘길 언어 코드. 판정 전에는 **빈 문자열 = 자동 감지**다.
@@ -1750,13 +1763,14 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
       final nativeLang = _nativeLangName();
       final openerTheme = _chooseCircleOpenerTheme();
       final openerSw = Stopwatch()..start();
-      var aiText = widget.aiBoardSession?.invite.opener ?? await UnifiedBrain.generateOpener(
-        apiKey: _openAiKey,
-        onLog: (message) => _log('🧪 [AI-HTTP]', 'opener $message'),
-        circleDescription: widget.circleDescription,
-        languageName: nativeLang,
-        openingFocus: openerTheme.focus,
-      );
+      var aiText = widget.aiBoardSession?.invite.opener ??
+          await UnifiedBrain.generateOpener(
+            apiKey: _openAiKey,
+            onLog: (message) => _log('🧪 [AI-HTTP]', 'opener $message'),
+            circleDescription: widget.circleDescription,
+            languageName: nativeLang,
+            openingFocus: openerTheme.focus,
+          );
       if (aiText.isEmpty) {
         if (nativeLang != 'Korean') {
           _log('[OPENER-FALLBACK]', '첫 마디 비어 있음 language=$nativeLang');
@@ -1866,7 +1880,8 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
     //   블록을 받으므로 여기서 잇는다.
     final String userFixPolicy = <String>[
       buildUserFixPolicy(nativeLang: _nativeLangName()),
-      if (_freeTalk) buildFreeTalkLearnerFixPolicy(spokenLang: _nativeLangName()),
+      if (_freeTalk)
+        buildFreeTalkLearnerFixPolicy(spokenLang: _nativeLangName()),
       if (allowMeaningCheck)
         buildMeaningCheckPolicy(spokenLang: _nativeLangName()),
       if (meaningClarifyAttempt != null)
@@ -1874,7 +1889,7 @@ class _RoutineModeCircleTalkState extends State<RoutineModeCircleTalk>
             spokenLang: _nativeLangName(),
             chatLang: _targetLangName(),
             attempt: meaningClarifyAttempt,
-                round: _meaningRounds),
+            round: _meaningRounds),
       if (meaningResolvedSentence != null)
         buildMeaningResolvedNote(
             spokenLang: _nativeLangName(), sentence: meaningResolvedSentence),
@@ -2713,8 +2728,7 @@ $userFixPolicy$finalLanguageRule''';
         },
         onTranscriptUpdate: (transcript) {
           _markConversationActivity();
-          BillingTicker.instance
-              .resumeFromActivity('circle_talk_stt_partial');
+          BillingTicker.instance.resumeFromActivity('circle_talk_stt_partial');
           if (!isCurrentGeneration()) {
             _log('🎤 [LISTEN-STALE]', 'onTranscriptUpdate ignored');
             return;
@@ -4126,7 +4140,8 @@ $userFixPolicy$finalLanguageRule''';
       _activeHostBubbleId = '';
       final reply = pendingSentence == null
           ? MeaningConfirmReply.other
-          : classifyMeaningConfirmReply(userOriginal, sentence: pendingSentence);
+          : classifyMeaningConfirmReply(userOriginal,
+              sentence: pendingSentence);
       // 직접 따라 말했을 때 교정이 끝난다(실장님, 2026-11-26). "네"만 여러 번
       //   하면 더 붙잡지 않고 끝낸다.
       final bool accepted = pendingSentence != null &&
@@ -4146,7 +4161,8 @@ $userFixPolicy$finalLanguageRule''';
       if (reply == MeaningConfirmReply.yes && !accepted) {
         // "네"만 했다 — 그 문장을 직접 말해 보라고 권하고 계속 기다린다.
         _meaningRounds++;
-        final line = '${meaningSayItLine(_nativeLangName())}\n"$pendingSentence"';
+        final line =
+            '${meaningSayItLine(_nativeLangName())}\n"$pendingSentence"';
         _log('🧭 [MEANING-CHECK]', 'yes_only → 직접 말해 보라고 권함');
         if (mounted) {
           setState(() {
@@ -4343,16 +4359,18 @@ $userFixPolicy$finalLanguageRule''';
       final bool allowMeaningCheck = (meaningClarifyAttempt != null ||
               meaningCheckWorthIt(userOriginal)) &&
           meaningCheckAllowed(
-        freeTalk: _freeTalk,
-        alreadyConfirmed: understandingConfirmed ||
-            isCorrectionRetry ||
-            meaningAttempt != null ||
-            meaningClarifyAttempt != null,
-      );
+            freeTalk: _freeTalk,
+            alreadyConfirmed: understandingConfirmed ||
+                isCorrectionRetry ||
+                meaningAttempt != null ||
+                meaningClarifyAttempt != null,
+          );
       // 🧭 [FREE-TALK-COACH] 교정은 2턴에 한 번까지. 그 사이엔 뜻이 막힐 때의
       //   되묻기만 된다. 유저 줄은 턴별 한 줄 지시의 근거로 모은다.
       final int freeTalkTurn = _freeTalkUserLines.length;
-      if (_freeTalk && meaningAttempt == null && meaningClarifyAttempt == null) {
+      if (_freeTalk &&
+          meaningAttempt == null &&
+          meaningClarifyAttempt == null) {
         _freeTalkUserLines.add(userOriginal.trim());
         _freeTalkLineFixed.add(false);
         // "그만 고쳐/just talk"는 이 방 끝까지 지킨다. 프롬프트만으로는 몇 턴
@@ -4382,9 +4400,10 @@ $userFixPolicy$finalLanguageRule''';
                   .toList(),
               noCorrection: _freeTalkNoCorrection)
           : '';
-      final String joinedNote = [coachNote, if (meaningRule != null) meaningRule]
-          .where((s) => s.isNotEmpty)
-          .join('\n\n');
+      final String joinedNote = [
+        coachNote,
+        if (meaningRule != null) meaningRule
+      ].where((s) => s.isNotEmpty).join('\n\n');
       final String? meaningFinalNote =
           _freeTalk && joinedNote.isNotEmpty ? joinedNote : null;
       final systemPrompt = _buildCircleMemberInstructions(
@@ -4431,10 +4450,12 @@ $userFixPolicy$finalLanguageRule''';
         reasoningEffort: reasoning.effort,
         // 🎧 [LISTENING] Step 2는 유저 말 바로 앞에 언어 규칙을 한 번 더 둔다.
         //   직전 한국어 답변들 뒤에 오는 마지막 지시라야 이긴다.
-        trailingSystemNote: meaningFinalNote ?? (step == ListeningStep.step2
-            ? buildTargetLanguageFinalRule(
-                nativeLang: _nativeLangName(), targetLang: _targetLangName())
-            : null),
+        trailingSystemNote: meaningFinalNote ??
+            (step == ListeningStep.step2
+                ? buildTargetLanguageFinalRule(
+                    nativeLang: _nativeLangName(),
+                    targetLang: _targetLangName())
+                : null),
         // 📏 프롬프트를 줄였을 때 첫 토큰이 실제로 빨라지는지 보려면 입력
         //   토큰 수가 있어야 한다. promptChars와 같이 남겨 둘 다 대조한다.
         onUsage: (promptTokens, completionTokens, cachedTokens, totalTokens) =>
@@ -4515,12 +4536,13 @@ $userFixPolicy$finalLanguageRule''';
           userText: userOriginal,
           history: _recentHistory,
           reasoningEffort: 'low',
-          trailingSystemNote: meaningFinalNote ?? (step == ListeningStep.step2
-              ? buildTargetLanguageFinalRule(
-                  nativeLang: _nativeLangName(),
-                  targetLang: _targetLangName(),
-                )
-              : null),
+          trailingSystemNote: meaningFinalNote ??
+              (step == ListeningStep.step2
+                  ? buildTargetLanguageFinalRule(
+                      nativeLang: _nativeLangName(),
+                      targetLang: _targetLangName(),
+                    )
+                  : null),
         );
         _log('[AI-EMPTY-RETRY]',
             'turn=$currentTurnId retry_len=${aiOriginal.length}');
@@ -4535,8 +4557,8 @@ $userFixPolicy$finalLanguageRule''';
       // 작은 실수는 되묻기 없이 바로 확인(②)으로 올 수 있다.
       final meaningConfirm =
           (meaningClarifyAttempt != null || allowMeaningCheck)
-          ? parseMeaningConfirm(aiOriginal)
-          : null;
+              ? parseMeaningConfirm(aiOriginal)
+              : null;
       final meaningCheck = meaningConfirm == null &&
               (allowMeaningCheck || meaningClarifyAttempt != null)
           ? parseMeaningCheck(aiOriginal)
@@ -4656,7 +4678,8 @@ $userFixPolicy$finalLanguageRule''';
                         original: userOriginal, fixed: userFix.userLine)
                     : userLineFixIsPlausible(
                         original: userOriginal, fixed: userFix.userLine)))) {
-          _log('🩹 [USER-FIX]',
+          _log(
+              '🩹 [USER-FIX]',
               'turn=$currentTurnId ${clarifiedFix ? 'clarified ' : ''}'
                   '"$userOriginal" → "${userFix.userLine}"');
           // 처음 하려던 말을 남긴다 — 대답(설명)보다 그쪽이 연습 근거다.
@@ -5096,7 +5119,8 @@ $userFixPolicy$finalLanguageRule''';
       {Duration timeout = const Duration(seconds: 15),
       int? expectedPipelineGeneration,
       ListeningStep? step}) async {
-    if (!mounted || text.trim().isEmpty ||
+    if (!mounted ||
+        text.trim().isEmpty ||
         widget.aiBoardSession?.expired == true) return;
     final inviteVoice = _voiceInvite(step);
     const voice = _aiVoice;
@@ -5115,9 +5139,7 @@ $userFixPolicy$finalLanguageRule''';
     //   걸렸다(실기기, 2026-11-28). 시나리오톡의 첫 문장 선재생과 같은 방식.
     final headEnd =
         RegExp(r'[.!?。！？][\"”’」』】)]*\s').firstMatch(spokenText)?.end;
-    if (headEnd != null &&
-        headEnd >= 8 &&
-        spokenText.length - headEnd >= 20) {
+    if (headEnd != null && headEnd >= 8 && spokenText.length - headEnd >= 20) {
       final head = spokenText.substring(0, headEnd).trim();
       final tail = spokenText.substring(headEnd).trim();
       final turnId = 'sys-${DateTime.now().microsecondsSinceEpoch}';
@@ -5133,8 +5155,8 @@ $userFixPolicy$finalLanguageRule''';
         playbackCategory: 'system',
         expectsMoreSegments: true,
       ));
-      final tailUtterance = _ttsAdapter.speakPrefetched(_ttsAdapter.prefetch(
-          TtsRequest(
+      final tailUtterance =
+          _ttsAdapter.speakPrefetched(_ttsAdapter.prefetch(TtsRequest(
         text: tail,
         voiceId: voice,
         speakerType: TtsSpeakerType.system,
@@ -5446,8 +5468,7 @@ $userFixPolicy$finalLanguageRule''';
           return original.isNotEmpty && original != '...';
         }).toList();
         if (validMsgs.length > kDialogMemoryLines) {
-          validMsgs =
-              validMsgs.sublist(validMsgs.length - kDialogMemoryLines);
+          validMsgs = validMsgs.sublist(validMsgs.length - kDialogMemoryLines);
         }
         contextStr = validMsgs
             .map((m) =>
@@ -5971,8 +5992,8 @@ $userFixPolicy$finalLanguageRule''';
         await waitForUtterancePlayback(aiUtterance,
             firstAudioTimeout:
                 const Duration(milliseconds: kFreeTalkAiTtsWaitTimeoutMs),
-            onTimeout: (phase) => _log('⚠️ [PIPE-TIMEOUT]',
-                'AI TTS timeout phase=$phase, 강제 진행'));
+            onTimeout: (phase) => _log(
+                '⚠️ [PIPE-TIMEOUT]', 'AI TTS timeout phase=$phase, 강제 진행'));
       }
       _log('🧠 [PIPE-09]', 'AI TTS 재생 완료');
 
@@ -6324,9 +6345,9 @@ $userFixPolicy$finalLanguageRule''';
         talkRoomUser: true,
       );
       if (!ok) return;
-      final native =
-          ((await messageRef.get()).data() as Map<String, dynamic>?)?['original_text']
-              ?.toString();
+      final native = ((await messageRef.get()).data()
+              as Map<String, dynamic>?)?['original_text']
+          ?.toString();
       if (native == null || native.isEmpty || !mounted || _isDisposing) return;
       for (final m in _localMessages.reversed) {
         if (m['role'] != 'HOST') continue;
@@ -6382,9 +6403,12 @@ $userFixPolicy$finalLanguageRule''';
         final int? pcmSeq = twoLang ? null : _stashTurnPcm(line);
         final addedRef = await _myHistoryRef!.collection('messages').add({
           'role': line['role'] ?? '',
-           if (widget.aiBoardSession != null && line['role'] == 'HOST' &&
-               _aiFirstSpeech && !_typedTurn) 'ai_board_audio': true,
-           // Target은 History가 [kHistoryRepairModel]로 최초 1회 생성해 채운다.
+          if (widget.aiBoardSession != null &&
+              line['role'] == 'HOST' &&
+              _aiFirstSpeech &&
+              !_typedTurn)
+            'ai_board_audio': true,
+          // Target은 History가 [kHistoryRepairModel]로 최초 1회 생성해 채운다.
           'original_text': original,
           if (twoLang) kTwoLangField: true,
           if (pcmSeq != null) 'pcm_seq': pcmSeq,
@@ -6545,16 +6569,17 @@ $userFixPolicy$finalLanguageRule''';
           //   **대화 언어로 쓴 주제 요약**으로 덮어쓴다. 기다리지 않는다.
           //   🔁 Free Talk 방은 평소 방으로 바꾼 뒤 그 원문으로 쓴다
           //   (`free_talk_history_flip.dart`).
-          if (!_freeTalk) unawaited(writeHistoryPreviewSummary(
-            ref: _myHistoryRef!,
-            apiKey: _openAiKey,
-            nativeLang: _nativeLangName(),
-            lines: _localMessages
-                .where((m) => m['role'] == 'HOST' || m['role'] == 'SYSTEM')
-                .map((m) => (m['target'] ?? '').toString().trim())
-                .where((t) => t.isNotEmpty && t != '...')
-                .toList(growable: false),
-          ));
+          if (!_freeTalk)
+            unawaited(writeHistoryPreviewSummary(
+              ref: _myHistoryRef!,
+              apiKey: _openAiKey,
+              nativeLang: _nativeLangName(),
+              lines: _localMessages
+                  .where((m) => m['role'] == 'HOST' || m['role'] == 'SYSTEM')
+                  .map((m) => (m['target'] ?? '').toString().trim())
+                  .where((t) => t.isNotEmpty && t != '...')
+                  .toList(growable: false),
+            ));
           // 🔍 [ORIGIN-RESTORE] 대화가 끝났으니 이제 전체 문맥이 있다.
           //   여기서 시작해 두면 공부방이 열릴 때는 대개 끝나 있다.
           //   **기다리지 않는다** — 사용자는 지금 방을 나가는 중이다.
@@ -6597,36 +6622,29 @@ $userFixPolicy$finalLanguageRule''';
     final bottomPad = MediaQuery.of(context).viewPadding.bottom == 0
         ? 24.0
         : MediaQuery.of(context).viewPadding.bottom + 8.0;
-    return Container(
-      color: const Color(0xFF121212),
-      child: SafeArea(
-        child: Column(children: [
-          _buildTopBar(),
-          _buildCircleTitle(),
-          Expanded(
-            child: Stack(children: [
-              _buildChatList(),
-              _buildIdleOverlay(),
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 12,
-                child: Center(
-                  child: Column(
-                    children: [
-                      SessionEndingSoonNotice(
-                        message: _uiCopy['sessionEndingSoon'],
-                      ),
-                      SessionSavedNotice(visible: _rolloverNoticeVisible),
-                    ],
-                  ),
+    return SvTalkLayout(
+      bar: _buildTopBar(),
+      header: _buildCircleTitle(),
+      messages: Stack(fit: StackFit.expand, children: [
+        _buildChatList(),
+        _buildIdleOverlay(),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 12,
+          child: Center(
+            child: Column(
+              children: [
+                SessionEndingSoonNotice(
+                  message: _uiCopy['sessionEndingSoon'],
                 ),
-              ),
-            ]),
+                SessionSavedNotice(visible: _rolloverNoticeVisible),
+              ],
+            ),
           ),
-          _buildControlArea(bottomPad),
-        ]),
-      ),
+        ),
+      ]),
+      controls: _buildControlArea(bottomPad),
     );
   }
 
@@ -6634,37 +6652,15 @@ $userFixPolicy$finalLanguageRule''';
   /// 회색으로 두면 말풍선이 쌓일수록 눈에 안 들어온다. Scenario Talk의
   /// 상황 제목과 같은 자리·같은 규칙으로 올린다 — 두 줄까지만 쓰고 넘치면
   /// 줄여 말풍선 공간을 먹지 않는다.
-  Widget _buildCircleTitle() {
-    final circle = widget.circleDescription.trim();
-    if (circle.isEmpty) return const SizedBox(height: 10);
-    // "서클 주제"·"내가 할 말이 있어"·안내 문구는 뺐다 — 공간만 먹는다
-    //   (실장님, 2026-11-27). 실제 서클 내용이 있을 때만 은은한 박스에 담는다.
-    //   "내가 할 말이 있어" 방은 서클 내용이 없으므로 아무것도 두지 않는다.
-    if (widget.userOpens) return const SizedBox(height: 10);
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-      ),
-      child: Text(
-        circle,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: Colors.white70,
-          fontSize: 13 * _fontScale,
-          fontWeight: FontWeight.w600,
-          height: 1.35,
-          letterSpacing: 0.2,
-        ),
-      ),
-    );
-  }
+  Widget _buildCircleTitle() => SvTalkHeader(
+        title: _uiCopy['circleTalk'],
+        chat: _nativeLangName(),
+        learn: _targetLangName(),
+        topic: widget.userOpens ? '' : widget.circleDescription.trim(),
+        listening:
+            _isConversationActive && _micOwner != CircleTalkMicOwner.none,
+        responding: isBillingBusy || _isAiOpenerPlaying,
+      );
 
   /// 🎧 [LISTENING] Step 전환. **상태 하나만 바뀐다** — STT·문맥·TTS 세션·
   ///   과금·유휴 타이머는 아무것도 재시작하지 않는다. 말하고 있는 AI는 끊지
@@ -6681,145 +6677,32 @@ $userFixPolicy$finalLanguageRule''';
   }
 
   // ... (_buildTopBar, _buildChatList, _buildTextBlock, _buildControlArea는 기존과 동일하게 유지) ...
-  Widget _buildTopBar() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: Row(
-        children: [
-          IconButton(
-            icon: const Icon(
-              Icons.arrow_back_ios_new_rounded,
-              color: Colors.white70,
-            ),
-            tooltip: _uiCopy['back'],
-            padding: EdgeInsets.zero,
-            alignment: Alignment.centerLeft,
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 56),
-            onPressed: _handleAutoSaveAndExit,
-          ),
-          Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                // 🎟️ [STUDY-TRIAL] 관리자에게만 보인다. 자리가 모자라면
-                //   줄어든다 — 고정 폭이면 상단 줄이 넘친다(실기기 22px).
-                if (_isTrialAuthor)
-                  Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: _buildTrialAuthorToggle(),
-                    ),
-                  ),
-                // 📚 [STUDY-ROOM] 저장하고 바로 공부방으로.
-                IconButton(
-                  icon: const Icon(Icons.menu_book_rounded,
-                      color: Colors.white70, size: 22),
-                  tooltip: _uiCopy['studyRoom'],
-                  padding: EdgeInsets.zero,
-                  constraints:
-                      const BoxConstraints(minWidth: 48, minHeight: 48),
-                  onPressed: _handleSaveAndOpenStudyRoom,
-                ),
-                // 사용설명서는 **입장 전 설정 페이지에만** 둔다. 방 안에서는
-                // 대화가 목적이라 상단 자리를 글자 크기·나가기에 내준다.
-                IconButton(
-                  icon: Icon(
-                    Icons.format_size,
-                    color: _fontScale > 1.0
-                        ? const Color(0xFFFBBF24)
-                        : _fontScale < 1.0
-                            ? Colors.white38
-                            : Colors.white70,
-                    size: 22,
-                  ),
-                  padding: EdgeInsets.zero,
-                  constraints:
-                      const BoxConstraints(minWidth: 48, minHeight: 48),
-                  onPressed: () => setState(() {
-                    _fontScale = _fontScale == 1.0
-                        ? 1.3
-                        : _fontScale == 1.3
-                            ? 0.8
-                            : 1.0;
-                  }),
-                ),
-                IconButton(
-                  icon: CustomPaint(
-                    size: const Size(26, 26),
-                    painter: LangIconPainter(active: _showOriginal),
-                  ),
-                  tooltip: _showOriginal
-                      ? _uiCopy['hideOriginal']
-                      : _uiCopy['showOriginal'],
-                  onPressed: () =>
-                      setState(() => _showOriginal = !_showOriginal),
-                  padding: EdgeInsets.zero,
-                  constraints:
-                      const BoxConstraints(minWidth: 48, minHeight: 48),
-                ),
-                const SizedBox(width: 4),
-                // [v3.6] 좁은 화면/큰 글꼴에서도 상단 Row가 넘치지 않도록 축소 허용
-                // 잔여 시간이 가장 중요하다. 남는 자리를 3:1로 알약에 더 준다
-                // (320dp·글꼴 1.5에서 반씩 나누면 알약이 34dp로 줄어 숫자가 깨졌다).
-                Flexible(
-                  flex: 3,
-                  child: GestureDetector(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF2563EB),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            BillingSessionDot(
-                              onTapWhenPaused: resetBillingIdle,
-                            ),
-                            const SizedBox(width: 6),
-                            // 평소엔 전체 보유시간(HH:MM), 세션 종료 30초 전에만
-                            // 같은 칸이 카운트다운으로 바뀐다. 자리가 좁아 배지를
-                            // 따로 달지 않는다.
-                            const BillingTimeLabel(),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildChatList() {
-    final double bottomPad = MediaQuery.of(context).size.height * 0.55;
-    return Stack(
-      children: [
-        ListView.builder(
-          reverse: true,
-          controller: _scrollController,
-          padding: EdgeInsets.fromLTRB(16, bottomPad, 16, 16),
-          itemCount: _localMessages.length,
-          itemBuilder: (context, idx) {
-            final realIdx = _localMessages.length - 1 - idx;
-            _itemKeys[realIdx] ??= GlobalKey();
-            return Container(
-                key: _itemKeys[realIdx],
-                child: _buildTextBlock(_localMessages[realIdx]));
-          },
-        ),
-      ],
-    );
-  }
+  Widget _buildTopBar() => SvTalkBar(
+        copy: _uiCopy,
+        onExit: _handleAutoSaveAndExit,
+        onStudy: _handleSaveAndOpenStudyRoom,
+        scale: _fontScale,
+        original: _showOriginal,
+        onResume: resetBillingIdle,
+        onOriginal: () => setState(() => _showOriginal = !_showOriginal),
+        onScale: () => setState(() {
+          _fontScale = _fontScale == 1.0
+              ? 1.3
+              : _fontScale == 1.3
+                  ? 0.8
+                  : 1.0;
+        }),
+        author: _isTrialAuthor ? _buildTrialAuthorToggle() : null,
+      );
+  Widget _buildChatList() => SvTranscript(
+      controller: _scrollController,
+      count: _localMessages.length,
+      itemBuilder: (context, realIdx) {
+        _itemKeys[realIdx] ??= GlobalKey();
+        return Container(
+            key: _itemKeys[realIdx],
+            child: _buildTextBlock(_localMessages[realIdx]));
+      });
 
   Widget _buildTextBlock(Map<String, dynamic> msg) {
     final role = (msg['role'] ?? '').toString();
@@ -6829,39 +6712,12 @@ $userFixPolicy$finalLanguageRule''';
     // 유저 대기 중 점 3개는 표시하지 않는다. AI 응답 placeholder만 점으로 보인다.
     final String displayTarget = rawTarget == '...' ? '' : rawTarget;
     if (displayTarget.isEmpty) return const SizedBox.shrink();
-    return Align(
-      alignment: isHost ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 8),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-            color: isHost
-                ? const Color(0xFF2C2C2E)
-                : const Color(0xFF9333EA).withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(16)),
-        constraints:
-            BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.8),
-        child: Column(
-            crossAxisAlignment:
-                isHost ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-            children: [
-              Text(displayTarget,
-                  textAlign: isHost ? TextAlign.right : TextAlign.left,
-                  style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16 * _fontScale,
-                      fontWeight: FontWeight.bold)),
-              if (_showOriginal &&
-                  msg['original'] != null &&
-                  msg['original'].toString().isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Text(msg['original'],
-                    textAlign: isHost ? TextAlign.right : TextAlign.left,
-                    style: TextStyle(
-                        color: Colors.grey, fontSize: 12 * _fontScale)),
-              ],
-            ]),
-      ),
+    return SvUtterance(
+      mine: isHost,
+      scale: _fontScale,
+      text: displayTarget,
+      speaker: isHost ? _uiCopy['me'] : 'AI',
+      original: _showOriginal ? (msg['original'] ?? '').toString() : '',
     );
   }
 
@@ -6888,7 +6744,8 @@ $userFixPolicy$finalLanguageRule''';
     }
     setState(() => _trialAuthoring = next);
     unawaited(_syncAuthorRelay(next, chatLang));
-    _log('🎟️ [TRIAL-AUTHOR]',
+    _log(
+        '🎟️ [TRIAL-AUTHOR]',
         'on=$next chat=$chatLang learn=${_targetLangName()} '
             'room=${_myHistoryRef?.id ?? '-'}');
     final ref = _myHistoryRef;
@@ -6943,31 +6800,10 @@ $userFixPolicy$finalLanguageRule''';
         '$_kAuthorItemPrefix${DateTime.now().microsecondsSinceEpoch}', text);
   }
 
-  Widget _buildTrialAuthorToggle() {
-    return Padding(
-      padding: const EdgeInsets.only(right: 4),
-      child: GestureDetector(
+  Widget _buildTrialAuthorToggle() => SvTrialAuthorToggle(
+        active: _trialAuthoring,
         onTap: _toggleTrialAuthoring,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: _trialAuthoring
-                ? const Color(0xFFF59E0B)
-                : Colors.white.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Text(
-            '체험 제작',
-            style: TextStyle(
-              color: _trialAuthoring ? Colors.black : Colors.white60,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+      );
 
   Widget _buildAuthorInput() {
     return Padding(
@@ -6977,15 +6813,15 @@ $userFixPolicy$finalLanguageRule''';
           Expanded(
             child: TextField(
               controller: _authorInput,
-              style: const TextStyle(color: Colors.white, fontSize: 15),
+              style: const TextStyle(color: Sv.ink, fontSize: 15),
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => _sendAuthorLine(),
               decoration: InputDecoration(
                 hintText: '유저 대사 (짧게)',
-                hintStyle: const TextStyle(color: Colors.white38),
+                hintStyle: const TextStyle(color: Sv.muted),
                 isDense: true,
                 filled: true,
-                fillColor: Colors.white.withValues(alpha: 0.06),
+                fillColor: Sv.ink.withValues(alpha: 0.06),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide.none,
@@ -7003,97 +6839,32 @@ $userFixPolicy$finalLanguageRule''';
   }
 
   Widget _buildControlArea(double bp) {
-    return Container(
-      padding: EdgeInsets.fromLTRB(24, 8, 24, bp),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (_trialAuthoring) _buildAuthorInput(),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              // 서클 이름은 _buildCircleTitle로 상단에 올렸다. 여기에
-              // 두 번 쓰면 같은 글자가 화면 위아래에 겹친다.
-              // 📏 큰 글꼴에서 제목이 접히지 않게 남는 폭에 맞춰 줄인다.
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(_uiCopy['circleTalk'],
-                      maxLines: 1,
-                      style: TextStyle(
-                          color: Colors.white54,
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold)),
-                ),
+    return SvTalkControls(
+      bottom: bp,
+      author: _trialAuthoring ? _buildAuthorInput() : null,
+      primary: !_freeTalk && widget.aiBoardSession == null
+          ? ListeningStepSwitch(
+              step: _listeningStep,
+              replyLanguage: _listeningStep == ListeningStep.step1
+                  ? _targetLangName()
+                  : _nativeLangName(),
+              enabled: listeningStep2Available(
+                nativeLang: _nativeLangName(),
+                targetLang: _targetLangName(),
               ),
-              // 🎧 [LISTENING] Step 1 | Step 2. 배울 언어가 대화 언어와 같으면
-              //   잠근다.
-              // 🗣️ Free Talk 방이면 아예 그리지 않는다. 이미 배우는 언어로
-              //   대화하고 있고, Step 2 자리는 뜻을 볼 모국어라 AI가 모국어로
-              //   답하는 쪽이 된다(실장님, 2026-10-24).
-              if (!_freeTalk && widget.aiBoardSession == null)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ListeningStepSwitch(
-                  step: _listeningStep,
-                  enabled: listeningStep2Available(
-                    nativeLang: _nativeLangName(),
-                    targetLang: _targetLangName(),
-                  ),
-                  onChanged: _setListeningStep,
-                ),
-              ),
-              // 🆕 작동 표시등(패시브). 버튼 아님 - 세션 시작 시 자동 점등.
-              Container(
-                width: 44,
-                height: 44,
-                alignment: Alignment.center,
-                // 🔁 [LATE-CONTINUATION] 복구 창이 열려 있으면 점이 커지고
-                //   보라로 살아난다 — "아직 듣고 있다"를 글자 없이 알린다.
-                child: AnimatedBuilder(
-                  animation: _continuationPulse,
-                  builder: (context, _) {
-                    final double t = _continuationListening
-                        ? Curves.easeInOut.transform(_continuationPulse.value)
-                        : 0.0;
-                    final double size = 12 + (18 - 12) * t;
-                    return Container(
-                      width: size,
-                      height: size,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: _continuationListening
-                            ? const Color(0xFFB46CFF)
-                            : (_isConversationActive
-                                ? const Color(0xFFFBBF24)
-                                : Colors.transparent),
-                        border: Border.all(
-                          color: _continuationListening
-                              ? const Color(0xFFB46CFF)
-                              : (_isConversationActive
-                                  ? const Color(0xFFFBBF24)
-                                  : Colors.white24),
-                          width: 1.5,
-                        ),
-                        boxShadow: _continuationListening
-                            ? <BoxShadow>[
-                                BoxShadow(
-                                  color: const Color(0x66B46CFF),
-                                  blurRadius: 6 + 6 * t,
-                                  spreadRadius: 1 + 2 * t,
-                                ),
-                              ]
-                            : null,
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ],
+              onChanged: _setListeningStep,
+            )
+          : Text(_uiCopy['circleTalk'],
+              style: Sv.label.copyWith(color: Sv.teal)),
+      indicator: SvCircleIndicator(
+        pulse: _continuationPulse,
+        listening: _continuationListening,
+        active: _isConversationActive,
       ),
+      studyLabel: _uiCopy['studyRoom'],
+      onStudy: _currentRoomHasUserTurn && _myHistoryRef != null
+          ? _handleSaveAndOpenStudyRoom
+          : null,
     );
   }
 }
@@ -7207,8 +6978,6 @@ class PreparedAudioCapture {
     } catch (_) {}
   }
 }
-
-
 
 // ====================================================================
 // 📦 [Box 7-B: DeepgramV2VoiceManager] — STT 엔진 (지수 백오프 재연결)
@@ -8993,5 +8762,3 @@ $questionRule
     }
   }
 }
-
-

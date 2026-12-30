@@ -1,3 +1,4 @@
+import '/custom_code/widgets/sv_design.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
@@ -8,37 +9,32 @@ import '/custom_code/services/talk_ui_localization.dart';
 
 /// 모드 선택 제목 위 녹음 가져오기 알약(쇼츠 링크 알약 옆).
 class RecordingImportEntry extends StatelessWidget {
-  const RecordingImportEntry({super.key, required this.copy, required this.onTap});
+  const RecordingImportEntry(
+      {super.key, required this.copy, required this.onTap});
 
   final TalkUiCopy copy;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    const accent = Color(0xFF0EA5E9);
+    const accent = Sv.purple;
     return Material(
-      color: const Color(0xFF0B1F2A),
-      shape: StadiumBorder(
-        side: BorderSide(color: accent.withValues(alpha: 0.6)),
-      ),
+      color: Sv.lavender,
+      shape: const RoundedRectangleBorder(borderRadius: Sv.actionRadius),
       child: InkWell(
-        customBorder: const StadiumBorder(),
+        borderRadius: Sv.actionRadius,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               const Icon(Icons.graphic_eq, color: accent, size: 20),
               const SizedBox(width: 7),
-              Text(
-                copy['recordingImport'],
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+              Flexible(
+                  child: Text(copy['recordingImport'],
+                      style: Sv.caption.copyWith(
+                          color: Sv.purple, fontWeight: FontWeight.bold))),
             ],
           ),
         ),
@@ -60,7 +56,7 @@ Future<DocumentReference?> showRecordingImportDialog(
   required String targetLanguage,
   required void Function(int seconds) onRemainingSeconds,
 }) {
-  const action = Color(0xFF0EA5E9);
+  const action = Sv.purple;
   PickedRecording? picked;
   return showDialog<DocumentReference>(
     context: context,
@@ -114,12 +110,12 @@ Future<DocumentReference?> showRecordingImportDialog(
           return PopScope(
             canPop: !busy,
             child: Dialog(
-              backgroundColor: const Color(0xFF1E1E1E),
+              backgroundColor: Colors.white,
               insetPadding:
                   const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
-                side: const BorderSide(color: Color(0x1FFFFFFF)),
+                side: const BorderSide(color: Sv.line),
               ),
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
@@ -135,7 +131,7 @@ Future<DocumentReference?> showRecordingImportDialog(
                           child: Text(
                             copy['recordingImport'],
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: Sv.ink,
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
                             ),
@@ -145,8 +141,7 @@ Future<DocumentReference?> showRecordingImportDialog(
                           onPressed: busy
                               ? null
                               : () => Navigator.of(dialogContext).pop(),
-                          icon:
-                              const Icon(Icons.close, color: Colors.white54),
+                          icon: const Icon(Icons.close, color: Sv.muted),
                         ),
                       ],
                     ),
@@ -160,10 +155,10 @@ Future<DocumentReference?> showRecordingImportDialog(
                         overflow: TextOverflow.ellipsis,
                       ),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
+                        foregroundColor: Sv.ink,
                         minimumSize: const Size.fromHeight(54),
-                        side: const BorderSide(color: Color(0x1FFFFFFF)),
-                        backgroundColor: const Color(0xFF121212),
+                        side: const BorderSide(color: Sv.line),
+                        backgroundColor: Sv.canvas,
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14)),
                       ),
@@ -173,9 +168,7 @@ Future<DocumentReference?> showRecordingImportDialog(
                       Text(
                         errorText!,
                         style: const TextStyle(
-                            color: Color(0xFFF87171),
-                            fontSize: 13,
-                            height: 1.4),
+                            color: Sv.error, fontSize: 13, height: 1.4),
                       ),
                     ],
                     const SizedBox(height: 14),
@@ -207,7 +200,7 @@ Future<DocumentReference?> showRecordingImportDialog(
                       child: Text(
                         copy['recordingNotice'],
                         style: const TextStyle(
-                            color: Colors.white38, fontSize: 11.5, height: 1.6),
+                            color: Sv.muted, fontSize: 11.5, height: 1.6),
                       ),
                     ),
                   ],

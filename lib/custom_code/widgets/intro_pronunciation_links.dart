@@ -1,5 +1,5 @@
+import '/custom_code/widgets/sv_design.dart';
 import 'dart:async';
-import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -102,8 +102,8 @@ class _IntroPronunciationLinksState extends State<IntroPronunciationLinks> {
 
   @override
   Widget build(BuildContext context) {
-    final code =
-        widget.languageCode ?? PlatformDispatcher.instance.locale.languageCode;
+    final code = widget.languageCode ??
+        WidgetsBinding.instance.platformDispatcher.locale.languageCode;
     final labels = IntroPronunciationLinks._labels[code] ??
         IntroPronunciationLinks._labels['en']!;
     final label = _korean ? labels.$2 : labels.$1;
@@ -144,12 +144,9 @@ class _IntroPronunciationLinksState extends State<IntroPronunciationLinks> {
           }
         },
         style: TextButton.styleFrom(
-          backgroundColor: const Color(0xFF171719),
-          foregroundColor: const Color(0xFF52D4C3),
-          side: const BorderSide(color: Color(0xFFD8D8DC)),
-          shape: const StadiumBorder(),
-          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
-          minimumSize: const Size(0, 36),
+          foregroundColor: Sv.teal,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          minimumSize: const Size(0, 48),
           tapTargetSize: MaterialTapTargetSize.padded,
         ),
         child: FittedBox(
@@ -158,9 +155,9 @@ class _IntroPronunciationLinksState extends State<IntroPronunciationLinks> {
               maxLines: 1,
               textScaler: TextScaler.noScaling,
               style: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.5)),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  decoration: TextDecoration.underline)),
         ),
       ),
     );

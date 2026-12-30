@@ -1,3 +1,4 @@
+import '/custom_code/widgets/sv_design.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '/custom_code/services/origin_surface_localization.dart';
@@ -71,7 +72,7 @@ class _StudyTimerOverlayState extends State<StudyTimerOverlay> {
           decoration: BoxDecoration(
             color: _remaining <= 10
                 ? const Color(0xFFFF4444).withValues(alpha: 0.85)
-                : const Color(0xFF000000).withValues(alpha: 0.55),
+                : Sv.hero.withValues(alpha: 0.92),
             borderRadius: BorderRadius.circular(16),
           ),
           child: Text(
@@ -91,14 +92,14 @@ class _StudyTimerOverlayState extends State<StudyTimerOverlay> {
   Widget _buildEndMessage() {
     final copy = OriginSurfaceCopy.forSystemLocale();
     return Container(
-      color: const Color(0xCC1A1A2E),
+      color: Sv.hero,
       child: Center(
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: 32),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.bookmark_added, size: 48, color: Color(0xFFD4AF37)),
+              Icon(Icons.bookmark_added, size: 48, color: Sv.brand),
               SizedBox(height: 16),
               Text(
                 copy[widget.endMessageKey],

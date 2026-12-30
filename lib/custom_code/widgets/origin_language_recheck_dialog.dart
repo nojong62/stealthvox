@@ -17,6 +17,7 @@
 // ⚠️ 대화를 끊지 않는다. 이 막 뒤에서 마이크도 재생도 계속 돈다.
 // ====================================================================
 
+import '/custom_code/widgets/sv_design.dart';
 import 'package:flutter/material.dart';
 
 import '/custom_code/services/origin_language_session.dart'
@@ -92,14 +93,14 @@ Future<OriginLanguageRecheckResult?> showOriginLanguageRecheckDialog({
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
-                      color: const Color(0xFF2C2C2E),
+                      color: Colors.white,
                       borderRadius: BorderRadius.circular(10)),
                   child: DropdownButton<String>(
                     value: value,
                     isExpanded: true,
                     underline: const SizedBox.shrink(),
-                    dropdownColor: const Color(0xFF2C2C2E),
-                    style: const TextStyle(color: Colors.white, fontSize: 15),
+                    dropdownColor: Colors.white,
+                    style: const TextStyle(color: Sv.ink, fontSize: 15),
                     items: langs
                         .map((l) =>
                             DropdownMenuItem<String>(value: l, child: Text(l)))
@@ -119,7 +120,7 @@ Future<OriginLanguageRecheckResult?> showOriginLanguageRecheckDialog({
             child: Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                  color: const Color(0xFF1C1C1E),
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(20),
                   border:
                       Border.all(color: const Color(0xFFF59E0B), width: 1.5)),
@@ -129,19 +130,21 @@ Future<OriginLanguageRecheckResult?> showOriginLanguageRecheckDialog({
                 children: [
                   Text(originLanguageCheckPromptLine(detected),
                       style: const TextStyle(
-                          color: Colors.white,
+                          color: Sv.ink,
                           fontSize: 17,
                           fontWeight: FontWeight.bold)),
                   const SizedBox(height: 8),
                   Text(originLanguageResetHintLine(detected),
                       style: const TextStyle(
-                          color: Colors.white54, fontSize: 13, height: 1.35)),
+                          color: Sv.muted, fontSize: 13, height: 1.35)),
                   const SizedBox(height: 22),
-                  dropdown(labels['languageLabelOrigin'], native, const Color(0xFF93C5FD), (val) {
+                  dropdown(labels['languageLabelOrigin'], native, Sv.purple,
+                      (val) {
                     if (val != null) setLocal(() => native = val);
                   }),
                   const SizedBox(height: 18),
-                  dropdown(labels['languageLabelLearning'], target, const Color(0xFF4ADE80), (val) {
+                  dropdown(labels['languageLabelLearning'], target, Sv.teal,
+                      (val) {
                     if (val == null) return;
                     setLocal(() {
                       target = val;
@@ -151,7 +154,7 @@ Future<OriginLanguageRecheckResult?> showOriginLanguageRecheckDialog({
                   const SizedBox(height: 26),
                   ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF2563EB),
+                        backgroundColor: Sv.purple,
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12))),
@@ -176,8 +179,7 @@ Future<OriginLanguageRecheckResult?> showOriginLanguageRecheckDialog({
                           applied: false, native: native, target: null),
                     ),
                     child: Text(originLanguageKeepLabel(detected),
-                        style: const TextStyle(
-                            color: Colors.white70, fontSize: 15)),
+                        style: const TextStyle(color: Sv.muted, fontSize: 15)),
                   ),
                 ],
               ),

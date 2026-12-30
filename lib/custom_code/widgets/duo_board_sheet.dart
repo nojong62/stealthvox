@@ -1,3 +1,4 @@
+import '/custom_code/widgets/sv_design.dart';
 import 'dart:async';
 import '/custom_code/services/ai_board_display_copy.dart';
 
@@ -54,7 +55,7 @@ Future<DuoBoardClaim?> showDuoBoardSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: const Color(0xFF14171D),
+    backgroundColor: Sv.canvas,
     builder: (_) => DuoBoardSheet(
       composeDraft: composeDraft,
       showInactivePosts: showInactivePosts,
@@ -81,7 +82,7 @@ Future<bool> showDuoBoardComposer(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: const Color(0xFF171A21),
+    backgroundColor: Sv.canvas,
     builder: (_) => _DuoBoardComposer(
       roomId: roomId,
       historyPath: historyPath,
@@ -287,26 +288,26 @@ class DuoBoardPushHoursPicker extends StatelessWidget {
       children: [
         Row(children: [
           const Icon(Icons.notifications_active_outlined,
-              color: Color(0xFF52D4C3), size: 18),
+              color: Sv.teal, size: 18),
           const SizedBox(width: 8),
           Expanded(
             child: Text(copy['pushFor'],
                 style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700)),
+                    color: Sv.ink, fontSize: 14, fontWeight: FontWeight.w700)),
           ),
           DropdownButton<int>(
             value: schedule == null ? value : _scheduleChoice,
-            dropdownColor: const Color(0xFF232833),
-            style: const TextStyle(color: Colors.white, fontSize: 14),
+            dropdownColor: Colors.white,
+            style: const TextStyle(color: Sv.ink, fontSize: 14),
             underline: const SizedBox.shrink(),
             items: [
               for (final hours in DuoBoardService.pushHourChoices)
                 DropdownMenuItem(
                   value: hours,
                   child: Text(hours == 0
-                      ? (_pushCopyIsKorean(context) ? '앱을 켜 둔 동안' : 'While app is open')
+                      ? (_pushCopyIsKorean(context)
+                          ? '앱을 켜 둔 동안'
+                          : 'While app is open')
                       : copy.hours(hours)),
                 ),
               if (onSchedule != null)
@@ -327,8 +328,8 @@ class DuoBoardPushHoursPicker extends StatelessWidget {
           ),
         ]),
         Text(copy['pushHint'],
-            style: const TextStyle(
-                color: Colors.white54, fontSize: 11, height: 1.35)),
+            style:
+                const TextStyle(color: Sv.muted, fontSize: 11, height: 1.35)),
       ],
     );
   }
@@ -536,21 +537,19 @@ class _DuoBoardComposerState extends State<_DuoBoardComposer> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(copy['composerTitle'],
               style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w800)),
+                  color: Sv.ink, fontSize: 21, fontWeight: FontWeight.w800)),
           const SizedBox(height: 18),
           TextField(
             controller: topic,
             autofocus: true,
             maxLength: 80,
-            style: const TextStyle(color: Colors.white),
+            style: const TextStyle(color: Sv.ink),
             decoration: InputDecoration(
               labelText: copy['topic'],
               hintText: copy['topicHint'],
               errorText: error,
               filled: true,
-              fillColor: const Color(0xFF232833),
+              fillColor: Colors.white,
               border:
                   OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
             ),
@@ -576,7 +575,7 @@ class _DuoBoardComposerState extends State<_DuoBoardComposer> {
           if (pushSchedule != null)
             Text(
               duoBoardPushSlotText(pushSchedule!),
-              style: const TextStyle(color: Colors.white70),
+              style: const TextStyle(color: Sv.muted),
             ),
           const SizedBox(height: 12),
           SizedBox(
@@ -1005,41 +1004,37 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
               width: 42,
               height: 4,
               decoration: BoxDecoration(
-                  color: Colors.white24,
-                  borderRadius: BorderRadius.circular(99))),
+                  color: Sv.line, borderRadius: BorderRadius.circular(99))),
           Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 4),
+              padding: const EdgeInsets.fromLTRB(24, 18, 24, 6),
               child: Row(children: [
-                const Icon(Icons.forum_outlined, color: Color(0xFF52D4C3)),
+                const Icon(Icons.forum_outlined, color: Sv.teal),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(_copy['boardTitle'],
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800)),
+                  child: Text(_copy['boardTitle'], style: Sv.title),
                 ),
               ])),
           Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 14),
               child: Align(
                   alignment: Alignment.centerLeft,
-                  child: Text(
-                      _copy.boardGuide,
-                      style: const TextStyle(color: Colors.white60, fontSize: 12, height: 1.35)))),
+                  child: Text(_copy.boardGuide,
+                      style: const TextStyle(
+                          color: Sv.muted, fontSize: 12, height: 1.35)))),
           if (_aiInvites.isNotEmpty)
             Padding(
-               padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-               child: Text(_ko
-                   ? '게시판이 활성화될 때까지 AI의 초대글이 섞여 있을 수 있습니다.'
-                   : 'Some invitations are from AI while this board grows.',
-                   style: const TextStyle(color: Colors.white60, fontSize: 12, height: 1.35)),
-             ),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                  _ko
+                      ? '게시판이 활성화될 때까지 AI의 초대글이 섞여 있을 수 있습니다.'
+                      : 'Some invitations are from AI while this board grows.',
+                  style: const TextStyle(
+                      color: Sv.muted, fontSize: 12, height: 1.35)),
+            ),
           if (_error != null)
             Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Text(_error!,
-                    style: const TextStyle(color: Color(0xFFFCA5A5)))),
+                child: Text(_error!, style: const TextStyle(color: Sv.error))),
           Expanded(
             child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
               stream: _postsStream,
@@ -1050,7 +1045,7 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(_copy['loadFailed'],
-                            style: const TextStyle(color: Colors.white70)),
+                            style: const TextStyle(color: Sv.muted)),
                         const SizedBox(height: 10),
                         TextButton.icon(
                           onPressed: _retryPosts,
@@ -1138,7 +1133,7 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
                             icon: const Icon(Icons.edit_rounded, size: 18),
                             label: Text(_copy.boardWriteInvitation),
                             style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF2D8F83),
+                              backgroundColor: Sv.purple,
                               foregroundColor: Colors.white,
                             ),
                           ),
@@ -1146,24 +1141,24 @@ class _DuoBoardSheetState extends State<DuoBoardSheet> {
                       ),
                     Expanded(
                       child: entries.isEmpty
-                           ? Center(
+                          ? Center(
                               child: Text(_copy['empty'],
-                                  style:
-                                      const TextStyle(color: Colors.white54)),
+                                  style: const TextStyle(color: Sv.muted)),
                             )
                           : ListView.separated(
                               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                               itemCount: entries.length,
-                               separatorBuilder: (_, __) =>
-                                   const SizedBox(height: 10),
-                               itemBuilder: (_, index) {
-                                 final entry = entries[index];
-                                 final ai = entry.ai;
-                                 if (ai != null) return _aiInviteCard(ai);
-                                 final doc = entry.doc!;
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 10),
+                              itemBuilder: (_, index) {
+                                final entry = entries[index];
+                                final ai = entry.ai;
+                                if (ai != null) return _aiInviteCard(ai);
+                                final doc = entry.doc!;
                                 final data = doc.data();
                                 final mine = data['ownerUid'] == uid;
-                                final available = _boardPostAvailable(data, now);
+                                final available =
+                                    _boardPostAvailable(data, now);
                                 final reserved = data['state'] == 'reserved';
                                 final canManage = mine && _claiming == null;
                                 return DuoBoardInviteCard(
@@ -1213,13 +1208,13 @@ class DuoBoardAiInviteCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-        color: const Color(0xFF202530),
+        color: Sv.mint,
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: canCall ? onTap : null,
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(18),
             child: Row(
               children: [
                 Expanded(
@@ -1229,7 +1224,7 @@ class DuoBoardAiInviteCard extends StatelessWidget {
                       Text(
                         title,
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: Sv.ink,
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
                         ),
@@ -1238,17 +1233,18 @@ class DuoBoardAiInviteCard extends StatelessWidget {
                       Text(
                         conversationLanguage,
                         style: const TextStyle(
-                          color: Colors.white70,
+                          color: Sv.muted,
                           fontSize: 13,
                         ),
                       ),
                       const SizedBox(height: 4),
-                      _BoardCallAvailability(text: availabilityText, canCall: canCall),
+                      _BoardCallAvailability(
+                          text: availabilityText, canCall: canCall),
                     ],
                   ),
                 ),
                 const SizedBox(width: 8),
-                if (canCall) const Icon(Icons.chevron_right, color: Colors.white70),
+                if (canCall) const Icon(Icons.chevron_right, color: Sv.muted),
               ],
             ),
           ),
@@ -1269,13 +1265,13 @@ class _BoardCallAvailability extends StatelessWidget {
               Icons.circle,
               key: ValueKey('duo-board-available-light'),
               size: 8,
-              color: Color(0xFF22C55E),
+              color: Sv.teal,
             ),
             const SizedBox(width: 6),
           ],
           Flexible(
             child: Text(text,
-                style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                style: const TextStyle(color: Sv.muted, fontSize: 12)),
           ),
         ],
       );
@@ -1364,10 +1360,10 @@ class DuoBoardInviteCard extends StatelessWidget {
             ? copy['boardWaitingToOpen']
             : copy['boardRequestsUnavailable'];
     return Card(
-      color: const Color(0xFF202530),
+      color: Colors.white,
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1375,18 +1371,17 @@ class DuoBoardInviteCard extends StatelessWidget {
               text: data['topic']?.toString() ?? '',
               sourceLanguage: source,
               targetLanguage: targetLanguage,
-              color: Colors.white,
+              color: Sv.ink,
             ),
             if (duoBoardNeedsTranslation(
               sourceLanguage: source,
               targetLanguage: targetLanguage,
             ))
               const Text('Powered by Google Translate',
-                  style: TextStyle(color: Colors.white38, fontSize: 8)),
+                  style: TextStyle(color: Sv.muted, fontSize: 8)),
             const SizedBox(height: 8),
-            Text(
-                copy.boardConversationLanguage(language),
-                style: const TextStyle(color: Colors.white70, fontSize: 13)),
+            Text(copy.boardConversationLanguage(language),
+                style: const TextStyle(color: Sv.muted, fontSize: 13)),
             if (mine) ...[
               const SizedBox(height: 4),
               Row(
@@ -1401,7 +1396,7 @@ class DuoBoardInviteCard extends StatelessWidget {
                     tooltip: copy['deletePost'],
                     onPressed: onDelete,
                     icon: const Icon(Icons.delete_outline_rounded),
-                    color: const Color(0xFFFCA5A5),
+                    color: Sv.error,
                   ),
                 ],
               ),
@@ -1412,7 +1407,7 @@ class DuoBoardInviteCard extends StatelessWidget {
                 child: Text(
                   copy['boardHiddenAfterNoResponse'],
                   style:
-                      const TextStyle(color: Color(0xFFFBBF24), fontSize: 11),
+                      const TextStyle(color: Sv.warning, fontSize: 12),
                 ),
               ),
             if (!mine) ...[
@@ -1424,8 +1419,8 @@ class DuoBoardInviteCard extends StatelessWidget {
                   style: FilledButton.styleFrom(
                     backgroundColor: const Color(0xFF16734D),
                     foregroundColor: Colors.white,
-                    disabledBackgroundColor: const Color(0xFF303640),
-                    disabledForegroundColor: const Color(0xFFC4C8D0),
+                    disabledBackgroundColor: Sv.line,
+                    disabledForegroundColor: Sv.muted,
                   ),
                   child: busy
                       ? const SizedBox(

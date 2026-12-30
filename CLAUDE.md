@@ -31,3 +31,11 @@
 
 ## 기억 규칙
 - 세션 종료 전 `/log`로 진행·보류 이슈를 정리한다. 코드/git으로 알 수 없는 결정·보류 사유·선호만 메모리에 저장한다.
+
+## Android release startup gate (2026-12-30)
+- From a new checkout or after dependency changes, run `flutter pub get` (offline when the locked dependencies are cached) before building. Never use `--no-pub` if `android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java` is absent.
+- Verify the generated registrant contains `FlutterFirebaseCorePlugin` and the expected Android plugin set; compare with `.flutter-plugins-dependencies`. Stop the release if missing. Do not commit generated registrants or signing secrets.
+- Run the signed release APK on an existing compatible test phone, confirm the first usable UI and Firebase initialization without channel errors. Verify AAB package, version code and signature before internal testing. Do not roll out or update Remote Config until a real-device launch passes.
+- Preserve user data: verify matching signing certificates before updates; never uninstall or clear data as a workaround. Use Play internal testing for Play-signed installations.
+## Android build artifact cleanup
+- After a verified APK/AAB build and installation/upload, immediately clean confirmed intermediate build outputs and duplicated artifacts; retain only the latest deliverable, released rollback artifacts, source, signing files and shared SDK/dependency caches. Never clean during an active build. Verify exact paths and report reclaimed space.

@@ -1,3 +1,5 @@
+import '/custom_code/widgets/sv_guide_disclosure.dart';
+import '/custom_code/widgets/sv_design.dart';
 import '/custom_code/services/secure_ai_gateway.dart';
 // Automatic FlutterFlow imports
 import '/custom_code/services/taste_trial.dart';
@@ -18,7 +20,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:intl/intl.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '/auth/firebase_auth/auth_util.dart';
 import 'package:audioplayers/audioplayers.dart' hide Source;
 import 'package:http/http.dart' as http;
@@ -320,7 +321,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
       SnackBar(
         content: Text(access.gateLabel),
         duration: const Duration(seconds: 2),
-        backgroundColor: const Color(0xFF2C2C2E),
+backgroundColor:Sv.hero,
       ),
     );
     debugPrint('[STUDY-GATE] list blocked reason=${access.reason.name}');
@@ -564,13 +565,13 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
 
   Color _getColorForRoom(String roomName) {
     if (roomName.contains("Shorts")) return const Color(0xFFDC2626);
-    if (roomName.contains("Duo")) return const Color(0xFF2563EB);
-    if (roomName.contains("Clone")) return const Color(0xFF9333EA);
-    if (roomName.contains("Scenario Talk")) return const Color(0xFF16A34A);
-    if (roomName.contains("Shadowing")) return Colors.greenAccent;
-    if (roomName.contains("NativeSync")) return Colors.orangeAccent;
-    if (_isCircleTalkRoom(roomName)) return const Color(0xFF9333EA);
-    return Colors.white54;
+    if (roomName.contains("Duo")) return Sv.purple;
+    if (roomName.contains("Clone")) return Sv.purple;
+    if (roomName.contains("Scenario Talk")) return Sv.teal;
+    if (roomName.contains("Shadowing")) return Sv.teal;
+    if (roomName.contains("NativeSync")) return Sv.warning;
+    if (_isCircleTalkRoom(roomName)) return Sv.purple;
+    return Sv.muted;
   }
 
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -580,18 +581,18 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
   Widget build(BuildContext context) {
     if (currentUserReference == null) {
       return Scaffold(
-        backgroundColor: Colors.black,
+        backgroundColor: Sv.canvas,
         body: Center(
           child: Text(_surfaceCopy['loginRequired'],
-              style: TextStyle(color: Colors.white)),
+              style: TextStyle(color: Sv.ink)),
         ),
       );
     }
 
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: Sv.canvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF1A1A1A),
+        backgroundColor: Sv.canvas,
         automaticallyImplyLeading: false,
         leadingWidth: 96,
         // 🔖 스토어는 스텔스룸 상단 줄로 옮겼다. 이 자리는 이 화면에서 자주
@@ -602,7 +603,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
             IconButton(
               padding: EdgeInsets.zero,
               tooltip: _surfaceCopy['back'],
-              icon: const Icon(Icons.security, color: Colors.white70),
+              icon: const Icon(Icons.security, color: Sv.muted),
               onPressed: () {
                 if (!guardBillingEntry(context)) return;
                 // 대화방은 전부 비용이 나가는 방이다. Duo 게스트가 통화 중
@@ -620,9 +621,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                 Icons.bookmark_rounded,
                 // 켜져 있을 때는 아래 필터칩과 같은 색으로 물든다. 지금 무엇을
                 // 보고 있는지가 두 자리에서 같은 신호로 읽혀야 한다.
-                color: _selectedFilter == 'Keepers'
-                    ? _keepersColor
-                    : Colors.white70,
+                color: _selectedFilter == 'Keepers' ? _keepersColor : Sv.muted,
               ),
               onPressed: () => _switchFilter(
                 _selectedFilter == 'Keepers' ? 'All' : 'Keepers',
@@ -652,25 +651,15 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                   horizontal: 14,
                   vertical: 8,
                 ),
-                decoration: BoxDecoration(
-                  color: const Color(
-                    0xFF3B82F6,
-                  ).withValues(alpha: _selectedFilter == 'All' ? 0.15 : 0.3),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: const Color(
-                      0xFF3B82F6,
-                    ).withValues(alpha: _selectedFilter == 'All' ? 0.5 : 0.9),
-                    width: 1.5,
-                  ),
-                ),
+                decoration:
+                    Sv.card(color: Sv.lavender, radius: Sv.actionRadius),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (_selectedFilter != 'All') ...[
                       const Icon(
                         Icons.arrow_back_rounded,
-                        color: Colors.white,
+                        color: Sv.ink,
                         size: 14,
                       ),
                       const SizedBox(width: 5),
@@ -678,7 +667,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                     Text(
                       _surfaceCopy['studyRoom'],
                       style: TextStyle(
-                        color: Colors.white,
+                        color: Sv.ink,
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
                       ),
@@ -710,7 +699,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
           IconButton(
             icon: Icon(
               Icons.help_outline_rounded,
-              color: Colors.amber.withValues(alpha: 0.75),
+              color: Sv.purple.withValues(alpha: 0.75),
               size: 20,
             ),
             tooltip: _surfaceCopy['userGuide'],
@@ -764,12 +753,12 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                   const Icon(
                     Icons.error_outline_rounded,
                     size: 48,
-                    color: Colors.redAccent,
+                    color: Sv.error,
                   ),
                   const SizedBox(height: 16),
                   Text(
                     _surfaceCopy['historyLoadFailed'],
-                    style: GoogleFonts.notoSans(color: Colors.white70),
+                    style: TextStyle(color: Sv.muted),
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton(
@@ -781,7 +770,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
             );
           }
           return const Center(
-            child: CircularProgressIndicator(color: Colors.amber),
+            child: CircularProgressIndicator(color: Sv.purple),
           );
         }
 
@@ -833,12 +822,12 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                 const Icon(
                   Icons.history_toggle_off,
                   size: 60,
-                  color: Colors.white24,
+                  color: Sv.line,
                 ),
                 const SizedBox(height: 20),
                 Text(
                   _surfaceCopy['noModeRecords'],
-                  style: GoogleFonts.notoSans(color: Colors.white54),
+                  style: TextStyle(color: Sv.muted),
                 ),
               ],
             ),
@@ -887,18 +876,18 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                 const Icon(
                   Icons.error_outline_rounded,
                   size: 48,
-                  color: Colors.redAccent,
+                  color: Sv.error,
                 ),
                 const SizedBox(height: 16),
                 Text(
                   _surfaceCopy['keepersLoadFailed'],
-                  style: GoogleFonts.notoSans(color: Colors.white70),
+                  style: TextStyle(color: Sv.muted),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   '${_surfaceCopy['error']}: ${snapshot.error}',
-                  style: GoogleFonts.notoSans(
-                    color: Colors.redAccent.withValues(alpha: 0.8),
+                  style: TextStyle(
+                    color: Sv.error.withValues(alpha: 0.8),
                     fontSize: 11,
                   ),
                   textAlign: TextAlign.center,
@@ -906,8 +895,8 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                 const SizedBox(height: 8),
                 Text(
                   _surfaceCopy['tryAgainLater'],
-                  style: GoogleFonts.notoSans(
-                    color: Colors.white30,
+                  style: TextStyle(
+                    color: Sv.muted,
                     fontSize: 12,
                   ),
                 ),
@@ -938,18 +927,18 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                 const Icon(
                   Icons.bookmark_border_rounded,
                   size: 60,
-                  color: Colors.white24,
+                  color: Sv.line,
                 ),
                 const SizedBox(height: 20),
                 Text(
                   _surfaceCopy['noSavedExpressions'],
-                  style: GoogleFonts.notoSans(color: Colors.white54),
+                  style: TextStyle(color: Sv.muted),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   _surfaceCopy['longPressToSave'],
-                  style: GoogleFonts.notoSans(
-                    color: Colors.white30,
+                  style: TextStyle(
+                    color: Sv.muted,
                     fontSize: 12,
                   ),
                 ),
@@ -990,17 +979,17 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
             const Icon(
               Icons.bookmark_border_rounded,
               size: 60,
-              color: Colors.white24,
+              color: Sv.line,
             ),
             const SizedBox(height: 20),
             Text(
               _surfaceCopy['noSavedExpressions'],
-              style: GoogleFonts.notoSans(color: Colors.white54),
+              style: TextStyle(color: Sv.muted),
             ),
             const SizedBox(height: 8),
             Text(
               _surfaceCopy['tapToSave'],
-              style: GoogleFonts.notoSans(color: Colors.white30, fontSize: 12),
+              style: TextStyle(color: Sv.muted, fontSize: 12),
             ),
           ],
         ),
@@ -1046,7 +1035,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
       maxScaleFactor: 1.2,
       child: Container(
         width: double.infinity,
-        color: const Color(0xFF1A1A1A),
+        color: Colors.white,
         padding: const EdgeInsets.only(bottom: 12, top: 4),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -1101,10 +1090,10 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
         margin: const EdgeInsets.only(right: 10),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: armed ? const Color(0xFF3A3A3A) : Colors.transparent,
+          color: armed ? Sv.line : Colors.transparent,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: armed ? const Color(0xFF9E9E9E) : Colors.white12,
+            color: armed ? Sv.muted : Sv.line,
             width: armed ? 1.5 : 1.0,
           ),
         ),
@@ -1114,13 +1103,13 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
             Icon(
               armed ? Icons.swipe_down_alt_rounded : Icons.touch_app_rounded,
               size: 16,
-              color: armed ? const Color(0xFFBDBDBD) : Colors.white38,
+              color: armed ? Sv.purple : Sv.muted,
             ),
             const SizedBox(width: 6),
             Text(
               armed ? '끝 칸 길게' : '첫 칸 탭 → 끝 칸 길게',
               style: TextStyle(
-                color: armed ? const Color(0xFFBDBDBD) : Colors.white38,
+                color: armed ? Sv.purple : Sv.muted,
                 fontSize: 13,
                 fontWeight: FontWeight.bold,
               ),
@@ -1129,18 +1118,18 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
             // 무엇을 취소하는 것인지 알 수 없다.
             if (armed) ...[
               const SizedBox(width: 8),
-              Container(width: 1, height: 12, color: Colors.white24),
+              Container(width: 1, height: 12, color: Sv.line),
               const SizedBox(width: 8),
               const Icon(
                 Icons.close_rounded,
                 size: 15,
-                color: Color(0xFFBDBDBD),
+                color: Sv.muted,
               ),
               const SizedBox(width: 3),
               Text(
                 _surfaceCopy['cancel'],
                 style: TextStyle(
-                  color: Color(0xFFBDBDBD),
+                  color: Sv.muted,
                   fontSize: 13,
                   fontWeight: FontWeight.bold,
                 ),
@@ -1169,7 +1158,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
               : Colors.transparent,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isSelected ? _keepersColor : Colors.white24,
+            color: isSelected ? _keepersColor : Sv.line,
             width: isSelected ? 1.5 : 1.0,
           ),
         ),
@@ -1179,14 +1168,14 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
             Icon(
               Icons.bookmark_rounded,
               size: 16,
-              color: isSelected ? _keepersColor : Colors.white54,
+              color: isSelected ? _keepersColor : Sv.muted,
             ),
             const SizedBox(width: 6),
             Flexible(
               child: Text(
                 'Keepers',
                 style: TextStyle(
-                  color: isSelected ? _keepersColor : Colors.white54,
+                  color: isSelected ? _keepersColor : Sv.muted,
                   fontSize: 13,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                 ),
@@ -1205,14 +1194,10 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
         margin: const EdgeInsets.only(right: 10),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: _selectedDocIds.isNotEmpty
-              ? const Color(0xFF4A4A4A)
-              : Colors.transparent,
+          color: _selectedDocIds.isNotEmpty ? Sv.line : Colors.transparent,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: _selectedDocIds.isNotEmpty
-                ? const Color(0xFF9E9E9E)
-                : Colors.white24,
+            color: _selectedDocIds.isNotEmpty ? Sv.muted : Sv.line,
             width: 1.5,
           ),
         ),
@@ -1222,18 +1207,14 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
             Icon(
               Icons.delete_sweep,
               size: 16,
-              color: _selectedDocIds.isNotEmpty
-                  ? const Color(0xFF9E9E9E)
-                  : Colors.white54,
+              color: _selectedDocIds.isNotEmpty ? Sv.error : Sv.muted,
             ),
             const SizedBox(width: 6),
             Flexible(
               child: Text(
                 _surfaceCopy['deleteSelected'],
                 style: TextStyle(
-                  color: _selectedDocIds.isNotEmpty
-                      ? const Color(0xFF9E9E9E)
-                      : Colors.white54,
+                  color: _selectedDocIds.isNotEmpty ? Sv.error : Sv.muted,
                   fontSize: 13,
                   fontWeight: FontWeight.bold,
                 ),
@@ -1244,7 +1225,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
               Container(
                 padding: const EdgeInsets.all(5),
                 decoration: const BoxDecoration(
-                  color: Color(0xFF9E9E9E),
+                  color: Sv.muted,
                   shape: BoxShape.circle,
                 ),
                 child: Text(
@@ -1266,7 +1247,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
   Widget _buildFilterChip(String filterKey, String label, IconData icon) {
     bool isSelected = _selectedFilter == filterKey;
     Color baseColor =
-        filterKey == 'All' ? Colors.grey : _getColorForRoom(filterKey);
+        filterKey == 'All' ? Sv.muted : _getColorForRoom(filterKey);
 
     return GestureDetector(
       onTap: () {
@@ -1285,7 +1266,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
               : Colors.transparent,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isSelected ? baseColor : Colors.white24,
+            color: isSelected ? baseColor : Sv.line,
             width: isSelected ? 1.5 : 1.0,
           ),
         ),
@@ -1295,14 +1276,14 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
             Icon(
               icon,
               size: 16,
-              color: isSelected ? baseColor : Colors.white54,
+              color: isSelected ? baseColor : Sv.muted,
             ),
             const SizedBox(width: 6),
             Flexible(
               child: Text(
                 label,
                 style: TextStyle(
-                  color: isSelected ? baseColor : Colors.white54,
+                  color: isSelected ? baseColor : Sv.muted,
                   fontSize: 13,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                 ),
@@ -1379,26 +1360,19 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
       onLongPress: () => _showOptionMenu(doc),
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
-          color: const Color(0xFF1E1E1E),
-          borderRadius: BorderRadius.circular(12),
+          color: isPinned ? Sv.lavender : Colors.white,
+          borderRadius: Sv.cardRadius,
           border: isPinned
               ? Border.all(
-                  color: Colors.amber.withValues(alpha: 0.6),
+                  color: Sv.purple.withValues(alpha: 0.6),
                   width: 1.5,
                 )
               : Border.all(
-                  color: isChecked ? const Color(0xFF9E9E9E) : Colors.white10,
+                  color: isChecked ? Sv.muted : Sv.line,
                   width: isChecked ? 1.5 : 1.0,
                 ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.3),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
-            ),
-          ],
         ),
         child: Row(
           children: [
@@ -1457,9 +1431,9 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                   child: IgnorePointer(
                     child: Checkbox(
                       value: isChecked,
-                      activeColor: const Color(0xFF757575),
+                      activeColor: Sv.muted,
                       checkColor: Colors.white,
-                      side: const BorderSide(color: Colors.white54, width: 1.5),
+                      side: const BorderSide(color: Sv.muted, width: 1.5),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(4),
                       ),
@@ -1491,7 +1465,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: isPinned ? Colors.amber : Colors.white,
+                      color: isPinned ? Sv.purple : Sv.ink,
                       fontWeight: FontWeight.bold,
                       fontSize: 15,
                     ),
@@ -1516,7 +1490,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                           child: const Text(
                             'Direct',
                             style: TextStyle(
-                              color: Color(0xFF52D4C3),
+                              color: Sv.teal,
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.2,
@@ -1531,7 +1505,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: Colors.white54,
+                            color: Sv.muted,
                             fontSize: 12,
                           ),
                         ),
@@ -1544,7 +1518,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
             if (!showCheckbox)
               const Icon(
                 Icons.arrow_forward_ios_rounded,
-                color: Colors.white24,
+                color: Sv.line,
                 size: 14,
               ),
           ],
@@ -1570,21 +1544,14 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E1E1E),
-        borderRadius: BorderRadius.circular(12),
+        color: Colors.white,
+        borderRadius: Sv.cardRadius,
         border: isPinned
             ? Border.all(
                 color: _keepersColor.withValues(alpha: 0.6),
                 width: 1.5,
               )
-            : Border.all(color: Colors.white10, width: 1.0),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.3),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
-          ),
-        ],
+            : Border.all(color: Sv.line, width: 1.0),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1596,7 +1563,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                 if (sourceRoom.isNotEmpty)
                   Text(
                     sourceRoom,
-                    style: const TextStyle(color: Colors.white24, fontSize: 10),
+                    style: const TextStyle(color: Sv.muted, fontSize: 10),
                   ),
                 const Spacer(),
                 if (isPinned)
@@ -1612,7 +1579,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
           Text(
             translated,
             style: const TextStyle(
-              color: Colors.white,
+              color: Sv.ink,
               fontSize: 15,
               fontWeight: FontWeight.bold,
               height: 1.4,
@@ -1622,7 +1589,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
             const SizedBox(height: 6),
             Text(
               original,
-              style: const TextStyle(color: Colors.grey, fontSize: 12),
+              style: const TextStyle(color: Sv.muted, fontSize: 12),
             ),
           ],
           const SizedBox(height: 12),
@@ -1638,7 +1605,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                 icon: isCurrentlyPlaying
                     ? Icons.stop_circle_rounded
                     : Icons.play_circle_rounded,
-                color: Colors.amberAccent,
+                color: Sv.purple,
                 tooltip: _surfaceCopy['listen'],
                 onTap: () => _playKeeperAudio(
                   doc.id,
@@ -1649,7 +1616,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
               // 2) 튜터링
               _buildKeeperAction(
                 icon: Icons.school_rounded,
-                color: Colors.deepPurpleAccent,
+                color: Sv.purple,
                 tooltip: _surfaceCopy['practicalTutoring'],
                 onTap: () => _showKeeperTutoringPopup(doc.id, data, translated),
               ),
@@ -1670,7 +1637,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
               // 5) 삭제
               _buildKeeperAction(
                 icon: Icons.delete_outline_rounded,
-                color: Colors.redAccent.withValues(alpha: 0.7),
+                color: Sv.error.withValues(alpha: 0.7),
                 tooltip: _surfaceCopy['delete'],
                 onTap: () => _showDeleteKeeperDialog(doc),
               ),
@@ -1862,25 +1829,25 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF333333),
+        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
           copy['keeperTitle'],
           style: const TextStyle(
-            color: Colors.white,
+            color: Sv.ink,
             fontWeight: FontWeight.bold,
           ),
         ),
         content: Text(
           copy['keeperQuestion'],
-          style: const TextStyle(color: Colors.white70),
+          style: const TextStyle(color: Sv.muted),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: Text(
               copy['cancel'],
-              style: const TextStyle(color: Colors.grey),
+              style: const TextStyle(color: Sv.muted),
             ),
           ),
           TextButton(
@@ -1900,7 +1867,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
             child: Text(
               copy['delete'],
               style: const TextStyle(
-                color: Colors.redAccent,
+                color: Sv.error,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -2161,7 +2128,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF1C1C1E),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: _keepersColor.withValues(alpha: 0.25)),
       ),
@@ -2177,14 +2144,14 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                 child: Text(
                   _surfaceCopy['keepersTutoring'],
                   style: TextStyle(
-                    color: Colors.white,
+                    color: Sv.ink,
                     fontWeight: FontWeight.bold,
                     fontSize: 15,
                   ),
                 ),
               ),
               IconButton(
-                icon: const Icon(Icons.close, color: Colors.white38, size: 20),
+                icon: const Icon(Icons.close, color: Sv.muted, size: 20),
                 onPressed: onClose,
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -2197,22 +2164,22 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
             width: double.infinity,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.05),
+              color: Sv.ink.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
               baseText,
               style: const TextStyle(
-                color: Colors.white70,
+                color: Sv.muted,
                 fontSize: 13,
                 height: 1.4,
               ),
             ),
           ),
-          const Divider(color: Colors.white12, height: 24),
+          const Divider(color: Sv.line, height: 24),
 
           // ── STEP 1: 응용 ──
-          _buildStepHeader('STEP 1', '응용', Colors.cyanAccent),
+          _buildStepHeader('STEP 1', '응용', Sv.teal),
           const SizedBox(height: 8),
           if (_keeperTutoringLoading)
             const Center(
@@ -2229,16 +2196,16 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
               width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.cyanAccent.withValues(alpha: 0.08),
+                color: Sv.teal.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                  color: Colors.cyanAccent.withValues(alpha: 0.2),
+                  color: Sv.teal.withValues(alpha: 0.2),
                 ),
               ),
               child: Text(
                 _keeperTutoringPrompt,
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: Sv.ink,
                   fontSize: 15,
                   height: 1.5,
                 ),
@@ -2247,12 +2214,12 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
           else
             Text(
               _surfaceCopy['generationFailed'],
-              style: TextStyle(color: Colors.redAccent, fontSize: 13),
+              style: TextStyle(color: Sv.error, fontSize: 13),
             ),
           const SizedBox(height: 16),
 
           // ── STEP 2: 도전 (녹음) ──
-          _buildStepHeader('STEP 2', '도전', Colors.orangeAccent),
+          _buildStepHeader('STEP 2', '도전', Sv.warning),
           const SizedBox(height: 8),
           if (_keeperTutoringPrompt.isNotEmpty)
             Center(
@@ -2267,13 +2234,11 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                   ),
                   decoration: BoxDecoration(
                     color: _keeperIsRecording
-                        ? Colors.redAccent.withValues(alpha: 0.2)
-                        : Colors.orangeAccent.withValues(alpha: 0.15),
+                        ? Sv.error.withValues(alpha: 0.2)
+                        : Sv.warning.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(
-                      color: _keeperIsRecording
-                          ? Colors.redAccent
-                          : Colors.orangeAccent,
+                      color: _keeperIsRecording ? Sv.error : Sv.warning,
                       width: 1.5,
                     ),
                   ),
@@ -2282,9 +2247,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                     children: [
                       Icon(
                         _keeperIsRecording ? Icons.stop : Icons.mic,
-                        color: _keeperIsRecording
-                            ? Colors.redAccent
-                            : Colors.orangeAccent,
+                        color: _keeperIsRecording ? Sv.error : Sv.warning,
                         size: 20,
                       ),
                       const SizedBox(width: 8),
@@ -2292,9 +2255,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                         child: Text(
                           _keeperIsRecording ? "녹음 중지" : "내 입으로 말하기",
                           style: TextStyle(
-                            color: _keeperIsRecording
-                                ? Colors.redAccent
-                                : Colors.orangeAccent,
+                            color: _keeperIsRecording ? Sv.error : Sv.warning,
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
                           ),
@@ -2311,12 +2272,12 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
               width: double.infinity,
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.05),
+                color: Sv.ink.withValues(alpha: 0.05),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
                 '${_surfaceCopy['myAnswer']}: $_keeperTutoringTranscript',
-                style: const TextStyle(color: Colors.white54, fontSize: 13),
+                style: const TextStyle(color: Sv.muted, fontSize: 13),
               ),
             ),
           ],
@@ -2324,16 +2285,16 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
 
           // ── STEP 3: 교정 ──
           if (_keeperTutoringCorrected.isNotEmpty) ...[
-            _buildStepHeader('STEP 3', '교정', Colors.greenAccent),
+            _buildStepHeader('STEP 3', '교정', Sv.teal),
             const SizedBox(height: 8),
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.greenAccent.withValues(alpha: 0.08),
+                color: Sv.teal.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                  color: Colors.greenAccent.withValues(alpha: 0.2),
+                  color: Sv.teal.withValues(alpha: 0.2),
                 ),
               ),
               child: Column(
@@ -2342,7 +2303,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                   Text(
                     _keeperTutoringCorrected,
                     style: const TextStyle(
-                      color: Colors.white,
+                      color: Sv.ink,
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
                       height: 1.4,
@@ -2353,7 +2314,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                     Text(
                       _keeperTutoringCorrection,
                       style: const TextStyle(
-                        color: Colors.white54,
+                        color: Sv.muted,
                         fontSize: 12,
                         height: 1.4,
                       ),
@@ -2369,10 +2330,10 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.amber.withValues(alpha: 0.08),
+                  color: Sv.purple.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(
-                    color: Colors.amber.withValues(alpha: 0.3),
+                    color: Sv.purple.withValues(alpha: 0.3),
                   ),
                 ),
                 child: Column(
@@ -2385,7 +2346,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                           padding: EdgeInsets.only(top: 1),
                           child: Icon(
                             Icons.lightbulb_outline,
-                            color: Colors.amber,
+                            color: Sv.purple,
                             size: 14,
                           ),
                         ),
@@ -2394,7 +2355,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                           child: Text(
                             _surfaceCopy['moreNatural'],
                             style: TextStyle(
-                              color: Colors.amber,
+                              color: Sv.purple,
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
                             ),
@@ -2406,7 +2367,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                     Text(
                       _keeperTutoringUsageTip,
                       style: const TextStyle(
-                        color: Colors.white70,
+                        color: Sv.muted,
                         fontSize: 13,
                         height: 1.5,
                       ),
@@ -2420,7 +2381,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
 
           // ── STEP 4: 체득 (교정 문장 TTS 듣기) ──
           if (_keeperCorrectedAudio != null) ...[
-            _buildStepHeader('STEP 4', '체득', Colors.amberAccent),
+            _buildStepHeader('STEP 4', '체득', Sv.purple),
             const SizedBox(height: 8),
             Center(
               child: GestureDetector(
@@ -2431,9 +2392,9 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                     vertical: 12,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.amberAccent.withValues(alpha: 0.15),
+                    color: Sv.purple.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: Colors.amberAccent, width: 1.5),
+                    border: Border.all(color: Sv.purple, width: 1.5),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -2442,7 +2403,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                         _keeperIsPlayingCorrected
                             ? Icons.stop
                             : Icons.headphones_rounded,
-                        color: Colors.amberAccent,
+                        color: Sv.purple,
                         size: 20,
                       ),
                       const SizedBox(width: 8),
@@ -2450,7 +2411,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                         child: Text(
                           _keeperIsPlayingCorrected ? "재생 중지" : "교정 문장 듣기",
                           style: const TextStyle(
-                            color: Colors.amberAccent,
+                            color: Sv.purple,
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
                           ),
@@ -2482,12 +2443,12 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
                 },
                 icon: const Icon(
                   Icons.refresh_rounded,
-                  color: Colors.white38,
+                  color: Sv.muted,
                   size: 18,
                 ),
                 label: Text(
                   _surfaceCopy['tryAgain'],
-                  style: TextStyle(color: Colors.white38, fontSize: 13),
+                  style: TextStyle(color: Sv.muted, fontSize: 13),
                 ),
               ),
             ),
@@ -2519,7 +2480,7 @@ class _ChatHistoryListMasterState extends State<ChatHistoryListMaster>
           child: Text(
             label,
             style: const TextStyle(
-              color: Colors.white70,
+              color: Sv.muted,
               fontSize: 13,
               fontWeight: FontWeight.bold,
             ),
@@ -2775,25 +2736,25 @@ RULES — follow exactly:
       //   기록은 지워지는데 "삭제되었습니다"만 안 떴다(실기기 로그,
       //   2026-08-27). `if (mounted)`는 State만 보므로 이걸 못 막는다.
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: const Color(0xFF333333),
+        backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
           copy['batchTitle'],
           style: const TextStyle(
-            color: Colors.white,
+            color: Sv.ink,
             fontWeight: FontWeight.bold,
           ),
         ),
         content: Text(
           copy.count('batchQuestion', _selectedDocIds.length),
-          style: const TextStyle(color: Colors.white70, height: 1.5),
+          style: const TextStyle(color: Sv.muted, height: 1.5),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
             child: Text(
               copy['cancel'],
-              style: const TextStyle(color: Colors.grey),
+              style: const TextStyle(color: Sv.muted),
             ),
           ),
           TextButton(
@@ -2862,7 +2823,7 @@ RULES — follow exactly:
             child: Text(
               copy['delete'],
               style: const TextStyle(
-                color: Colors.redAccent,
+                color: Sv.error,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -2875,7 +2836,7 @@ RULES — follow exactly:
   void _showOptionMenu(DocumentSnapshot doc) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF222222),
+      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -2891,16 +2852,16 @@ RULES — follow exactly:
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: Colors.white24,
+                color: Sv.line,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
             const SizedBox(height: 20),
             ListTile(
-              leading: const Icon(Icons.edit, color: Colors.amber),
+              leading: const Icon(Icons.edit, color: Sv.purple),
               title: Text(
                 _surfaceCopy['editTitlePinned'],
-                style: TextStyle(color: Colors.white),
+                style: TextStyle(color: Sv.ink),
               ),
               onTap: () {
                 Navigator.pop(context);
@@ -2908,9 +2869,9 @@ RULES — follow exactly:
               },
             ),
             ListTile(
-              leading: const Icon(Icons.delete, color: Colors.redAccent),
+              leading: const Icon(Icons.delete, color: Sv.error),
               title: Text(_surfaceCopy['delete'],
-                  style: const TextStyle(color: Colors.white)),
+                  style: const TextStyle(color: Sv.ink)),
               onTap: () {
                 Navigator.pop(context);
                 _showDeleteDialog(doc);
@@ -2930,20 +2891,20 @@ RULES — follow exactly:
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF333333),
+        backgroundColor: Colors.white,
         title: Text(_surfaceCopy['editTitle'],
-            style: const TextStyle(color: Colors.white)),
+            style: const TextStyle(color: Sv.ink)),
         content: TextField(
           controller: controller,
-          style: const TextStyle(color: Colors.white),
+          style: const TextStyle(color: Sv.ink),
           decoration: InputDecoration(
             hintText: _surfaceCopy['titleHint'],
-            hintStyle: TextStyle(color: Colors.white30),
+            hintStyle: TextStyle(color: Sv.muted),
             enabledBorder: UnderlineInputBorder(
-              borderSide: BorderSide(color: Colors.white30),
+              borderSide: BorderSide(color: Sv.faint),
             ),
             focusedBorder: UnderlineInputBorder(
-              borderSide: BorderSide(color: Colors.amber),
+              borderSide: BorderSide(color: Sv.purple),
             ),
           ),
         ),
@@ -2951,7 +2912,7 @@ RULES — follow exactly:
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: Text(_surfaceCopy['cancel'],
-                style: const TextStyle(color: Colors.grey)),
+                style: const TextStyle(color: Sv.muted)),
           ),
           TextButton(
             onPressed: () async {
@@ -2972,7 +2933,7 @@ RULES — follow exactly:
             child: Text(
               _surfaceCopy['save'],
               style: TextStyle(
-                color: Colors.amber,
+                color: Sv.purple,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -2987,21 +2948,21 @@ RULES — follow exactly:
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF333333),
+        backgroundColor: Colors.white,
         title: Text(
           copy['historyTitle'],
-          style: const TextStyle(color: Colors.white),
+          style: const TextStyle(color: Sv.ink),
         ),
         content: Text(
           copy['historyQuestion'],
-          style: const TextStyle(color: Colors.white70),
+          style: const TextStyle(color: Sv.muted),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: Text(
               copy['cancel'],
-              style: const TextStyle(color: Colors.grey),
+              style: const TextStyle(color: Sv.muted),
             ),
           ),
           TextButton(
@@ -3013,15 +2974,15 @@ RULES — follow exactly:
               } catch (e) {
                 debugPrint('[DELETE-ROOM] failed (${e.runtimeType})');
                 if (e is StateError && mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                      content: Text('공부방 체험 원본 대화는 지울 수 없습니다')));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('공부방 체험 원본 대화는 지울 수 없습니다')));
                 }
               }
             },
             child: Text(
               copy['delete'],
               style: const TextStyle(
-                color: Colors.redAccent,
+                color: Sv.error,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -3038,7 +2999,7 @@ RULES — follow exactly:
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: const Color(0xFF1C1C1E),
+          backgroundColor: Colors.white,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
@@ -3048,7 +3009,7 @@ RULES — follow exactly:
             children: [
               const Icon(
                 Icons.help_outline_rounded,
-                color: Colors.amber,
+                color: Sv.purple,
                 size: 20,
               ),
               const SizedBox(width: 8),
@@ -3056,14 +3017,14 @@ RULES — follow exactly:
                 child: Text(
                   guideCopy['studyTitle'],
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: Sv.ink,
                     fontWeight: FontWeight.bold,
                     fontSize: 16,
                   ),
                 ),
               ),
               IconButton(
-                icon: const Icon(Icons.close, color: Colors.white38, size: 20),
+                icon: const Icon(Icons.close, color: Sv.muted, size: 20),
                 onPressed: () => Navigator.pop(ctx),
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -3074,9 +3035,7 @@ RULES — follow exactly:
             width: double.maxFinite,
             height: MediaQuery.of(ctx).size.height * 0.72,
             child: SingleChildScrollView(
-              child: _buildManualBody(
-                guideCopy['studyBody'],
-              ),
+              child: SvGuideList(guideCopy.sections('studyBody')),
             ),
           ),
         ),
@@ -3091,7 +3050,7 @@ RULES — follow exactly:
       if (RegExp(r'^━+$').hasMatch(line.trim())) {
         widgets.add(const SizedBox(height: 6));
         widgets.add(
-          const Divider(color: Colors.white12, thickness: 1, height: 8),
+          const Divider(color: Sv.line, thickness: 1, height: 8),
         );
       } else if (line.startsWith('📍 STEP')) {
         widgets.add(const SizedBox(height: 6));
@@ -3099,7 +3058,7 @@ RULES — follow exactly:
           Text(
             line,
             style: const TextStyle(
-              color: Colors.amber,
+              color: Sv.purple,
               fontWeight: FontWeight.bold,
               fontSize: 14,
               height: 1.7,
@@ -3112,7 +3071,7 @@ RULES — follow exactly:
           Text(
             line,
             style: const TextStyle(
-              color: Colors.amber,
+              color: Sv.purple,
               fontWeight: FontWeight.bold,
               fontSize: 14,
               height: 1.7,
@@ -3126,7 +3085,7 @@ RULES — follow exactly:
             child: Text(
               line,
               style: TextStyle(
-                color: Colors.amber.withValues(alpha: 0.7),
+                color: Sv.purple.withValues(alpha: 0.7),
                 fontSize: 13,
                 height: 1.55,
               ),
@@ -3138,7 +3097,7 @@ RULES — follow exactly:
           Text(
             line,
             style: const TextStyle(
-              color: Colors.white70,
+              color: Sv.muted,
               fontSize: 13,
               height: 1.55,
             ),

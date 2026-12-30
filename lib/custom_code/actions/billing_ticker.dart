@@ -189,7 +189,8 @@ String? serverBillingModeFor(String appMode) {
 
 /// 닫는 중에 들어온 "새 구간 열기" 요청(닫기가 끝난 뒤 이 시각 기준으로 연다).
 class _DeferredOpen {
-  const _DeferredOpen({required this.reason, required this.before, required this.at});
+  const _DeferredOpen(
+      {required this.reason, required this.before, required this.at});
   final String reason;
   final int before;
   final DateTime at;
@@ -374,7 +375,8 @@ class BillingTicker with WidgetsBindingObserver {
   /// 서버가 세션을 닫았고 이어갈 수 없을 때의 사유('' = 없음). 값: superseded |
   /// blocked | other_device | start_failed | restart_failed. 방을 내보내는 쪽
   /// (StealthRoom)이 구독한다. 소진은 [balanceExhausted]가 따로 맡는다.
-  final ValueNotifier<String> serverSessionTerminated = ValueNotifier<String>('');
+  final ValueNotifier<String> serverSessionTerminated =
+      ValueNotifier<String>('');
 
   /// 서버와 연락이 안 되는 중인가(표시용).
   final ValueNotifier<bool> serverOffline = ValueNotifier<bool>(false);
@@ -404,8 +406,8 @@ class BillingTicker with WidgetsBindingObserver {
     _exhaustionGraceTimer = Timer(kExhaustionGrace, () {
       _exhaustionGraceTimer = null;
       _setNotifier(balanceGraceActive, false, '[BILLING] grace=end');
-      _setNotifier(balanceExhausted, true,
-          '[BILLING] balance=exhausted after_grace');
+      _setNotifier(
+          balanceExhausted, true, '[BILLING] balance=exhausted after_grace');
     });
     _showExhaustionGraceNotice();
   }
@@ -502,16 +504,19 @@ class BillingTicker with WidgetsBindingObserver {
 
   void endFreePractice({bool resumePrevious = false}) {
     if (_freePracticeHolds <= 0 || --_freePracticeHolds != 0) return;
-    final restore = resumePrevious && _freePracticeWasRunning &&
+    final restore = resumePrevious &&
+        _freePracticeWasRunning &&
         _sessionMode == _freePracticePreviousMode &&
         _sessionStartTime == _freePracticePreviousStart &&
-        appInForeground.value && _canResumeFromActivity;
+        appInForeground.value &&
+        _canResumeFromActivity;
     _freePracticeWasRunning = false;
     if (restore) {
       if (!_serverModeActive) _openSegment('free_practice_return');
       resume();
     }
   }
+
   bool _wasRunningBeforeBackground = false;
   bool _recoverableLifecyclePause = false;
   Timer? _lifecyclePauseTimer;
@@ -610,7 +615,9 @@ class BillingTicker with WidgetsBindingObserver {
         // 단, 직전 종료가 저장에 실패했다면 기준선을 붙잡아 둔다. 백그라운드로
         // 갈 때 소켓이 끊겨 logUsageSession이 실패하는 일이 실제로 있었고,
         // 여기서 기준선을 옮기면 그 구간이 영영 사라진다.
-        if (!_serverModeActive && _sessionMode.isNotEmpty && !_lastCloseFailed) {
+        if (!_serverModeActive &&
+            _sessionMode.isNotEmpty &&
+            !_lastCloseFailed) {
           _openSegment('foreground');
           _addBillingLog(
               '[BILLING] session resumed from bg, new before=$_sessionBeforeSeconds');
@@ -683,7 +690,8 @@ class BillingTicker with WidgetsBindingObserver {
         {'roomId': roomId},
         timeout: const Duration(seconds: 8),
       );
-      _addBillingLog('[BILLING] duo cover approve ok=${result['ok']} reason=${result['reason']}');
+      _addBillingLog(
+          '[BILLING] duo cover approve ok=${result['ok']} reason=${result['reason']}');
       return result['ok'] == true;
     } catch (e) {
       _addBillingLog('[BILLING] duo cover approve failed: $e');
@@ -693,23 +701,25 @@ class BillingTicker with WidgetsBindingObserver {
 
   /// 서버 방식을 쓸 조건: 스위치 켜짐 + 과금 대상(게스트·체험 아님) + 로그인.
   bool _shouldUseServer() =>
-      (BillingServerFlag.enabled || TasteTrial.splitActive) && !_billingSuppressed && _currentUid() != null;
+      (BillingServerFlag.enabled || TasteTrial.splitActive) &&
+      !_billingSuppressed &&
+      _currentUid() != null;
 
   /// 시험에서 로그인 계정·엔진·서버 보고 통로를 바꿔 끼운다(운영에서는 쓰지 않는다).
   @visibleForTesting
   static Future<void> Function(Map<String, dynamic> data)? debugUsageLogSender;
   @visibleForTesting
-  static Future<void> Function(int seconds, String requestId)? debugDeductSender;
+  static Future<void> Function(int seconds, String requestId)?
+      debugDeductSender;
   @visibleForTesting
   static String? Function()? debugUidProvider;
   @visibleForTesting
-  static ServerBillingEngine Function(String uid, ServerBillingCallbacks callbacks)?
-      debugEngineFactory;
+  static ServerBillingEngine Function(
+      String uid, ServerBillingCallbacks callbacks)? debugEngineFactory;
 
-  String? _currentUid() =>
-      debugUidProvider != null
-          ? debugUidProvider!()
-          : FirebaseAuth.instance.currentUser?.uid;
+  String? _currentUid() => debugUidProvider != null
+      ? debugUidProvider!()
+      : FirebaseAuth.instance.currentUser?.uid;
 
   /// 서버 호출은 모두 한 줄로 세운다 — 시작·정지·재개·종료가 서로 앞서지 않게.
   Future<T> _serverOp<T>(Future<T> Function() job) {
@@ -819,9 +829,9 @@ class BillingTicker with WidgetsBindingObserver {
   }
 
   void _onServerRemaining(int premiumSeconds) {
-    FFAppState().remainingTime =
-        TasteTrial.updateQuotaPresentation(_engine?.mode ?? _sessionMode, premiumSeconds)
-            ?? premiumSeconds;
+    FFAppState().remainingTime = TasteTrial.updateQuotaPresentation(
+            _engine?.mode ?? _sessionMode, premiumSeconds) ??
+        premiumSeconds;
     remainingSecondsNotifier.value = premiumSeconds;
   }
 
@@ -866,7 +876,8 @@ class BillingTicker with WidgetsBindingObserver {
   /// 묶는 후속 작업 전까지의 한계) — 2분이 지나면 방이 닫힌다.
   void _onServerAiBlocked(bool blocked) {
     SecureAiGateway.billingBlock = blocked;
-    _setNotifier(aiBlocked, blocked, '[BILLING] ai blocked=$blocked (server offline)');
+    _setNotifier(
+        aiBlocked, blocked, '[BILLING] ai blocked=$blocked (server offline)');
   }
 
   void _onServerOffline(bool offline) {
@@ -877,7 +888,8 @@ class BillingTicker with WidgetsBindingObserver {
 
   /// 방에서 서버 종료 사유를 처리하고 나면 지운다(같은 사유가 다시 와도 알림이 가도록).
   void acknowledgeServerTermination() {
-    if (serverSessionTerminated.value.isNotEmpty) serverSessionTerminated.value = '';
+    if (serverSessionTerminated.value.isNotEmpty)
+      serverSessionTerminated.value = '';
   }
 
   void _enterServerMode(String appMode, String serverMode, bool startNew) {
@@ -943,7 +955,8 @@ class BillingTicker with WidgetsBindingObserver {
         _updateBillingState();
         break;
       case EngineStartOutcome.roomNotReady:
-        _addBillingLog('[BILLING] duo room not ready — will retry on room change');
+        _addBillingLog(
+            '[BILLING] duo room not ready — will retry on room change');
         break;
       case EngineStartOutcome.unsupported:
         _fallBackToLegacy();
@@ -1066,7 +1079,10 @@ class BillingTicker with WidgetsBindingObserver {
         ? 'basic'
         : 'premium';
     final engine = _engine;
-    if (_serverModeActive && engine != null && engine.isRunning && engine.tier != _serverTier) {
+    if (_serverModeActive &&
+        engine != null &&
+        engine.isRunning &&
+        engine.tier != _serverTier) {
       final tier = _serverTier;
       _serverFire(() => engine.changeTier(tier));
     }
@@ -1194,7 +1210,8 @@ class BillingTicker with WidgetsBindingObserver {
       return false;
     }
     if (deferred != null) {
-      _beginSegment(deferred.reason, before: deferred.before, startedAt: deferred.at);
+      _beginSegment(deferred.reason,
+          before: deferred.before, startedAt: deferred.at);
     } else if (reopen) {
       _openSegment(reason);
     }
@@ -1224,7 +1241,8 @@ class BillingTicker with WidgetsBindingObserver {
       return true;
     }
 
-    final actualSeconds = DateTime.now().difference(closing.startedAt).inSeconds;
+    final actualSeconds =
+        DateTime.now().difference(closing.startedAt).inSeconds;
 
     // 중복 저장 방지: 이 플래그는 await 이전에 true로 설정
     _usageLogSaved = true;
@@ -1292,7 +1310,12 @@ class BillingTicker with WidgetsBindingObserver {
   void pause() {
     if (_paused) return; // 이중 호출 방지
     print('[BILLING-DIAG] pause() server=$_serverModeActive caller=' +
-        StackTrace.current.toString().split(String.fromCharCode(10)).skip(1).take(4).join(' | '));
+        StackTrace.current
+            .toString()
+            .split(String.fromCharCode(10))
+            .skip(1)
+            .take(4)
+            .join(' | '));
     if (_serverModeActive) {
       _pauseServerMode();
       return;
@@ -1312,8 +1335,9 @@ class BillingTicker with WidgetsBindingObserver {
   /// 실제 저장은 [_closeSegment]가 소유한다 — 저장과 기준선 이동이 갈라지면
   /// 중복 정산이나 구간 증발이 생기기 때문이다. 이 이름은 외부 호환용으로만
   /// 남긴다.
-  Future<void> saveUsageLog() =>
-      _serverModeActive ? Future<void>.value() : _closeSegment('manual', reopen: false);
+  Future<void> saveUsageLog() => _serverModeActive
+      ? Future<void>.value()
+      : _closeSegment('manual', reopen: false);
 
   void resume() {
     if (freePracticeActive) return;
@@ -1663,7 +1687,7 @@ void showBillingBlockedNotice(
 // =============================================================================
 // BillingDotPainter (과금 상태 인디케이터 아이콘)
 // =============================================================================
-// state 0: paused - green outline + gray core
+// state 0: paused - hollow green outline
 // state 1: billing active - solid green
 // state 2: billing active - solid green
 
@@ -1680,7 +1704,6 @@ class BillingDotPainter extends CustomPainter {
   const BillingDotPainter(this.state, {this.warning = false});
 
   static const _green = Color(0xFF34D399);
-  static const _gray = Color(0xFF4B5563);
   static const _amber = Color(0xFFF59E0B);
 
   @override
@@ -1694,10 +1717,9 @@ class BillingDotPainter extends CustomPainter {
         canvas.drawCircle(c, r, Paint()..color = warning ? _amber : _green);
         break;
       default:
-        canvas.drawCircle(c, r * 0.75, Paint()..color = _gray);
         canvas.drawCircle(
           c,
-          r,
+          r * 0.85,
           Paint()
             ..color = _green
             ..style = PaintingStyle.stroke

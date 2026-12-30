@@ -1,3 +1,4 @@
+import '/custom_code/widgets/sv_design.dart';
 import 'package:flutter/material.dart';
 
 /// Common social login button used by intro and store login flows.
@@ -11,7 +12,7 @@ class SharedSocialButton extends StatelessWidget {
     required this.icon,
     required this.onTap,
     this.border,
-    this.height = 52,
+    this.height = 54,
   });
 
   final String label;
@@ -32,7 +33,7 @@ class SharedSocialButton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         decoration: BoxDecoration(
           color: backgroundColor,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: Sv.actionRadius,
           border: border,
         ),
         child: Row(
@@ -47,7 +48,7 @@ class SharedSocialButton extends StatelessWidget {
                   label,
                   style: TextStyle(
                     color: textColor,
-                    fontSize: 15,
+                    fontSize: 16,
                     fontWeight: FontWeight.w600,
                   ),
                 ),

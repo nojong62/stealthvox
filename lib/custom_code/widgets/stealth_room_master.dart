@@ -1,3 +1,5 @@
+import '/custom_code/widgets/sv_guide_disclosure.dart';
+import '/custom_code/widgets/sv_design.dart';
 import '/custom_code/services/duo_board_push_service.dart';
 import '/custom_code/services/secure_ai_gateway.dart';
 // Automatic FlutterFlow imports
@@ -31,7 +33,6 @@ import 'dart:convert';
 import 'dart:math'; // 서클 분야 순서 셔플
 import 'package:shared_preferences/shared_preferences.dart'; // 분야 순회 커서
 import 'package:firebase_auth/firebase_auth.dart'; // 회원별 커서 분리
-import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'usage_sheet.dart';
 import 'account_sheet.dart';
@@ -473,7 +474,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
   ///   · 내가 할 말이 있어 → 서클 없이 바로 대화방, 유저가 먼저 말한다
   ///   창을 닫으면 대화 모드 화면에 그대로 남는다.
   Future<void> _chooseCircleStart() async {
-    const accent = Color(0xFF9333EA);
+    const accent = Sv.purple;
     final copy = _setupCopy;
     final surface = _surfaceCopy;
     final target = FFAppState().targetLang.trim();
@@ -486,7 +487,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
       // 일본어처럼 설명 글이 긴 언어에서 기본 높이(화면의 9/16)를 넘쳐 아래가
       // 잘렸다. 높이 제한을 풀고, 그래도 넘치면 스크롤되게 한다.
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF17171A),
+      backgroundColor: Colors.white,
       barrierColor: Colors.black.withValues(alpha: 0.6),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -503,7 +504,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
                   width: 38,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.white24,
+                    color: Sv.line,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -512,7 +513,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
               Text(
                 copy['circleStartChoiceTitle'],
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: Sv.ink,
                   fontSize: 19,
                   fontWeight: FontWeight.bold,
                 ),
@@ -523,15 +524,11 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
                 runSpacing: 6,
                 children: [
                   for (final (label, name, color) in [
-                    (
-                      surface['languageLabelOrigin'],
-                      originName,
-                      const Color(0xFF70DFD0)
-                    ),
+                    (surface['languageLabelOrigin'], originName, Sv.teal),
                     (
                       surface['languageLabelLearning'],
                       surface.languageName(target.isEmpty ? 'English' : target),
-                      const Color(0xFFC4ADFF)
+                      Sv.purple
                     ),
                   ])
                     Text.rich(
@@ -546,7 +543,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
                         ],
                       ),
                       style: const TextStyle(
-                          color: Colors.white70, fontSize: 14, height: 1.4),
+                          color: Sv.muted, fontSize: 14, height: 1.4),
                     ),
                 ],
               ),
@@ -603,7 +600,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
       ).showSnackBar(SnackBar(content: Text(_setupCopy['circleRequired'])));
       return;
     }
-    final freeTalk = await _askFreeTalk(const Color(0xFF9333EA));
+    final freeTalk = await _askFreeTalk(Sv.purple);
     if (freeTalk == null || !mounted) return;
     _freeTalkRoom = freeTalk;
     _circleMicInputAt = DateTime.now();
@@ -748,7 +745,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
     // (클립보드 자동 채움도 뺐다: 옛 링크가 복사돼 있으면 남은 것처럼 보인다.)
     _shortsUrlController.clear();
     // 로고(빨강)와 겹치지 않는 인디고 — 입력칸 포커스와 생성 버튼에 쓴다.
-    const action = Color(0xFF6366F1);
+    const action = Sv.purple;
     final copy = _setupCopy;
     final roomRef = await showDialog<DocumentReference>(
       context: context,
@@ -801,12 +798,12 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
             return PopScope(
               canPop: !busy,
               child: Dialog(
-                backgroundColor: const Color(0xFF1E1E1E),
+                backgroundColor: Colors.white,
                 insetPadding:
                     const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(20),
-                  side: const BorderSide(color: Color(0x1FFFFFFF)),
+                  side: const BorderSide(color: Sv.line),
                 ),
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
@@ -831,7 +828,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
                             child: Text(
                               copy['shortsLink'],
                               style: const TextStyle(
-                                color: Colors.white,
+                                color: Sv.ink,
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -841,8 +838,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
                             onPressed: busy
                                 ? null
                                 : () => Navigator.of(dialogContext).pop(),
-                            icon: const Icon(Icons.close,
-                                color: Colors.white54),
+                            icon: const Icon(Icons.close, color: Sv.muted),
                           ),
                         ],
                       ),
@@ -855,25 +851,22 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
                         onSubmitted: (_) {
                           if (!busy) create();
                         },
-                        style:
-                            const TextStyle(color: Colors.white, fontSize: 14),
+                        style: const TextStyle(color: Sv.ink, fontSize: 14),
                         decoration: InputDecoration(
                           hintText: copy['shortsLinkTitle'],
-                          hintStyle: const TextStyle(
-                              color: Colors.white30, fontSize: 14),
+                          hintStyle:
+                              const TextStyle(color: Sv.muted, fontSize: 14),
                           filled: true,
-                          fillColor: const Color(0xFF121212),
+                          fillColor: Sv.canvas,
                           contentPadding:
                               const EdgeInsets.fromLTRB(16, 16, 8, 16),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
-                            borderSide:
-                                const BorderSide(color: Color(0x1FFFFFFF)),
+                            borderSide: const BorderSide(color: Sv.line),
                           ),
                           disabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
-                            borderSide:
-                                const BorderSide(color: Color(0x14FFFFFF)),
+                            borderSide: const BorderSide(color: Sv.line),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -887,9 +880,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
                         Text(
                           errorText!,
                           style: const TextStyle(
-                              color: Color(0xFFF87171),
-                              fontSize: 13,
-                              height: 1.4),
+                              color: Sv.error, fontSize: 13, height: 1.4),
                         ),
                       ],
                       const SizedBox(height: 14),
@@ -924,9 +915,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
                         child: Text(
                           copy['shortsLinkNotice'],
                           style: const TextStyle(
-                              color: Colors.white38,
-                              fontSize: 11.5,
-                              height: 1.6),
+                              color: Sv.muted, fontSize: 11.5, height: 1.6),
                         ),
                       ),
                     ],
@@ -975,46 +964,36 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
     );
   }
 
-  /// 모드 선택 제목 위 쇼츠 링크 아이콘.
   Widget _buildShortsLinkEntry() {
-    const accent = Color(0xFFDC2626);
-    return Align(
-      alignment: Alignment.centerRight,
-      child: Material(
-        color: const Color(0xFF2A1010),
-        shape: StadiumBorder(
-          side: BorderSide(color: accent.withValues(alpha: 0.6)),
-        ),
-        child: InkWell(
-          customBorder: const StadiumBorder(),
-          onTap: _openShortsDialog,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // 유튜브 모양 — 빨간 둥근 사각형 안에 흰 재생 삼각형.
-                Container(
-                  width: 24,
-                  height: 17,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFF0000),
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                  child: const Icon(Icons.play_arrow,
-                      color: Colors.white, size: 14),
+    return Material(
+      color: Colors.white,
+      shape: const RoundedRectangleBorder(
+          borderRadius: Sv.actionRadius, side: BorderSide(color: Sv.line)),
+      child: InkWell(
+        borderRadius: Sv.actionRadius,
+        onTap: _openShortsDialog,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 유튜브 모양 — 빨간 둥근 사각형 안에 흰 재생 삼각형.
+              Container(
+                width: 24,
+                height: 17,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFF0000),
+                  borderRadius: BorderRadius.circular(5),
                 ),
-                const SizedBox(width: 7),
-                Text(
-                  _setupCopy['shortsLink'],
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
+                child:
+                    const Icon(Icons.play_arrow, color: Colors.white, size: 14),
+              ),
+              const SizedBox(width: 7),
+              Flexible(
+                  child: Text(_setupCopy['shortsLink'],
+                      style: Sv.caption.copyWith(
+                          color: Sv.ink, fontWeight: FontWeight.w700))),
+            ],
           ),
         ),
       ),
@@ -1032,7 +1011,7 @@ class _StealthRoomMasterState extends State<StealthRoomMaster>
       ).showSnackBar(SnackBar(content: Text(_setupCopy['scenarioRequired'])));
       return;
     }
-    final freeTalk = await _askFreeTalk(const Color(0xFF16A34A));
+    final freeTalk = await _askFreeTalk(Sv.teal);
     if (freeTalk == null || !mounted) return;
     _freeTalkRoom = freeTalk;
     // 방은 이 홀더를 읽어 시나리오를 세팅한다(재진입 보존과 같은 경로).
@@ -1201,27 +1180,14 @@ Return ONLY valid JSON: {"name":"..."}.
   // ============================================================================
   void _showManualDialog() {
     final copy = GuideUiCopy.forSystemLocale();
-    final modeBody = copy.talkModeBody;
-    // Last block is the billing legend (title plus two status lines).
-    final legendStart = modeBody.lastIndexOf('\n\n');
-    final legendLines = legendStart >= 0
-        ? modeBody
-            .substring(legendStart + 2)
-            .split('\n')
-            .where((line) => line.trim().isNotEmpty)
-            .toList()
-        : const <String>[];
-    final hasBillingLegend = legendLines.length == 3;
-    final manualBody = hasBillingLegend
-        ? modeBody.substring(0, legendStart).trimRight()
-        : modeBody;
+    final sections = copy.sections('modeBody');
     showDialog(
       context: context,
       barrierDismissible: true,
       builder: (dialogContext) => BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
         child: Dialog(
-          backgroundColor: const Color(0xFF1C1C1E),
+          backgroundColor: Colors.white,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           insetPadding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1235,12 +1201,12 @@ Return ONLY valid JSON: {"name":"..."}.
                 children: [
                   Row(children: [
                     const Icon(Icons.help_outline_rounded,
-                        color: Colors.amberAccent, size: 28),
+                        color: Sv.purple, size: 28),
                     const SizedBox(width: 12),
                     Expanded(
                         child: Text(copy['modeTitle'],
                             style: const TextStyle(
-                                color: Colors.white,
+                                color: Sv.ink,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 18))),
                   ]),
@@ -1251,19 +1217,25 @@ Return ONLY valid JSON: {"name":"..."}.
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(manualBody,
-                            style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 13,
-                                height: 1.55)),
-                        if (hasBillingLegend) ...[
-                          const SizedBox(height: 22),
-                          _buildBillingLegend(
-                            title: legendLines[0],
-                            activeLabel: legendLines[1],
-                            pausedLabel: legendLines[2],
-                          ),
-                        ],
+                        for (final section in sections)
+                          if (section == sections.last &&
+                              section.detail.split('\n').length == 3)
+                            SvGuideDisclosure(
+                              title: section.title,
+                              body: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  _buildBillingDotRow(2, section.detail.split('\n')[1]),
+                                  const SizedBox(height: 10),
+                                  _buildBillingDotRow(0, section.detail.split('\n')[2]),
+                                ],
+                              ),
+                            )
+                          else
+                            SvGuideDisclosure(
+                              title: section.title,
+                              detail: section.detail,
+                            ),
                       ],
                     ),
                   )),
@@ -1274,7 +1246,7 @@ Return ONLY valid JSON: {"name":"..."}.
                       onPressed: () => Navigator.of(dialogContext).pop(),
                       child: Text(copy['confirm'],
                           style: const TextStyle(
-                              color: Colors.amberAccent,
+                              color: Sv.purple,
                               fontWeight: FontWeight.bold,
                               fontSize: 16)),
                     ),
@@ -1300,8 +1272,8 @@ Return ONLY valid JSON: {"name":"..."}.
           children: [
             Text(
               title,
-              style: GoogleFonts.poppins(
-                color: Colors.white,
+              style: TextStyle(
+                color: Sv.ink,
                 fontWeight: FontWeight.bold,
                 fontSize: 16,
               ),
@@ -1309,12 +1281,12 @@ Return ONLY valid JSON: {"name":"..."}.
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
-                color: Colors.white10,
+                color: Sv.line,
                 borderRadius: BorderRadius.circular(4),
               ),
               child: Text(
                 label,
-                style: const TextStyle(color: Colors.white70, fontSize: 11),
+                style: const TextStyle(color: Sv.muted, fontSize: 11),
               ),
             ),
           ],
@@ -1323,7 +1295,7 @@ Return ONLY valid JSON: {"name":"..."}.
         Text(
           desc,
           style: const TextStyle(
-            color: Colors.white70,
+            color: Sv.muted,
             fontSize: 13,
             height: 1.4,
           ),
@@ -1341,7 +1313,7 @@ Return ONLY valid JSON: {"name":"..."}.
         Text(
           english ? 'Conversation Session (10 minutes)' : '대화 세션 (10분)',
           style: const TextStyle(
-            color: Colors.white,
+            color: Sv.ink,
             fontWeight: FontWeight.bold,
             fontSize: 15,
           ),
@@ -1355,7 +1327,7 @@ Return ONLY valid JSON: {"name":"..."}.
                   '이야기를 이어갈 수 있습니다. 10분을 다 채워야 하는 것은 아닙니다 — '
                   '하고 싶은 만큼 이야기하고 나가면 그때까지의 대화가 기록에 저장됩니다.',
           style: const TextStyle(
-            color: Colors.white70,
+            color: Sv.muted,
             fontSize: 12,
             height: 1.5,
           ),
@@ -1368,7 +1340,7 @@ Return ONLY valid JSON: {"name":"..."}.
                   '하던 말과 AI의 답변이 끝난 뒤에 저장되므로, '
                   '한 번의 대화가 둘로 잘리지 않습니다.',
           style: const TextStyle(
-            color: Colors.white70,
+            color: Sv.muted,
             fontSize: 12,
             height: 1.5,
           ),
@@ -1381,7 +1353,7 @@ Return ONLY valid JSON: {"name":"..."}.
               : '세션이 끝나기 30초 전부터 상단 시간 표시가 남은 초를 세고, '
                   '10초 전부터는 점이 주황으로 깜빡입니다.',
           style: const TextStyle(
-            color: Colors.white70,
+            color: Sv.muted,
             fontSize: 12,
             height: 1.5,
           ),
@@ -1400,7 +1372,7 @@ Return ONLY valid JSON: {"name":"..."}.
               child: const Text(
                 '30',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: Sv.ink,
                   fontSize: 11,
                   fontWeight: FontWeight.bold,
                 ),
@@ -1415,7 +1387,7 @@ Return ONLY valid JSON: {"name":"..."}.
                         '마지막 10초에는 과금 표시등이 주황색으로 깜박입니다. 저장이 '
                         '끝나면 잔여시간 표시로 돌아옵니다.',
                 style: const TextStyle(
-                  color: Colors.white70,
+                  color: Sv.muted,
                   fontSize: 12,
                   height: 1.5,
                 ),
@@ -1429,7 +1401,7 @@ Return ONLY valid JSON: {"name":"..."}.
               ? 'Remaining time continues to be charged normally during these 30 seconds.'
               : '이 30초 동안에도 잔여시간은 평소와 똑같이 차감됩니다.',
           style: const TextStyle(
-            color: Colors.white54,
+            color: Sv.muted,
             fontSize: 11,
             height: 1.5,
           ),
@@ -1449,7 +1421,7 @@ Return ONLY valid JSON: {"name":"..."}.
         Text(
           title,
           style: const TextStyle(
-            color: Colors.white,
+            color: Sv.ink,
             fontWeight: FontWeight.bold,
             fontSize: 15,
           ),
@@ -1482,7 +1454,7 @@ Return ONLY valid JSON: {"name":"..."}.
           child: Text(
             label,
             style: const TextStyle(
-              color: Colors.white70,
+              color: Sv.muted,
               fontSize: 12,
               height: 1.4,
             ),
@@ -1539,7 +1511,7 @@ Return ONLY valid JSON: {"name":"..."}.
     return Container(
       width: widget.width,
       height: widget.height,
-      color: const Color(0xFF121212),
+      color: Sv.canvas,
       child: _buildMenu(),
     );
   }
@@ -1563,29 +1535,28 @@ Return ONLY valid JSON: {"name":"..."}.
           Expanded(
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
+              padding: const EdgeInsets.fromLTRB(24, 14, 24, 24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (kRecordingImportEnabled)
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (kRecordingImportEnabled)
                         RecordingImportEntry(
                           copy: _setupCopy,
                           onTap: _openRecordingDialog,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(child: _buildShortsLinkEntry()),
-                      ],
-                    )
-                  else
-                    _buildShortsLinkEntry(),
+                      _buildShortsLinkEntry(),
+                    ],
+                  ),
                   const SizedBox(height: 12),
                   Text(
                     _setupCopy['modesTitle'],
                     style: TextStyle(
-                      color: Colors.white,
+                      color: Sv.ink,
                       fontSize: 25,
                       fontWeight: FontWeight.bold,
                       height: 1.3,
@@ -1597,7 +1568,7 @@ Return ONLY valid JSON: {"name":"..."}.
                     "Duo Call",
                     _setupCopy['duoMenuSubtitle'],
                     Icons.person,
-                    const Color(0xFF3B82F6),
+                    Sv.purple,
                   ),
                   DuoWebMatchEntry(
                     onOpenRoom: (room) async {
@@ -1615,19 +1586,18 @@ Return ONLY valid JSON: {"name":"..."}.
                     "Circle Talk",
                     _setupCopy['circleMenuSubtitle'],
                     Icons.groups_rounded,
-                    const Color(0xFFA855F7),
+                    Sv.purple,
                   ),
                   _buildMenuCard(
                     3,
                     "Scenario Talk",
                     _setupCopy['scenarioMenuSubtitle'],
                     Icons.chat,
-                    const Color(0xFF22C55E),
+                    Sv.teal,
                   ),
-                  _buildMenuCard(
-                    4, 'Pronunciation Practice', practiceUi(context, 'subtitle'),
-                    Icons.graphic_eq, const Color(0xFF2DD4BF),
-                  ),
+_buildMenuCard(
+   4, 'Pronunciation Practice', practiceUi(context, 'subtitle'),
+   Icons.graphic_eq, Sv.teal),
                 ],
               ),
             ),
@@ -1648,8 +1618,8 @@ Return ONLY valid JSON: {"name":"..."}.
   Widget _buildBottomNav() {
     return Container(
       decoration: const BoxDecoration(
-        color: Color(0xFF0E0F12),
-        border: Border(top: BorderSide(color: Color(0x14FFFFFF))),
+        color: Colors.white,
+        border: Border(top: BorderSide(color: Sv.line)),
       ),
       child: SafeArea(
         top: false,
@@ -1698,8 +1668,7 @@ Return ONLY valid JSON: {"name":"..."}.
     bool active = false,
     VoidCallback? onTap,
   }) {
-    final Color color =
-        active ? const Color(0xFF3B82F6) : const Color(0xFF8C93A1);
+    final Color color = active ? Sv.purple : Sv.muted;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
@@ -1750,14 +1719,14 @@ Return ONLY valid JSON: {"name":"..."}.
       child: Container(
         padding: const EdgeInsets.fromLTRB(6, 4, 10, 4),
         decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: Color(0x14FFFFFF))),
+          border: Border(bottom: BorderSide(color: Sv.line)),
         ),
         child: Row(
           children: [
             IconButton(
               icon: const Icon(
                 Icons.home_outlined,
-                color: Color(0xFF22D3EE),
+                color: Sv.teal,
                 size: 26,
               ),
               tooltip: _setupCopy['lobby'],
@@ -1777,14 +1746,14 @@ Return ONLY valid JSON: {"name":"..."}.
                 ),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: const Color(0x33FFFFFF)),
+                  border: Border.all(color: Sv.line),
                 ),
                 child: Text(
                   _surfaceCopy['studyRoom'].toUpperCase(),
                   maxLines: 1,
                   softWrap: false,
                   style: TextStyle(
-                    color: Color(0xFFE7E9EE),
+                    color: Sv.ink,
                     fontWeight: FontWeight.w600,
                     fontSize: 12,
                     letterSpacing: 1.2,
@@ -1800,7 +1769,7 @@ Return ONLY valid JSON: {"name":"..."}.
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               icon: const Icon(
                 Icons.help_outline,
-                color: Colors.amberAccent,
+                color: Sv.purple,
                 size: 28,
               ),
             ),
@@ -1824,13 +1793,13 @@ Return ONLY valid JSON: {"name":"..."}.
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: const Color(0x33FFFFFF)),
+            border: Border.all(color: Sv.line),
           ),
           child: const Text(
             "SR",
             maxLines: 1,
             style: TextStyle(
-              color: Color(0xFFE7E9EE),
+              color: Sv.ink,
               fontWeight: FontWeight.w600,
               fontSize: 13,
               letterSpacing: 1.2,
@@ -1887,7 +1856,7 @@ Return ONLY valid JSON: {"name":"..."}.
     return Container(
       width: widget.width,
       height: visibleHeight,
-      color: const Color(0xFF121212),
+      color: Sv.canvas,
       // 자판이 떠 있으면 하단 안전영역은 자판에 가려 보이지도 않는다.
       // 그 패딩을 그대로 두면 좁아진 화면을 더 밀어낸다.
       child: SafeArea(
@@ -1904,7 +1873,7 @@ Return ONLY valid JSON: {"name":"..."}.
                     onPressed: onBack,
                     icon: const Icon(
                       Icons.arrow_back_ios_new,
-                      color: Colors.white,
+                      color: Sv.ink,
                       size: 22,
                     ),
                     tooltip: backTooltip,
@@ -1942,18 +1911,13 @@ Return ONLY valid JSON: {"name":"..."}.
                   children: [
                     Text(
                       title,
-                      style: GoogleFonts.poppins(
-                        color: Colors.white,
-                        fontSize: 30,
-                        height: 1.25,
-                        fontWeight: FontWeight.bold,
-                      ),
+                      style: Sv.title,
                     ),
                     const SizedBox(height: 10),
                     Text(
                       subtitle,
                       style: const TextStyle(
-                        color: Colors.white54,
+                        color: Sv.muted,
                         fontSize: 14,
                         height: 1.5,
                       ),
@@ -2002,44 +1966,15 @@ Return ONLY valid JSON: {"name":"..."}.
             ),
             // ── 결론 ── 바닥에 붙어 자판 위로 밀린다.
             if (showStart)
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                24,
-                6,
-                24,
-                keyboardInset > 0 ? 12 : 24,
-              ),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: accent.withValues(alpha: 0.32),
-                      blurRadius: 22,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  6,
+                  24,
+                  keyboardInset > 0 ? 12 : 24,
                 ),
-                child: FilledButton(
-                  onPressed: onStart,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: accent,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size.fromHeight(56),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                  child: Text(
-                    startLabel,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
+                child: SvAction(startLabel, onPressed: onStart),
               ),
-            ),
           ],
         ),
       ),
@@ -2047,7 +1982,7 @@ Return ONLY valid JSON: {"name":"..."}.
   }
 
   Widget _buildScenarioSetup() {
-    const accent = Color(0xFF16A34A);
+    const accent = Sv.teal;
     final copy = _setupCopy;
     return _buildSetupScaffold(
       accent: accent,
@@ -2075,7 +2010,7 @@ Return ONLY valid JSON: {"name":"..."}.
   }
 
   Widget _buildCircleSetup() {
-    const accent = Color(0xFF9333EA);
+    const accent = Sv.purple;
     final copy = _setupCopy;
     return _buildSetupScaffold(
       accent: accent,
@@ -2106,12 +2041,11 @@ Return ONLY valid JSON: {"name":"..."}.
     final String target = FFAppState().targetLang.trim();
     if (origin.isEmpty || target.isEmpty || origin == target) return false;
     final copy = FreeTalkChoiceCopy.forSystemLocale();
-    String lang(String name) =>
-        _surfaceCopy.languageName(name);
+    String lang(String name) => _surfaceCopy.languageName(name);
     return showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF17171A),
+      backgroundColor: Colors.white,
       barrierColor: Colors.black.withValues(alpha: 0.6),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -2128,7 +2062,7 @@ Return ONLY valid JSON: {"name":"..."}.
                   width: 38,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.white24,
+                    color: Sv.line,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -2137,7 +2071,7 @@ Return ONLY valid JSON: {"name":"..."}.
               Text(
                 _surfaceCopy['spokenChoice'],
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: Sv.ink,
                   fontSize: 19,
                   fontWeight: FontWeight.bold,
                 ),
@@ -2162,7 +2096,7 @@ Return ONLY valid JSON: {"name":"..."}.
               Text(
                 _surfaceCopy['replyHint'],
                 style: const TextStyle(
-                  color: Colors.white70,
+                  color: Sv.muted,
                   fontSize: 14,
                   height: 1.45,
                 ),
@@ -2184,13 +2118,11 @@ Return ONLY valid JSON: {"name":"..."}.
   }) {
     const radius = BorderRadius.all(Radius.circular(16));
     return Material(
-      color: highlighted
-          ? accent.withValues(alpha: 0.14)
-          : const Color(0xFF222226),
+      color: highlighted ? accent.withValues(alpha: 0.14) : Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: radius,
         side: BorderSide(
-          color: highlighted ? accent : const Color(0x1FFFFFFF),
+          color: highlighted ? accent : Sv.line,
           width: highlighted ? 1.4 : 1,
         ),
       ),
@@ -2212,7 +2144,7 @@ Return ONLY valid JSON: {"name":"..."}.
                       Text(
                         title,
                         style: TextStyle(
-                          color: Colors.white,
+                          color: Sv.ink,
                           fontSize: 16,
                           fontWeight:
                               highlighted ? FontWeight.bold : FontWeight.w600,
@@ -2222,7 +2154,7 @@ Return ONLY valid JSON: {"name":"..."}.
                       Text(
                         desc,
                         style: const TextStyle(
-                          color: Colors.white70,
+                          color: Sv.muted,
                           fontSize: 14,
                           height: 1.35,
                         ),
@@ -2233,7 +2165,7 @@ Return ONLY valid JSON: {"name":"..."}.
                 Icon(
                   Icons.arrow_forward_ios_rounded,
                   size: 16,
-                  color: highlighted ? accent : Colors.white38,
+                  color: highlighted ? accent : Sv.muted,
                 ),
               ],
             ),
@@ -2257,7 +2189,7 @@ Return ONLY valid JSON: {"name":"..."}.
         Text(
           label,
           style: const TextStyle(
-            color: Colors.white54,
+            color: Sv.muted,
             fontSize: 13,
             height: 1.4,
           ),
@@ -2267,13 +2199,13 @@ Return ONLY valid JSON: {"name":"..."}.
           controller: controller,
           maxLength: 60,
           maxLines: 1,
-          style: const TextStyle(color: Colors.white, fontSize: 15),
+          style: const TextStyle(color: Sv.ink, fontSize: 15),
           textInputAction: TextInputAction.next,
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: const TextStyle(color: Colors.white30, fontSize: 15),
+            hintStyle: const TextStyle(color: Sv.muted, fontSize: 15),
             filled: true,
-            fillColor: const Color(0xFF1A1A1A),
+            fillColor: Colors.white,
             counterText: '',
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 18,
@@ -2281,7 +2213,7 @@ Return ONLY valid JSON: {"name":"..."}.
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
-              borderSide: const BorderSide(color: Color(0x1FFFFFFF)),
+              borderSide: const BorderSide(color: Sv.line),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(16),
@@ -2315,9 +2247,9 @@ Return ONLY valid JSON: {"name":"..."}.
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
-        color: const Color(0xFF16181D),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x14FFFFFF)),
+        color: mode == 2 ? Sv.lavender : Colors.white,
+        borderRadius: Sv.cardRadius,
+        border: Border.all(color: mode == 2 ? Sv.lavender : Sv.line),
       ),
       clipBehavior: Clip.antiAlias,
       child: Material(
@@ -2336,9 +2268,8 @@ Return ONLY valid JSON: {"name":"..."}.
                   width: 50,
                   height: 50,
                   decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.16),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: color.withValues(alpha: 0.45)),
+                    color: mode == 2 ? Colors.white : Sv.mint,
+                    borderRadius: Sv.actionRadius,
                   ),
                   child: Icon(icon, color: color, size: 23),
                 ),
@@ -2353,7 +2284,7 @@ Return ONLY valid JSON: {"name":"..."}.
                       Text(
                         title,
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: Sv.ink,
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
                         ),
@@ -2362,7 +2293,7 @@ Return ONLY valid JSON: {"name":"..."}.
                       Text(
                         desc,
                         style: const TextStyle(
-                          color: Color(0xFF8C93A1),
+                          color: Sv.muted,
                           fontSize: 13,
                           height: 1.4,
                         ),
@@ -2370,8 +2301,7 @@ Return ONLY valid JSON: {"name":"..."}.
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_right,
-                    color: Color(0xFF8C93A1), size: 26),
+                const Icon(Icons.chevron_right, color: Sv.muted, size: 26),
               ],
             ),
           ),

@@ -98,7 +98,10 @@ void main() {
     test('목소리는 모드마다 따로, 고정 전엔 풀다운이다', () {
       // 2026-10-15 실장님 지시. 고정된 뒤에는 고른 글자만 남는다.
       expect(history, contains('final Map<P3PracticeMode, String> _p3Voices'));
-      expect(history, contains('DropdownButton<T>('));
+      expect(history, contains('return SvPracticeSetting<T>('));
+      final study =
+          File('lib/custom_code/widgets/sv_study.dart').readAsStringSync();
+      expect(study, contains('DropdownButton<T>('));
       expect(history, contains('previewScrollable: true'));
     });
 

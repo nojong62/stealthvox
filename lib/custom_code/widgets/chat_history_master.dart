@@ -1,3 +1,5 @@
+import '/custom_code/widgets/sv_design.dart';
+import 'sv_study.dart';
 import '/custom_code/services/secure_ai_gateway.dart';
 import '/custom_code/services/practice_match.dart';
 // Automatic FlutterFlow imports
@@ -118,10 +120,10 @@ const String _historyListenTtsVoice = kVoiceFemale;
 String get _historyPracticeTtsModel => TtsModelPolicy.expressiveStudy.model;
 const String _historyPracticeAiVoice = kVoiceFemale;
 const String _historyPracticeUserVoice = kVoiceMale;
-const Color _p3ShadowingAccentColor = Color(0xFF818CF8);
-const Color _p3PracticeSurfaceColor = Color(0xFF1C1C1C);
-const Color _p3PracticeBorderColor = Color(0x22FFFFFF);
-const Color _p3BreathAccentColor = Color(0xFF7DD3FC);
+const Color _p3ShadowingAccentColor = Sv.purple;
+const Color _p3PracticeSurfaceColor = Colors.white;
+const Color _p3PracticeBorderColor = Sv.line;
+const Color _p3BreathAccentColor = Sv.teal;
 
 /// ⚡ [SNAP-ECHO] Snap Echoing의 호흡. 글자를 쪼개지 않고 TTS가 쉬는 자리
 /// (문장부호·줄 끝, 영어 Gemini는 프롬프트의 호흡 단위)를 소리의 무음으로
@@ -401,7 +403,8 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
 
   void _roleDiag(String event, {int? value}) {
     if (!_roleDiagnosticsEnabled) return;
-    final row = '${_roleDiagClock.elapsedMilliseconds}ms turn=${currentIndex + 1}'
+    final row =
+        '${_roleDiagClock.elapsedMilliseconds}ms turn=${currentIndex + 1}'
         ' $event${value == null ? "" : " ms=$value"}';
     if (_roleDiagEvents.length == 80) _roleDiagEvents.removeAt(0);
     _roleDiagEvents.add(row);
@@ -416,14 +419,19 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
     }
     try {
       await Clipboard.setData(ClipboardData(
-        text: ['StealthVox 285 | Role Practice Timing | no audio or text',
-          ..._roleDiagEvents].join('\n'),
+        text: [
+          'StealthVox 285 | Role Practice Timing | no audio or text',
+          ..._roleDiagEvents
+        ].join('\n'),
       ));
-      if (mounted) _showRoomEntryToast(ko ? '진단 로그를 복사했어요.' : 'Diagnostics copied.');
+      if (mounted)
+        _showRoomEntryToast(ko ? '진단 로그를 복사했어요.' : 'Diagnostics copied.');
     } catch (_) {
-      if (mounted) _showRoomEntryToast(ko ? '복사하지 못했어요.' : 'Could not copy diagnostics.');
+      if (mounted)
+        _showRoomEntryToast(ko ? '복사하지 못했어요.' : 'Could not copy diagnostics.');
     }
   }
+
   bool _hasSpoken = false;
 
   // The phone mic is used when Bluetooth SCO management is disabled. The old
@@ -694,7 +702,8 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
     dismissRoutesAbove(context);
     showBillingBlockedNotice(
       context,
-      message: TasteTrial.quotaNotice(reason) ?? _surfaceCopy[serverTerminationMessageKey(reason)],
+      message: TasteTrial.quotaNotice(reason) ??
+          _surfaceCopy[serverTerminationMessageKey(reason)],
       offerStore: false,
     );
     if (context.canPop()) context.pop();
@@ -877,21 +886,21 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1C1C1E),
-        title: Text(_surfaceCopy['delete'],
-            style: const TextStyle(color: Colors.white)),
+        backgroundColor: Colors.white,
+        title:
+            Text(_surfaceCopy['delete'], style: const TextStyle(color: Sv.ink)),
         content: Text(_surfaceCopy['deleteConversationQuestion'],
-            style: TextStyle(color: Colors.white70)),
+            style: TextStyle(color: Sv.muted)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: Text(_surfaceCopy['cancel'],
-                style: const TextStyle(color: Colors.white54)),
+                style: const TextStyle(color: Sv.muted)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(_surfaceCopy['delete'],
-                style: const TextStyle(color: Colors.redAccent)),
+                style: const TextStyle(color: Sv.error)),
           ),
         ],
       ),
@@ -906,7 +915,8 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
       _disableOriginalVoice(clearFiles: false);
       await _AudioDiskCache.clearRoom(widget.historyDoc.id);
       final uid = widget.historyDoc.parent.parent?.id;
-      if (uid != null) await clearSavedDuoOriginalVoice(uid, widget.historyDoc.id);
+      if (uid != null)
+        await clearSavedDuoOriginalVoice(uid, widget.historyDoc.id);
     } catch (e) {
       debugPrint('[deleteHistoryRoom] $e');
     }
@@ -1456,9 +1466,7 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
       if (kDuoSegmentSplit && wait == DuoFinalWaitResult.timedOut) {
         duoSegmentDiag = 'skip final_wait_timed_out';
       }
-      if (kDuoSegmentSplit &&
-          mounted &&
-          wait != DuoFinalWaitResult.timedOut) {
+      if (kDuoSegmentSplit && mounted && wait != DuoFinalWaitResult.timedOut) {
         try {
           await splitDuoHistoryIntoSegments(
             widget.historyDoc.withConverter<Map<String, dynamic>>(
@@ -2158,8 +2166,8 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
       return false;
     }
     if (renderToNative) {
-      final bool rendered =
-          await _renderStep2AiLineToNative(messageRef, source, duoCall: duoCall);
+      final bool rendered = await _renderStep2AiLineToNative(messageRef, source,
+          duoCall: duoCall);
       if (!rendered || !duoCall) return rendered;
       // 🌐 [TWO-LANG] 듀오 줄은 대화 언어로 옮기면 배울글이 비어 있다. 방금
       //   옮긴 원문에서 곧바로 배울글을 만든다. 이 호출은 renderToNative가
@@ -2270,9 +2278,7 @@ SPOKEN LINE — what the speaker actually said before LINE was written in $sourc
       final String lineBlock = (subjectHint.isEmpty
               ? 'LINE: $source'
               : 'SUBJECT: $subjectHint\nLINE: $source') +
-          (spokenReference.isEmpty
-              ? ''
-              : '\nSPOKEN LINE: $spokenReference');
+          (spokenReference.isEmpty ? '' : '\nSPOKEN LINE: $spokenReference');
       final String userContent = context.isEmpty
           ? lineBlock
           : 'SURROUNDING CONVERSATION:\n$context\n\n$lineBlock';
@@ -2649,7 +2655,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
       SnackBar(
         content: Text(message),
         duration: const Duration(seconds: 2),
-        backgroundColor: const Color(0xFF2C2C2E),
+        backgroundColor: Sv.hero,
       ),
     );
   }
@@ -2767,7 +2773,8 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
             line[kDuoOriginalVoiceId] as String: line,
       };
       final grantReady = _originalVoiceGrantReady;
-      if (candidates.isNotEmpty && grantReady != null &&
+      if (candidates.isNotEmpty &&
+          grantReady != null &&
           !candidates.values.any(_canPlayOriginalLine)) {
         await grantReady.timeout(const Duration(seconds: 2), onTimeout: () {});
       }
@@ -2778,12 +2785,14 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
         isCurrent: () => canStart() && _canUseOriginalVoice,
         verifyMedia: (line) async {
           if (!_canPlayOriginalLine(line)) return false;
-          final packed = await _getOriginalClip(line[kDuoOriginalVoiceId] as String);
+          final packed =
+              await _getOriginalClip(line[kDuoOriginalVoiceId] as String);
           if (packed == null || !canStart() || !_canPlayOriginalLine(line)) {
             return false;
           }
           if (!await isDuoOriginalVoiceDecodable(packed) ||
-              !canStart() || !_canPlayOriginalLine(line)) return false;
+              !canStart() ||
+              !_canPlayOriginalLine(line)) return false;
           confirmed = line;
           return true;
         },
@@ -2792,7 +2801,9 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
       final confirmedLine = confirmed;
       final original = await choosePracticePartnerVoice(
         context,
-        available: available && confirmedLine != null && _canPlayOriginalLine(confirmedLine),
+        available: available &&
+            confirmedLine != null &&
+            _canPlayOriginalLine(confirmedLine),
         playableUntil: _originalVoicePlaybackDeadline,
       );
       if (original == null || !canStart()) return;
@@ -2830,7 +2841,9 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
     currentIndex = 0;
     if (_roleDiagnosticsEnabled) {
       _roleDiagEvents.clear();
-      _roleDiagClock..reset()..start();
+      _roleDiagClock
+        ..reset()
+        ..start();
       _roleDiag('practice_start');
     }
     // currentIndex는 화면이 읽는 값이라 여기서 한 번 다시 그린다.
@@ -2892,7 +2905,8 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
   Future<void> _prefetchNextPracticePartner(int index, int request) async {
     if (!_samePracticeTurn(index, request)) return;
     final next = nextPracticePartnerLine(
-      _tutorLines, index,
+      _tutorLines,
+      index,
       isPartner: _isAiTurn,
       hasText: (line) => (line['text'] as String).trim().isNotEmpty,
     );
@@ -2905,14 +2919,18 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
     _roleDiag('ai_prefetch_start');
     try {
       final audio = await _getOrFetchPracticeTTS(
-        (line['text'] as String).trim(), _practiceVoiceForLine(line), gemini: true,
+        (line['text'] as String).trim(),
+        _practiceVoiceForLine(line),
+        gemini: true,
       );
       if (_samePracticeTurn(index, request)) {
-        _roleDiag(audio == null ? 'ai_prefetch_unavailable' : 'ai_prefetch_ready');
+        _roleDiag(
+            audio == null ? 'ai_prefetch_unavailable' : 'ai_prefetch_ready');
       }
     } catch (_) {
       // Prefetch must not interrupt recording or advance the turn.
-      if (_samePracticeTurn(index, request)) _roleDiag('ai_prefetch_unavailable');
+      if (_samePracticeTurn(index, request))
+        _roleDiag('ai_prefetch_unavailable');
     }
   }
 
@@ -2991,14 +3009,14 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
       _originalVoiceOwner != null &&
       _originalVoiceOwner == FirebaseAuth.instance.currentUser?.uid;
 
-  String? get _originalVoiceDownloadSpeaker =>
-      _canUseOriginalVoice && duoOriginalVoiceDownloadAvailable(_originalVoiceGrant)
-          ? duoOriginalVoiceSpeaker(
-              _originalVoiceGrant,
-              uid: _originalVoiceOwner!,
-              historyId: widget.historyDoc.id,
-            )
-          : null;
+  String? get _originalVoiceDownloadSpeaker => _canUseOriginalVoice &&
+          duoOriginalVoiceDownloadAvailable(_originalVoiceGrant)
+      ? duoOriginalVoiceSpeaker(
+          _originalVoiceGrant,
+          uid: _originalVoiceOwner!,
+          historyId: widget.historyDoc.id,
+        )
+      : null;
 
   bool _canPlayOriginalLine(Map<String, dynamic> line) {
     final clipId = line[kDuoOriginalVoiceId];
@@ -3023,7 +3041,8 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
     await _originalVoiceGrantSub?.cancel();
     _originalVoiceOwner = user.uid;
     _originalVoiceGrant = null;
-    final saved = await savedDuoOriginalVoiceClips(user.uid, widget.historyDoc.id);
+    final saved =
+        await savedDuoOriginalVoiceClips(user.uid, widget.historyDoc.id);
     if (!mounted || !_canUseOriginalVoice) return;
     _savedOriginalVoiceUntil = saved.playbackUntil;
     _savedOriginalClips
@@ -3035,9 +3054,11 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
     void finishGrantLookup() {
       if (!firstServerResult.isCompleted) firstServerResult.complete();
     }
+
     try {
       final grant = duoOriginalVoiceGrant(roomId);
-      _originalVoiceGrantSub = grant.snapshots(includeMetadataChanges: true).listen((snap) {
+      _originalVoiceGrantSub =
+          grant.snapshots(includeMetadataChanges: true).listen((snap) {
         if (!snap.metadata.isFromCache) finishGrantLookup();
         if (!mounted || !_canUseOriginalVoice) return;
         final data = snap.data();
@@ -3052,8 +3073,10 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
         final deadline = duoOriginalVoicePlaybackUntil(data);
         if (speaker == null) {
           final revoked = data?['revokedAt'] != null ||
-              (data?['hostUid'] == user.uid && data?['hostHistoryDeletedAt'] != null) ||
-              (data?['partnerUid'] == user.uid && data?['partnerHistoryDeletedAt'] != null);
+              (data?['hostUid'] == user.uid &&
+                  data?['hostHistoryDeletedAt'] != null) ||
+              (data?['partnerUid'] == user.uid &&
+                  data?['partnerHistoryDeletedAt'] != null);
           if (revoked ||
               (deadline != null && !deadline.isAfter(DateTime.now())) ||
               (_savedOriginalClips.isNotEmpty && !snap.metadata.isFromCache)) {
@@ -3083,7 +3106,8 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
   }
 
   DateTime? get _originalVoicePlaybackDeadline =>
-      _savedOriginalVoiceUntil ?? duoOriginalVoicePlaybackUntil(_originalVoiceGrant);
+      _savedOriginalVoiceUntil ??
+      duoOriginalVoicePlaybackUntil(_originalVoiceGrant);
 
   void _scheduleOriginalVoiceExpiry() {
     _originalVoiceExpiryTimer?.cancel();
@@ -3123,7 +3147,8 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
           // Resume with AI even if the native player has already stopped.
         } finally {
           unawaited(releaseDuoOriginalVoiceFile(playbackFile));
-          if (mounted && currentIndex == index &&
+          if (mounted &&
+              currentIndex == index &&
               _practicePlaybackRequest == request &&
               _phase == ShadowingPhase.turnPractice) {
             unawaited(_checkAndPlayAILine());
@@ -3152,7 +3177,8 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
     final historyId = widget.historyDoc.id;
     try {
       final packed = await _getOriginalClip(clipId);
-      if (!mounted || packed == null || !_canPlayOriginalLine(line)) return null;
+      if (!mounted || packed == null || !_canPlayOriginalLine(line))
+        return null;
       final wav = await prepareDuoOriginalVoiceFile(historyId, packed);
       if (!mounted || !_canPlayOriginalLine(line)) {
         unawaited(releaseDuoOriginalVoiceFile(wav));
@@ -3195,7 +3221,8 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
       final speaker = _originalVoiceDownloadSpeaker;
       final deadline = duoOriginalVoicePlaybackUntil(_originalVoiceGrant);
       if (speaker == null || deadline == null) return null;
-      final packed = await readDuoOriginalVoice(_originalVoiceRoomId, speaker, clipId);
+      final packed =
+          await readDuoOriginalVoice(_originalVoiceRoomId, speaker, clipId);
       if (!mounted ||
           packed == null ||
           !_canUseOriginalVoice ||
@@ -3248,7 +3275,9 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
     final index = currentIndex;
     final request = _practicePlaybackRequest;
     if (!_samePracticeTurn(index, request) ||
-        _isAutoRecording || _practiceMicStarting || _practiceRetrying) return;
+        _isAutoRecording ||
+        _practiceMicStarting ||
+        _practiceRetrying) return;
     if (!_guardPaidStudy()) return;
     _roleDiag('mic_start_requested');
     _practiceMicStarting = true;
@@ -3326,7 +3355,8 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
 
           final amp = await appAudioRecorder.getAmplitude();
           if (!_samePracticeTurn(index, request) || !_isAutoRecording) return;
-          final outcome = endpoint.add(recordingClock.elapsedMilliseconds, amp.current);
+          final outcome =
+              endpoint.add(recordingClock.elapsedMilliseconds, amp.current);
           if (endpoint.hasSpoken && !_hasSpoken) {
             _roleDiag('voice_detected');
             unawaited(_prefetchNextPracticePartner(index, request));
@@ -3342,7 +3372,9 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
             timer.cancel();
             final last = _roleDiagLastVoiceMs;
             _roleDiag(reachedSilence ? 'vad_silence' : 'vad_max',
-              value: last == null ? null : _roleDiagClock.elapsedMilliseconds - last);
+                value: last == null
+                    ? null
+                    : _roleDiagClock.elapsedMilliseconds - last);
             await _stopAutoVADRecordingAndProcess(
               boostForStt: endpoint.shouldBoostForRecognition,
             );
@@ -3373,7 +3405,8 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
     }
   }
 
-  Future<void> _stopAutoVADRecordingAndProcess({bool boostForStt = false}) async {
+  Future<void> _stopAutoVADRecordingAndProcess(
+      {bool boostForStt = false}) async {
     _silenceTimer?.cancel();
     String? path;
     try {
@@ -3498,7 +3531,8 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
             .timeout(const Duration(milliseconds: 1800), onTimeout: () {});
       } finally {
         sub.cancel();
-        if (identical(_practiceRetryPlayer, player)) _practiceRetryPlayer = null;
+        if (identical(_practiceRetryPlayer, player))
+          _practiceRetryPlayer = null;
         await player.dispose();
       }
     } catch (e) {
@@ -3506,7 +3540,8 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
     }
   }
 
-  Future<void> _processAutoVADRecording(String path, {bool boostForStt = false}) async {
+  Future<void> _processAutoVADRecording(String path,
+      {bool boostForStt = false}) async {
     final index = currentIndex;
     final turnRequest = _practicePlaybackRequest;
     if (!_samePracticeTurn(index, turnRequest) || !_guardPaidStudy()) {
@@ -3529,11 +3564,13 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
         final request = http.MultipartRequest('POST', uri);
         request.headers['Authorization'] = 'Bearer $_apiKey';
         request.fields['model'] = OpenAiTranscribeService.model;
-        request.fields['language'] = deepgramLanguageCode(_sessionTargetLangName());
+        request.fields['language'] =
+            deepgramLanguageCode(_sessionTargetLangName());
         request.fields['prompt'] = targetText;
         request.files.add(boosted == null
             ? await http.MultipartFile.fromPath('file', path)
-            : http.MultipartFile.fromBytes('file', boosted, filename: 'practice.wav'));
+            : http.MultipartFile.fromBytes('file', boosted,
+                filename: 'practice.wav'));
         if (!_samePracticeTurn(index, turnRequest)) return null;
         final response = await request.send();
         final body = await response.stream.bytesToString();
@@ -3543,7 +3580,8 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
           return null;
         }
         return (jsonDecode(body)['text'] as String? ?? '').trim();
-      })().timeout(const Duration(seconds: 10));
+      })()
+          .timeout(const Duration(seconds: 10));
     } catch (e) {
       _roleDiag(e is TimeoutException ? 'stt_timeout' : 'stt_error');
       debugPrint('[turnPracticeSTT] ${e.runtimeType}');
@@ -3553,18 +3591,21 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
       return;
     }
     if (transcript != null &&
-        practiceReadThroughPass(targetText: targetText, transcript: transcript)) {
+        practiceReadThroughPass(
+            targetText: targetText, transcript: transcript)) {
       BillingTicker.instance.resumeFromActivity('history_practice_stt_result');
       _roleDiag('read_pass');
       line['user_record_path'] = path;
       _nextTurn();
       return;
     }
-    _roleDiag(transcript == null ? 'stt_unavailable' :
-        (transcript.isEmpty ? 'stt_empty' : 'read_not_matched'));
+    _roleDiag(transcript == null
+        ? 'stt_unavailable'
+        : (transcript.isEmpty ? 'stt_empty' : 'read_not_matched'));
     _discardPracticeAudio(path);
     await _retrySamePracticeTurn(
-      index, turnRequest,
+      index,
+      turnRequest,
       notice: transcript == null
           ? (Localizations.localeOf(context).languageCode == 'ko'
               ? '음성 인식에 연결하지 못했어요. 다시 듣겠습니다.'
@@ -4042,8 +4083,9 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
         _openAiTtsInFlight.remove(requestKey);
       }
     }
+
     unawaited(future.then<void>((_) => clearInFlight(),
-      onError: (Object _, StackTrace __) => clearInFlight()));
+        onError: (Object _, StackTrace __) => clearInFlight()));
     return future;
   }
 
@@ -4156,7 +4198,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
       constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
       icon: const Icon(
         Icons.school_rounded,
-        color: Colors.deepPurpleAccent,
+        color: Sv.purple,
         size: 24,
       ),
       onPressed: () => _showTutoringPopup(docId, baseText),
@@ -4229,7 +4271,8 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
       _isPlayingAppAudio = false;
     });
     _generateAppText(baseText);
-    BillingTicker.instance.setRate(billingRateFor(VoiceTierSession.active)); // 튜터링 구간(소리와 같은 등급)
+    BillingTicker.instance
+        .setRate(billingRateFor(VoiceTierSession.active)); // 튜터링 구간(소리와 같은 등급)
 
     showModalBottomSheet(
       context: context,
@@ -4290,9 +4333,9 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF1C1C1E),
+        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.amber.withValues(alpha: 0.25)),
+        border: Border.all(color: Sv.purple.withValues(alpha: 0.25)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4300,19 +4343,19 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
           // 헤더
           Row(
             children: [
-              const Icon(Icons.school_rounded, color: Colors.amber, size: 18),
+              const Icon(Icons.school_rounded, color: Sv.purple, size: 18),
               const SizedBox(width: 8),
               Text(
                 _surfaceCopy['practicalTutoring'],
                 style: TextStyle(
-                    color: Colors.amber,
+                    color: Sv.purple,
                     fontSize: 14,
                     fontWeight: FontWeight.bold),
               ),
               const Spacer(),
               IconButton(
                 onPressed: closeAccordion,
-                icon: const Icon(Icons.close, color: Colors.white70, size: 22),
+                icon: const Icon(Icons.close, color: Sv.muted, size: 22),
                 padding: const EdgeInsets.all(12),
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               ),
@@ -4325,8 +4368,8 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
             const Center(
               child: Padding(
                 padding: EdgeInsets.symmetric(vertical: 20),
-                child: CircularProgressIndicator(
-                    color: Colors.amber, strokeWidth: 2),
+                child:
+                    CircularProgressIndicator(color: Sv.purple, strokeWidth: 2),
               ),
             )
           else if (appOriginalText.isNotEmpty) ...[
@@ -4335,15 +4378,15 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
               width: double.infinity,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.amber.withValues(alpha: 0.1),
+                color: Sv.purple.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.amber.withValues(alpha: 0.35)),
+                border: Border.all(color: Sv.purple.withValues(alpha: 0.35)),
               ),
               child: Text(
                 appOriginalText,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                    color: Colors.amber,
+                    color: Sv.purple,
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
                     height: 1.4),
@@ -4354,7 +4397,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
               _surfaceCopy['speakSentenceIn'].replaceAll('{language}',
                   _surfaceCopy.languageName(_sessionTargetLangName())),
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white38, fontSize: 11),
+              style: const TextStyle(color: Sv.muted, fontSize: 11),
             ),
             const SizedBox(height: 16),
 
@@ -4378,19 +4421,16 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: _appIsRecording
-                              ? Colors.redAccent.withValues(alpha: 0.15)
-                              : Colors.white.withValues(alpha: 0.05),
+                              ? Sv.error.withValues(alpha: 0.15)
+                              : Sv.ink.withValues(alpha: 0.05),
                           border: Border.all(
-                            color: _appIsRecording
-                                ? Colors.redAccent
-                                : Colors.white38,
+                            color: _appIsRecording ? Sv.error : Sv.muted,
                             width: _appIsRecording ? 2.5 : 1.5,
                           ),
                           boxShadow: _appIsRecording
                               ? [
                                   BoxShadow(
-                                      color: Colors.redAccent
-                                          .withValues(alpha: 0.3),
+                                      color: Sv.error.withValues(alpha: 0.3),
                                       blurRadius: 14,
                                       spreadRadius: 2)
                                 ]
@@ -4400,9 +4440,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
                           _appIsRecording
                               ? Icons.stop_rounded
                               : Icons.mic_rounded,
-                          color: _appIsRecording
-                              ? Colors.redAccent
-                              : Colors.white70,
+                          color: _appIsRecording ? Sv.error : Sv.muted,
                           size: 32,
                         ),
                       ),
@@ -4413,9 +4451,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
                           ? _surfaceCopy['tutorRecordingTapToStop']
                           : _surfaceCopy['tutorTapToRecord'],
                       style: TextStyle(
-                          color: _appIsRecording
-                              ? Colors.redAccent
-                              : Colors.white38,
+                          color: _appIsRecording ? Sv.error : Sv.muted,
                           fontSize: 12),
                     ),
                   ],
@@ -4428,7 +4464,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF2C2C2E),
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Column(
@@ -4440,13 +4476,13 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
                           const Padding(
                             padding: EdgeInsets.only(top: 1),
                             child: Icon(Icons.check_circle_outline,
-                                color: Colors.greenAccent, size: 14),
+                                color: Sv.teal, size: 14),
                           ),
                           SizedBox(width: 6),
                           Flexible(
                             child: Text(_surfaceCopy['correctionResult'],
                                 style: TextStyle(
-                                    color: Colors.greenAccent,
+                                    color: Sv.teal,
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold)),
                           ),
@@ -4454,7 +4490,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
                     const SizedBox(height: 8),
                     Text(_appCorrection,
                         style: const TextStyle(
-                            color: Colors.white, fontSize: 13, height: 1.5)),
+                            color: Sv.ink, fontSize: 13, height: 1.5)),
                   ],
                 ),
               ),
@@ -4466,10 +4502,9 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.amber.withValues(alpha: 0.08),
+                    color: Sv.purple.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(10),
-                    border:
-                        Border.all(color: Colors.amber.withValues(alpha: 0.3)),
+                    border: Border.all(color: Sv.purple.withValues(alpha: 0.3)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -4480,13 +4515,13 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
                             const Padding(
                               padding: EdgeInsets.only(top: 1),
                               child: Icon(Icons.lightbulb_outline,
-                                  color: Colors.amber, size: 14),
+                                  color: Sv.purple, size: 14),
                             ),
                             SizedBox(width: 6),
                             Flexible(
                               child: Text(_surfaceCopy['moreNatural'],
                                   style: TextStyle(
-                                      color: Colors.amber,
+                                      color: Sv.purple,
                                       fontSize: 12,
                                       fontWeight: FontWeight.bold)),
                             ),
@@ -4494,9 +4529,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
                       const SizedBox(height: 8),
                       Text(_appUsageTip,
                           style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 13,
-                              height: 1.5)),
+                              color: Sv.muted, fontSize: 13, height: 1.5)),
                     ],
                   ),
                 ),
@@ -4512,8 +4545,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
                   _isPlayingAppAudio
                       ? Icons.volume_up_rounded
                       : Icons.play_circle_outline_rounded,
-                  color:
-                      _isPlayingAppAudio ? Colors.greenAccent : Colors.white70,
+                  color: _isPlayingAppAudio ? Sv.teal : Sv.muted,
                   size: 18,
                 ),
                 label: Text(
@@ -4521,16 +4553,14 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
                       ? _surfaceCopy['tutorPlaying']
                       : _surfaceCopy['tutorShadowThis'],
                   style: TextStyle(
-                      color: _isPlayingAppAudio
-                          ? Colors.greenAccent
-                          : Colors.white70,
+                      color: _isPlayingAppAudio ? Sv.teal : Sv.muted,
                       fontSize: 13),
                 ),
                 style: OutlinedButton.styleFrom(
                   side: BorderSide(
                       color: _isPlayingAppAudio
-                          ? Colors.greenAccent.withValues(alpha: 0.6)
-                          : Colors.white24),
+                          ? Sv.teal.withValues(alpha: 0.6)
+                          : Sv.line),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10)),
                 ),
@@ -4554,7 +4584,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
                   _appTranscript,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                      color: Colors.white54,
+                      color: Sv.muted,
                       fontSize: 13,
                       height: 1.4,
                       fontStyle: FontStyle.italic),
@@ -4570,7 +4600,7 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
                 TextButton(
                   onPressed: _appIsRecording ? null : closeAccordion,
                   child: Text(_surfaceCopy['close'],
-                      style: TextStyle(color: Colors.white54, fontSize: 14)),
+                      style: TextStyle(color: Sv.muted, fontSize: 14)),
                 ),
                 Flexible(
                   child: ElevatedButton.icon(
@@ -4592,8 +4622,8 @@ ${spokenRefRule}Reply as JSON: {"original": "<corrected $sourceName line>", "tar
                         style: TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 13)),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.amber,
-                      foregroundColor: const Color(0xFF121212),
+                      backgroundColor: Sv.purple,
+                      foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 8),
                       shape: RoundedRectangleBorder(
@@ -4884,17 +4914,17 @@ RULES — follow exactly:
         _duoPreparationStage == _HistoryPreparationStage.failed ||
             _duoPreparationStage == _HistoryPreparationStage.timedOut;
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: Sv.canvas,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF121212),
+        backgroundColor: Sv.canvas,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white70),
+          icon: const Icon(Icons.arrow_back, color: Sv.muted),
           onPressed: () => Navigator.maybePop(context),
         ),
         title: Text(
           _displayRoomTitle(roomName),
-          style: const TextStyle(color: Colors.white, fontSize: 17),
+          style: const TextStyle(color: Sv.ink, fontSize: 17),
         ),
       ),
       body: Center(
@@ -4914,7 +4944,7 @@ RULES — follow exactly:
                   _duoPreparationStage == _HistoryPreparationStage.timedOut
                       ? Icons.schedule
                       : Icons.error_outline,
-                  color: Colors.white54,
+                  color: Sv.muted,
                   size: 34,
                 ),
               const SizedBox(height: 20),
@@ -4922,7 +4952,7 @@ RULES — follow exactly:
                 _duoPreparationDetail,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: Sv.ink,
                   fontSize: 16,
                   fontWeight: FontWeight.w600,
                 ),
@@ -4933,7 +4963,7 @@ RULES — follow exactly:
                     ? '완성되지 않은 원문은 표시하지 않습니다.'
                     : '완료되면 이 화면에서 대화가 자동으로 열립니다.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white54, fontSize: 13),
+                style: const TextStyle(color: Sv.muted, fontSize: 13),
               ),
               if (terminal) ...[
                 const SizedBox(height: 22),
@@ -4953,7 +4983,7 @@ RULES — follow exactly:
   Widget build(BuildContext context) {
     if (isLoadingRoom) {
       return const Scaffold(
-          backgroundColor: Color(0xFF121212),
+          backgroundColor: Sv.canvas,
           body: Center(child: CircularProgressIndicator()));
     }
 
@@ -4964,7 +4994,7 @@ RULES — follow exactly:
 
     if (_phase == ShadowingPhase.studySelect) {
       return Scaffold(
-        backgroundColor: const Color(0xFF121212),
+        backgroundColor: Sv.canvas,
         body: Stack(children: [
           SafeArea(child: _buildStudySelectScreen()),
           Positioned(
@@ -4980,30 +5010,17 @@ RULES — follow exactly:
 
     if (_phase == ShadowingPhase.chunkPractice) {
       return Scaffold(
-        backgroundColor: const Color(0xFF121212),
+        backgroundColor: Sv.canvas,
         body: Stack(children: [
           SafeArea(
             child: Column(
               children: [
-                // 🔙 왼쪽 X는 두 문장 고르는 자리로 돌아가고, 오른쪽 SR은
-                //   공부방으로 나간다.
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 6, 16, 2),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.close, color: Colors.white70),
-                        tooltip: _surfaceCopy['chooseAgain'],
-                        onPressed: _backToStudySelect,
-                        padding: EdgeInsets.zero,
-                        constraints:
-                            const BoxConstraints(minWidth: 48, minHeight: 48),
-                      ),
-                      const Spacer(),
-                      _buildStudyRoomPill(),
-                    ],
-                  ),
-                ),
+                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+                    child: SvNav('PRACTICE · 5/5',
+                        backLabel: _surfaceCopy['chooseAgain'],
+                        onBack: _backToStudySelect,
+                        trailing: _buildStudyRoomPill())),
                 Expanded(child: _buildChunkPracticeScreen()),
               ],
             ),
@@ -5021,7 +5038,7 @@ RULES — follow exactly:
 
     if (_phase == ShadowingPhase.turnPractice) {
       return Scaffold(
-        backgroundColor: const Color(0xFF121212),
+        backgroundColor: Sv.canvas,
         body: Stack(children: [
           SafeArea(child: _buildTurnPracticeScreen()),
           Positioned(
@@ -5037,7 +5054,7 @@ RULES — follow exactly:
 
     // idle: 일반 채팅 뷰
     return Scaffold(
-      backgroundColor: const Color(0xFF121212),
+      backgroundColor: Sv.canvas,
       body: Stack(
         children: [
           SafeArea(
@@ -5066,7 +5083,7 @@ RULES — follow exactly:
                             children: [
                               Text(
                                 _messageLoadError ?? '대화 기록을 불러오지 못했습니다.',
-                                style: const TextStyle(color: Colors.white70),
+                                style: const TextStyle(color: Sv.muted),
                               ),
                               const SizedBox(height: 14),
                               OutlinedButton(
@@ -5098,7 +5115,7 @@ RULES — follow exactly:
                           if (topicHeader != null) topicHeader,
                           Center(
                             child: Text(_surfaceCopy['noData'],
-                                style: TextStyle(color: Colors.white54)),
+                                style: TextStyle(color: Sv.muted)),
                           ),
                           const SizedBox(height: 24),
                           _buildHistoryFooter(hasLines: false),
@@ -5149,43 +5166,57 @@ RULES — follow exactly:
         final data = doc.data() as Map<String, dynamic>;
         final edited = data[kMessageUserEditedAtField] != null ||
             data[kMessageSubjectHintEditedField] != null;
-        final caption = duoOriginalVoiceCaption(data, _sessionTargetLangName(), edited: edited);
+        final caption = duoOriginalVoiceCaption(data, _sessionTargetLangName(),
+            edited: edited);
         final translated = (data['translated_text'] ?? '').toString().trim();
-        final text = caption ?? (translated.isEmpty
-            ? (data['original_text'] ?? '').toString().trim() : translated);
+        final text = caption ??
+            (translated.isEmpty
+                ? (data['original_text'] ?? '').toString().trim()
+                : translated);
         if (text.isEmpty) continue;
         final practiceLanguage = caption != null || translated.isNotEmpty
-            ? _sessionTargetLangName() : _sessionNativeLangName();
+            ? _sessionTargetLangName()
+            : _sessionNativeLangName();
         final practiceLocale = azurePracticeLocale(practiceLanguage);
-        bool current() => mounted && _voicePracticeOpen &&
+        bool current() =>
+            mounted &&
+            _voicePracticeOpen &&
             FirebaseAuth.instance.currentUser?.uid == user.uid;
         targets.add(PracticeTarget(text, () async {
           if (!current()) return null;
           if (caption == null) {
             // Match the actual role-exchange voice and cache namespace.
             // Do not start the normal study billing timer from this popup.
-            final voice = _practiceVoiceForLine(
-                {'role': data['role'] ?? 'HOST'});
-            final audio = await _getOrFetchPracticeTTS(
-                text, voice, gemini: true);
+            final voice =
+                _practiceVoiceForLine({'role': data['role'] ?? 'HOST'});
+            final audio =
+                await _getOrFetchPracticeTTS(text, voice, gemini: true);
             return current() ? audio : null;
           }
           if (_originalVoiceOwner == null) await _loadOriginalVoiceGrant();
-          await _originalVoiceGrantReady?.timeout(const Duration(seconds: 4), onTimeout: () {});
+          await _originalVoiceGrantReady?.timeout(const Duration(seconds: 4),
+              onTimeout: () {});
           if (!current() || !_canPlayOriginalLine(data)) return null;
-          final packed = await _getOriginalClip(data[kDuoOriginalVoiceId] as String);
-          if (!current() || packed == null || !_canPlayOriginalLine(data)) return null;
-          final file = await prepareDuoOriginalVoiceFile(widget.historyDoc.id, packed);
+          final packed =
+              await _getOriginalClip(data[kDuoOriginalVoiceId] as String);
+          if (!current() || packed == null || !_canPlayOriginalLine(data))
+            return null;
+          final file =
+              await prepareDuoOriginalVoiceFile(widget.historyDoc.id, packed);
           try {
             return await file.readAsBytes();
           } finally {
             await releaseDuoOriginalVoiceFile(file);
           }
-        }, locale: practiceLocale ?? '', enableProsody: practiceLocale == 'en-US',
-            valid: () => current() && (caption == null || _canPlayOriginalLine(data))));
+        },
+            locale: practiceLocale ?? '',
+            enableProsody: practiceLocale == 'en-US',
+            valid: () =>
+                current() && (caption == null || _canPlayOriginalLine(data))));
       }
       if (targets.isNotEmpty) {
-        await showPractice(context, targets, study: true, evaluate: true, revoked: _practiceRevoked);
+        await showPractice(context, targets,
+            study: true, evaluate: true, revoked: _practiceRevoked);
       }
     } finally {
       _voicePracticeOpen = false;
@@ -5194,135 +5225,102 @@ RULES — follow exactly:
   }
 
   Widget _buildTopBar() {
-    // 👆 뒤로 버튼은 화면 왼쪽 끝·위까지 눌리게 한다. 예전에는 바깥 여백
-    //   16px가 버튼 밖이라 가장자리를 누르면 반응이 없었다(10-30 실장님).
-    //   아이콘 자리(왼쪽 24px)와 머리 높이(88px)는 그대로다.
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 12, 16, 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              GestureDetector(
-                  // 돌아갈 화면이 없으면 `pop`은 예외만 내고 버튼이 죽는다.
-                  // 🍬 maybePop이어야 맛보기의 "공부방 자료 삭제" 안내(PopScope)가
-                  //   뜬다 — pop을 바로 부르면 PopScope를 건너뛴다.
-                  onTap: () => Navigator.canPop(context)
-                      ? Navigator.maybePop(context)
-                      : context.safePop(),
-                  behavior: HitTestBehavior.opaque,
-                  child: Container(
-                    width: 84,
-                    height: 64,
-                    alignment: Alignment.centerLeft,
-                    padding: const EdgeInsets.only(left: 20),
-                    child: const Icon(Icons.keyboard_arrow_left,
-                        color: Colors.amber, size: 28),
-                  )),
-            ],
-          ),
-          Expanded(
-            child: Text(
-              _displayRoomTitle(roomName),
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14),
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          if (_isTrialAuthor &&
-              _isTrialMasterRoom &&
-              !studyTrialRoomPrepared(_cachedRoomData))
-            _buildTrialPrepButton(),
-          ValueListenableBuilder<int>(
-            valueListenable: BillingTicker.instance.billingState,
-            builder: (_, s, __) => GestureDetector(
-              onTap: s == 0 ? resetBillingIdle : null,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 4, right: 6),
-                child: CustomPaint(
-                  size: const Size(16, 16),
-                  painter: BillingDotPainter(s),
-                ),
+    return SvReviewBar(
+      draft: _historyIsDraft,
+      title: _displayRoomTitle(roomName),
+      // maybePop allows the trial's PopScope to show the exit warning.
+      onBack: () => Navigator.canPop(context)
+          ? Navigator.maybePop(context)
+          : context.safePop(),
+      actions: [
+        if (_isTrialAuthor &&
+            _isTrialMasterRoom &&
+            !studyTrialRoomPrepared(_cachedRoomData))
+          _buildTrialPrepButton(),
+        ValueListenableBuilder<int>(
+          valueListenable: BillingTicker.instance.billingState,
+          builder: (_, s, __) => GestureDetector(
+            onTap: s == 0 ? resetBillingIdle : null,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 4, right: 6),
+              child: CustomPaint(
+                size: const Size(16, 16),
+                painter: BillingDotPainter(s),
               ),
             ),
           ),
-          IconButton(
-            icon: Icon(
-              Icons.format_size,
-              color: _fontScale > 1.0
-                  ? const Color(0xFFFBBF24)
-                  : _fontScale < 1.0
-                      ? Colors.white38
-                      : Colors.white70,
-              size: 24,
-            ),
-            padding: const EdgeInsets.all(10),
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: () => setState(() {
-              _fontScale = _fontScale == 1.0
-                  ? 1.3
-                  : _fontScale == 1.3
-                      ? 0.8
-                      : 1.0;
-            }),
+        ),
+        IconButton(
+          icon: Icon(
+            Icons.format_size,
+            color: _fontScale > 1.0
+                ? const Color(0xFFFBBF24)
+                : _fontScale < 1.0
+                    ? Sv.muted
+                    : Sv.muted,
+            size: 24,
           ),
-          IconButton(
-            icon: CustomPaint(
-              size: const Size(26, 26),
-              painter: _LangIconPainter(mode: _langDisplayMode),
-            ),
-            // 🏷️ 눌렀을 때 **가게 될 상태**를 적는다(지금 상태가 아니다).
-            //   언어 이름은 이 방의 ChatLang/LearnLang에서 가져온다 —
-            //   한/영으로 박아 두면 일본어↔스페인어로 쓰는 사람에게
-            //   없는 언어를 말하게 된다.
-            tooltip: _langToggleTooltip(),
-            onPressed: () => setState(() {
-              _langDisplayMode = (_langDisplayMode + 1) % 3;
-            }),
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          padding: const EdgeInsets.all(10),
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          onPressed: () => setState(() {
+            _fontScale = _fontScale == 1.0
+                ? 1.3
+                : _fontScale == 1.3
+                    ? 0.8
+                    : 1.0;
+          }),
+        ),
+        IconButton(
+          icon: CustomPaint(
+            size: const Size(26, 26),
+            painter: _LangIconPainter(mode: _langDisplayMode),
           ),
-          GestureDetector(
-            onLongPress: () {},
-            child: IconButton(
-              icon: _isEnteringPractice
-                  ? const SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(
-                        color: Colors.amber,
-                        strokeWidth: 2.5,
-                      ),
-                    )
-                  : Icon(
-                      isPracticeMode ? Icons.close : Icons.record_voice_over,
-                      // 🎫 잠긴 상태를 색으로 먼저 알린다. 누르면 이유가 나온다.
-                      color: _paidStudyAllowed
-                          ? Colors.amber
-                          : Colors.amber.withValues(alpha: 0.35),
-                      size: 28,
+          // 🏷️ 눌렀을 때 **가게 될 상태**를 적는다(지금 상태가 아니다).
+          //   언어 이름은 이 방의 ChatLang/LearnLang에서 가져온다 —
+          //   한/영으로 박아 두면 일본어↔스페인어로 쓰는 사람에게
+          //   없는 언어를 말하게 된다.
+          tooltip: _langToggleTooltip(),
+          onPressed: () => setState(() {
+            _langDisplayMode = (_langDisplayMode + 1) % 3;
+          }),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        ),
+        GestureDetector(
+          onLongPress: () {},
+          child: IconButton(
+            icon: _isEnteringPractice
+                ? const SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(
+                      color: Sv.purple,
+                      strokeWidth: 2.5,
                     ),
-              tooltip: isPracticeMode
-                  ? "연습 종료"
-                  : (_paidStudyAllowed ? "쉐도잉 연습 시작" : _studyAccess.gateLabel),
-              onPressed: _isEnteringPractice
-                  ? null
-                  : () {
-                      if (isPracticeMode) {
-                        _exitShadowing();
-                      } else {
-                        _enterShadowingFromRoom();
-                      }
-                    },
-            ),
+                  )
+                : Icon(
+                    isPracticeMode ? Icons.close : Icons.record_voice_over,
+                    // 🎫 잠긴 상태를 색으로 먼저 알린다. 누르면 이유가 나온다.
+                    color: _paidStudyAllowed
+                        ? Sv.purple
+                        : Sv.purple.withValues(alpha: 0.35),
+                    size: 28,
+                  ),
+            tooltip: isPracticeMode
+                ? "연습 종료"
+                : (_paidStudyAllowed ? "쉐도잉 연습 시작" : _studyAccess.gateLabel),
+            onPressed: _isEnteringPractice
+                ? null
+                : () {
+                    if (isPracticeMode) {
+                      _exitShadowing();
+                    } else {
+                      _enterShadowingFromRoom();
+                    }
+                  },
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -5353,21 +5351,20 @@ RULES — follow exactly:
             const SizedBox(
               width: 11,
               height: 11,
-              child: CircularProgressIndicator(
-                  strokeWidth: 1.6, color: Colors.white38),
+              child:
+                  CircularProgressIndicator(strokeWidth: 1.6, color: Sv.muted),
             ),
             const SizedBox(width: 6),
             Flexible(
               child: Text(_surfaceCopy['translating'],
-                  style: TextStyle(
-                      color: Colors.white38, fontSize: 11 * _fontScale)),
+                  style: TextStyle(color: Sv.muted, fontSize: 11 * _fontScale)),
             ),
           ],
         ),
       );
     }
 
-    const Color warn = Color(0xFFF59E0B);
+    const Color warn = Sv.warning;
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Row(
@@ -5446,8 +5443,7 @@ RULES — follow exactly:
       if (partner.isEmpty) partner = _historyString(room, 'ai_role');
     }
 
-    final accent =
-        isScenario ? const Color(0xFF60A5FA) : const Color(0xFFFBBF24);
+    final accent = isScenario ? Sv.purple : Sv.teal;
     final shortsSource = _historyString(room, 'shorts_source_url');
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
@@ -5485,7 +5481,7 @@ RULES — follow exactly:
             Text(
               topic,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.92),
+                color: Sv.ink.withValues(alpha: 0.92),
                 fontSize: 14 * _fontScale,
                 fontWeight: FontWeight.w600,
                 height: 1.4,
@@ -5496,7 +5492,7 @@ RULES — follow exactly:
               Container(
                 width: double.infinity,
                 height: 1,
-                color: Colors.white.withValues(alpha: 0.08),
+                color: Sv.ink.withValues(alpha: 0.08),
               ),
               const SizedBox(height: 8),
               Text(
@@ -5505,7 +5501,7 @@ RULES — follow exactly:
                   if (partner.isNotEmpty) '${copy['partner']}: $partner',
                 ].join('  ·  '),
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.58),
+                  color: Sv.ink.withValues(alpha: 0.58),
                   fontSize: 11 * _fontScale,
                 ),
               ),
@@ -5542,23 +5538,20 @@ RULES — follow exactly:
     //   않으므로(그건 연습 목록의 것) 자리 하나를 앞에 끼워도 어긋나는 색인이
     //   없다.
     final topic = _buildConversationTopicHeader();
-    final step = _historyIsDraft
-        ? HistoryStep.review
-        : historyIsUserFinalized(_cachedRoomData) && _paidStudyAllowed
-            ? HistoryStep.practice
-            : null;
-    final Widget? header = step == null
-        ? topic
-        : Column(
+    // Keep the review instructions before finalizing; the final study room
+    // starts with the actual dialogue/topic rather than redundant guidance.
+    final Widget? header = _historyIsDraft
+        ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              HistoryGuidance(step: step, copy: _uiCopy),
+              HistoryGuidance(step: HistoryStep.review, copy: _uiCopy),
               if (topic != null) topic,
             ],
-          );
+          )
+        : topic;
     final int offset = header == null ? 0 : 1;
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+      padding: const EdgeInsets.fromLTRB(24, 10, 24, 32),
       itemCount: docs.length + offset,
       itemBuilder: (context, listIndex) {
         if (header != null && listIndex == 0) return header;
@@ -5621,39 +5614,31 @@ RULES — follow exactly:
         //   🎫 비용이 드는 둘(실전 튜터링·다른 표현)만 잠기면 흐려진다.
         //   **편집은 비용이 없다** — 잠금과 무관하게 열려 있다. 대화 글자도
         //   그대로 보인다: 못 쓰는 것은 새로 만드는 동작뿐이다.
-        Widget controlButtons = Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildEditBtn(docs[index], rawOriginal,
-                translated: translated, original: original),
-            const SizedBox(height: 4),
-            Opacity(
-              opacity: _paidStudyAllowed ? 1.0 : 0.4,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _buildAppBtn(docs[index].id, translated),
-                  const SizedBox(height: 4),
-                  _buildAltStyleBtn(docs[index], translated),
-                ],
-              ),
+        final controlButtons = <Widget>[
+          _buildEditBtn(docs[index], rawOriginal,
+              translated: translated, original: original),
+          Opacity(
+            opacity: _paidStudyAllowed ? 1.0 : 0.4,
+            child: _buildAppBtn(docs[index].id, translated),
+          ),
+          Opacity(
+            opacity: _paidStudyAllowed ? 1.0 : 0.4,
+            child: _buildAltStyleBtn(docs[index], translated),
+          ),
+          if (FirebaseAuth.instance.currentUser != null &&
+              FirebaseAuth.instance.currentUser?.isAnonymous == false &&
+              !showTargetBadge &&
+              (translated.isNotEmpty || collapseSame && original.isNotEmpty) &&
+              _sessionTargetLangName().toLowerCase().contains('english')) ...[
+            IconButton(
+              tooltip: practiceUi(context, 'evaluate'),
+              icon: const Icon(Icons.graphic_eq, color: Sv.teal, size: 20),
+              onPressed: () => _openVoicePractice(docs[index]),
+              padding: const EdgeInsets.all(4),
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
             ),
-            if (FirebaseAuth.instance.currentUser != null &&
-                FirebaseAuth.instance.currentUser?.isAnonymous == false &&
-                !showTargetBadge &&
-                (translated.isNotEmpty || collapseSame && original.isNotEmpty) &&
-                _sessionTargetLangName().toLowerCase().contains('english')) ...[
-              const SizedBox(height: 4),
-              IconButton(
-                tooltip: practiceUi(context, 'evaluate'),
-                icon: const Icon(Icons.graphic_eq, color: Colors.tealAccent, size: 20),
-                onPressed: () => _openVoicePractice(docs[index]),
-                padding: const EdgeInsets.all(4),
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              ),
-            ],
           ],
-        );
+        ];
 
         final String docId = docs[index].id;
         final bool isEditing = _editingDocId == docId;
@@ -5662,144 +5647,96 @@ RULES — follow exactly:
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                // 유저: 좌측 정렬, AI(HOST): 우측 정렬
-                mainAxisAlignment:
-                    isHost ? MainAxisAlignment.end : MainAxisAlignment.start,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  // AI(HOST): 아이콘이 말풍선 왼쪽 바깥에
-                  if (isHost) ...[
-                    controlButtons,
-                    const SizedBox(width: 6),
-                  ],
-                  // 말풍선 본체 (길게 누르기 → Keepers 저장)
-                  //   가볍게 스치기만 해도 저장돼서, 스크롤하다 손이 닿거나
-                  //   대사를 눈으로 짚는 것만으로 Keepers가 쌓였다. 저장은
-                  //   의도가 있어야 하는 동작이므로 길게 누르기로 옮긴다.
-                  Flexible(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      // 편집 중에는 길게 누르기를 재운다 — 글을 고치다 손이
-                      // 머무는 것만으로 Keepers에 쌓이면 안 된다.
-                      onLongPress: isEditing
-                          ? null
-                          : () => _saveToKeepers(
-                                messageDocId: docId,
-                                translatedText: translated,
-                                originalText: original,
-                                speakerRole: isHost ? 'HOST' : 'USER',
-                              ),
-                      child: Container(
-                        padding: const EdgeInsets.all(16),
-                        constraints: BoxConstraints(
-                            maxWidth: MediaQuery.of(context).size.width *
-                                (isEditing ? 0.92 : 0.75)),
-                        decoration: BoxDecoration(
-                          color: isHost
-                              ? const Color(0xFF2C2C2E)
-                              : const Color(0xFF2563EB).withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(16),
-                          border: isHost
-                              ? null
-                              : Border.all(
-                                  color: const Color(0xFF2563EB)
-                                      .withValues(alpha: 0.3)),
+            SvStudyLine(
+              mine: isHost,
+              speakerLabel:
+                  "${isHost ? _uiCopy['me'] : _uiCopy['partner']}  ·  ${_surfaceCopy.languageName(originIsBody || collapseSame ? _sourceLangForMessage(data) : _sessionTargetLangName())}",
+              content: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                // 편집 중에는 길게 누르기를 재운다 — 글을 고치다 손이
+                // 머무는 것만으로 Keepers에 쌓이면 안 된다.
+                onLongPress: isEditing
+                    ? null
+                    : () => _saveToKeepers(
+                          messageDocId: docId,
+                          translatedText: translated,
+                          originalText: original,
+                          speakerRole: isHost ? 'HOST' : 'USER',
                         ),
-                        child: isEditing
-                            ? _buildInlineEditor(docs[index])
-                            : Column(
-                                crossAxisAlignment: isHost
-                                    ? CrossAxisAlignment.end
-                                    : CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  ...(collapseSame
-                                      // Origin=Target 동일 언어(또는 레거시 동일 텍스트):
-                                      // 같은 문장이 두 번 나오지 않도록 Target 한 줄만 표시한다.
-                                      // Target이 비어 있으면 Origin을 fallback으로 쓴다.
-                                      ? [
-                                          Text(
-                                              translated.isNotEmpty
-                                                  ? translated
-                                                  : original,
-                                              textAlign: isHost
-                                                  ? TextAlign.right
-                                                  : TextAlign.left,
-                                              style: TextStyle(
-                                                  color: isHost
-                                                      ? Colors.white
-                                                      : const Color(0xFF93C5FD),
-                                                  fontSize: 16 * _fontScale,
-                                                  fontWeight: FontWeight.bold,
-                                                  height: 1.4)),
-                                        ]
-                                      : [
-                                          // 영어(타겟) 표시: mode 0,1 에서 보임
-                                          // 배지가 붙는 줄은 타겟이 아예 없다 — 빈 줄만
-                                          // 남기지 말고 자리를 배지에 넘긴다.
-                                          if (_langDisplayMode != 2 &&
-                                              !showTargetBadge) ...[
-                                            Text(translated,
-                                                textAlign: isHost
-                                                    ? TextAlign.right
-                                                    : TextAlign.left,
-                                                style: TextStyle(
-                                                    color: isHost
-                                                        ? Colors.white
-                                                        : const Color(
-                                                            0xFF93C5FD),
-                                                    fontSize: 16 * _fontScale,
-                                                    fontWeight: FontWeight.bold,
-                                                    height: 1.4)),
-                                          ],
-                                          // 한글(원어) 표시: mode 0,2 에서 보임
-                                          // 타겟만 보는 mode 1이라도, 배지가 붙는 줄은
-                                          // 원문을 감추면 말풍선이 통째로 빈다.
-                                          if ((_langDisplayMode != 1 ||
-                                                  showTargetBadge) &&
-                                              original.isNotEmpty) ...[
-                                            if (_langDisplayMode == 0)
-                                              const SizedBox(height: 8),
-                                            _buildSubjectHint(
-                                                docs[index], isHost),
-                                            Text(original,
-                                                textAlign: isHost
-                                                    ? TextAlign.right
-                                                    : TextAlign.left,
-                                                style: TextStyle(
-                                                    color: originIsBody
-                                                        ? (isHost
-                                                            ? Colors.white
-                                                            : const Color(
-                                                                0xFF93C5FD))
-                                                        : Colors.grey,
-                                                    fontSize: originIsBody
-                                                        ? 16 * _fontScale
-                                                        : 12 * _fontScale,
-                                                    fontWeight: originIsBody
-                                                        ? FontWeight.bold
-                                                        : FontWeight.normal)),
-                                          ],
-                                        ]),
-                                  if (showTargetBadge)
-                                    _buildTargetStatusBadge(
-                                        docs[index], isHost),
-                                ],
-                              ),
+                child: isEditing
+                    ? _buildInlineEditor(docs[index])
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ...(collapseSame
+                              // Origin=Target 동일 언어(또는 레거시 동일 텍스트):
+                              // 같은 문장이 두 번 나오지 않도록 Target 한 줄만 표시한다.
+                              // Target이 비어 있으면 Origin을 fallback으로 쓴다.
+                              ? [
+                                  Text(
+                                      translated.isNotEmpty
+                                          ? translated
+                                          : original,
+                                      textAlign: TextAlign.left,
+                                      style: TextStyle(
+                                          color: Sv.ink,
+                                          fontSize:
+                                              (isHost ? 19 : 18) * _fontScale,
+                                          fontWeight: isHost
+                                              ? FontWeight.bold
+                                              : FontWeight.w500,
+                                          height: 1.4)),
+                                ]
+                              : [
+                                  // 영어(타겟) 표시: mode 0,1 에서 보임
+                                  // 배지가 붙는 줄은 타겟이 아예 없다 — 빈 줄만
+                                  // 남기지 말고 자리를 배지에 넘긴다.
+                                  if (_langDisplayMode != 2 &&
+                                      !showTargetBadge) ...[
+                                    Text(translated,
+                                        textAlign: TextAlign.left,
+                                        style: TextStyle(
+                                            color: Sv.ink,
+                                            fontSize:
+                                                (isHost ? 19 : 18) * _fontScale,
+                                            fontWeight: isHost
+                                                ? FontWeight.bold
+                                                : FontWeight.w500,
+                                            height: 1.4)),
+                                  ],
+                                  // 한글(원어) 표시: mode 0,2 에서 보임
+                                  // 타겟만 보는 mode 1이라도, 배지가 붙는 줄은
+                                  // 원문을 감추면 말풍선이 통째로 빈다.
+                                  if ((_langDisplayMode != 1 ||
+                                          showTargetBadge) &&
+                                      original.isNotEmpty) ...[
+                                    if (_langDisplayMode == 0)
+                                      const SizedBox(height: 8),
+                                    _buildSubjectHint(docs[index], isHost),
+                                    Text(original,
+                                        textAlign: TextAlign.left,
+                                        style: TextStyle(
+                                            color: originIsBody
+                                                ? Sv.ink
+                                                : Sv.muted,
+                                            fontSize: originIsBody
+                                                ? (isHost ? 19 : 18) *
+                                                    _fontScale
+                                                : 14 * _fontScale,
+                                            fontWeight: originIsBody
+                                                ? FontWeight.bold
+                                                : FontWeight.normal)),
+                                  ],
+                                ]),
+                          if (showTargetBadge)
+                            _buildTargetStatusBadge(docs[index], isHost),
+                        ],
                       ),
-                    ),
-                  ),
-                  // 유저(USER): 아이콘이 말풍선 오른쪽 바깥에
-                  if (!isHost) ...[
-                    const SizedBox(width: 6),
-                    controlButtons,
-                  ],
-                ],
               ),
+              controls: controlButtons,
             ),
+            Sv.gap,
             if (isLast) _buildHistoryFooter(hasLines: true),
           ],
         );
@@ -5834,12 +5771,12 @@ RULES — follow exactly:
                           height: 20,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.amber,
+                            color: Sv.purple,
                           ),
                         )
                       : const Icon(
                           Icons.arrow_back_rounded,
-                          color: Colors.amber,
+                          color: Sv.purple,
                           size: 24,
                         ),
                 ),
@@ -5854,12 +5791,12 @@ RULES — follow exactly:
                           height: 20,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.amber,
+                            color: Sv.purple,
                           ),
                         )
                       : const Icon(
                           Icons.arrow_forward_rounded,
-                          color: Colors.amber,
+                          color: Sv.purple,
                           size: 24,
                         ),
                 ),
@@ -5869,7 +5806,7 @@ RULES — follow exactly:
                   tooltip: _surfaceCopy['deleteConversation'],
                   icon: const Icon(
                     Icons.delete_outline_rounded,
-                    color: Colors.white54,
+                    color: Sv.muted,
                     size: 22,
                   ),
                 ),
@@ -5908,11 +5845,11 @@ RULES — follow exactly:
       '(\$hint)',
       textAlign: isHost ? TextAlign.right : TextAlign.left,
       style: TextStyle(
-        color: const Color(0xFF9CA3AF),
+        color: Sv.muted,
         fontSize: 12 * _fontScale,
         fontStyle: FontStyle.italic,
         decoration: editable ? TextDecoration.underline : TextDecoration.none,
-        decorationColor: const Color(0xFF6B7280),
+        decorationColor: Sv.muted,
       ),
     );
     return Align(
@@ -5939,26 +5876,25 @@ RULES — follow exactly:
     final String? next = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1F2937),
+        backgroundColor: Colors.white,
         title: Text(_surfaceCopy['whoTalking'],
-            style: TextStyle(color: Colors.white, fontSize: 16 * _fontScale)),
+            style: TextStyle(color: Sv.ink, fontSize: 16 * _fontScale)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               _surfaceCopy['subjectExplanation'],
-              style:
-                  TextStyle(color: Colors.white70, fontSize: 13 * _fontScale),
+              style: TextStyle(color: Sv.muted, fontSize: 13 * _fontScale),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: controller,
               autofocus: true,
-              style: TextStyle(color: Colors.white, fontSize: 15 * _fontScale),
+              style: TextStyle(color: Sv.ink, fontSize: 15 * _fontScale),
               decoration: InputDecoration(
                 hintText: _surfaceCopy['whoHint'],
-                hintStyle: TextStyle(color: Colors.white38),
+                hintStyle: TextStyle(color: Sv.muted),
               ),
             ),
           ],
@@ -5967,11 +5903,11 @@ RULES — follow exactly:
           TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: Text(_surfaceCopy['cancel'],
-                  style: const TextStyle(color: Colors.white54))),
+                  style: const TextStyle(color: Sv.muted))),
           TextButton(
               onPressed: () => Navigator.pop(ctx, controller.text),
               child: Text(_surfaceCopy['save'],
-                  style: const TextStyle(color: Color(0xFF60A5FA)))),
+                  style: const TextStyle(color: Sv.purple))),
         ],
       ),
     );
@@ -6002,29 +5938,21 @@ RULES — follow exactly:
     //   나오지 않는다.
     if (!editable) {
       final bool ready = translated.trim().isNotEmpty;
-      return Opacity(
-        opacity: (_paidStudyAllowed && ready) ? 1.0 : 0.4,
-        child: buildNativeExpressionButton(
-          onPressed: ready
-              ? () => _showNativeExpression(doc, translated, original)
-              : () {},
-        ),
-      );
+      return Semantics(
+          label: _surfaceCopy['finalizedConversation'],
+          child: Opacity(
+            opacity: (_paidStudyAllowed && ready) ? 1.0 : 0.4,
+            child: buildNativeExpressionButton(
+              onPressed: ready
+                  ? () => _showNativeExpression(doc, translated, original)
+                  : () {},
+            ),
+          ));
     }
-    return IconButton(
-      padding: const EdgeInsets.all(8),
-      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-      icon: Icon(
-        Icons.edit_outlined,
-        // 확정된 방에서는 흐린 채로 남는다. 감추면 아이콘이 둘로 줄어
-        // 말풍선 줄이 방마다 다르게 보인다.
-        color: editable ? Colors.white70 : Colors.white24,
-        size: 24,
-      ),
-      onPressed: editable ? () => _beginEditMessage(doc, rawOriginal) : null,
-      tooltip: editable
-          ? _surfaceCopy['editLine']
-          : _surfaceCopy['finalizedConversation'],
+    return TextButton.icon(
+      onPressed: () => _beginEditMessage(doc, rawOriginal),
+      icon: const Icon(Icons.edit_outlined, size: 18),
+      label: Text(_surfaceCopy['editLine'], textAlign: TextAlign.center),
     );
   }
 
@@ -6111,16 +6039,15 @@ RULES — follow exactly:
           minLines: 1,
           keyboardType: TextInputType.multiline,
           textInputAction: TextInputAction.newline,
-          style: TextStyle(
-              color: Colors.white, fontSize: 16 * _fontScale, height: 1.4),
-          cursorColor: Colors.amber,
+          style:
+              TextStyle(color: Sv.ink, fontSize: 16 * _fontScale, height: 1.4),
+          cursorColor: Sv.purple,
           decoration: InputDecoration(
             isDense: true,
             border: InputBorder.none,
             contentPadding: EdgeInsets.zero,
             hintText: _surfaceCopy['deleteLineHint'],
-            hintStyle:
-                TextStyle(color: Colors.white30, fontSize: 13 * _fontScale),
+            hintStyle: TextStyle(color: Sv.muted, fontSize: 13 * _fontScale),
           ),
         ),
         const SizedBox(height: 4),
@@ -6130,7 +6057,7 @@ RULES — follow exactly:
             TextButton(
               onPressed: _isSavingEdit ? null : _cancelEditMessage,
               child: Text(_surfaceCopy['cancel'],
-                  style: TextStyle(color: Colors.white54, fontSize: 13)),
+                  style: TextStyle(color: Sv.muted, fontSize: 13)),
             ),
             TextButton(
               onPressed: _isSavingEdit ? null : () => _saveEditedMessage(doc),
@@ -6139,10 +6066,10 @@ RULES — follow exactly:
                       width: 14,
                       height: 14,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.amber))
+                          strokeWidth: 2, color: Sv.purple))
                   : Text(_surfaceCopy['save'],
                       style: TextStyle(
-                          color: Colors.amber,
+                          color: Sv.purple,
                           fontSize: 13,
                           fontWeight: FontWeight.bold)),
             ),
@@ -6168,55 +6095,15 @@ RULES — follow exactly:
     //   확정해 버리면 빈 대화가 잠긴 채 남아, 지우는 것 말고는 할 수 있는
     //   일이 없어진다. 값은 화면이 **지금 그리는** 줄에서 오고 캐시를 보지
     //   않는다 — `_cachedDocs`는 프레임 뒤에 채워져 한 박자 늦는다.
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 20, 8, 4),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: (draft && hasLines && !_isFinalizing)
-                  ? _confirmFinalizeHistory
-                  : null,
-              icon: _isFinalizing
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Color(0xFF121212)))
-                  : Icon(draft ? Icons.check_rounded : Icons.check_circle,
-                      size: 18),
-              label: Text(_uiCopy[draft ? 'finalizeEdits' : 'finalized'],
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.bold, fontSize: 15)),
-              style: ElevatedButton.styleFrom(
-                // 앱의 기본 강조 버튼과 같은 옷을 입는다(튜터링 팝업·스토어).
-                backgroundColor: Colors.amber,
-                foregroundColor: const Color(0xFF121212),
-                disabledBackgroundColor: Colors.white10,
-                disabledForegroundColor: Colors.white38,
-                elevation: 0,
-                minimumSize: const Size(48, 48),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
-              ),
-            ),
-          ),
-          if (draft)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                  hasLines
-                      ? _uiCopy['cannotEditAfter']
-                      : _uiCopy['noLinesToFinalize'],
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white70, fontSize: 13)),
-            ),
-        ],
-      ),
+    return SvReviewFooter(
+      copy: _uiCopy,
+      draft: draft,
+      notice:
+          hasLines ? _uiCopy['cannotEditAfter'] : _uiCopy['noLinesToFinalize'],
+      busy: _isFinalizing,
+      onConfirm: (draft && hasLines && !_isFinalizing)
+          ? _confirmFinalizeHistory
+          : null,
     );
   }
 
@@ -6283,22 +6170,21 @@ RULES — follow exactly:
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        backgroundColor: const Color(0xFF1C1C1E),
-        title: Text(title,
-            style: const TextStyle(color: Colors.white, fontSize: 17)),
-        content: Text(body,
-            style: const TextStyle(color: Colors.white70, height: 1.5)),
+        backgroundColor: Colors.white,
+        title: Text(title, style: const TextStyle(color: Sv.ink, fontSize: 17)),
+        content:
+            Text(body, style: const TextStyle(color: Sv.muted, height: 1.5)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
             child: Text(cancelLabel ?? _uiCopy['cancel'],
-                style: const TextStyle(color: Colors.white54)),
+                style: const TextStyle(color: Sv.muted)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: Text(_uiCopy['finalConfirm'],
                 style: const TextStyle(
-                    color: Colors.amber, fontWeight: FontWeight.bold)),
+                    color: Sv.purple, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -6411,7 +6297,7 @@ RULES — follow exactly:
           .limit(1)
           .get();
       if (existing.docs.isNotEmpty) {
-        toast('keeperExists', const Color(0xFF6B7280));
+        toast('keeperExists', Sv.muted);
         return;
       }
       await keepersRef.add({
@@ -6434,7 +6320,7 @@ RULES — follow exactly:
       toast('keeperSaved', const Color(0xFFD97706));
     } catch (e) {
       debugPrint('[NATIVE-EXPR] keep failed: $e');
-      toast('saveFailed', Colors.redAccent);
+      toast('saveFailed', Sv.error);
     }
   }
 
@@ -6465,7 +6351,7 @@ RULES — follow exactly:
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text(_surfaceCopy['keeperExists'],
                 style: TextStyle(fontWeight: FontWeight.bold)),
-            backgroundColor: Color(0xFF6B7280),
+            backgroundColor: Sv.muted,
             duration: Duration(seconds: 1),
           ));
         }
@@ -6501,7 +6387,7 @@ RULES — follow exactly:
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(_surfaceCopy['saveFailed'],
               style: TextStyle(fontWeight: FontWeight.bold)),
-          backgroundColor: Colors.redAccent,
+          backgroundColor: Sv.error,
           duration: Duration(seconds: 1),
         ));
       }
@@ -6533,43 +6419,30 @@ RULES — follow exactly:
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.close, color: Colors.white70),
-                  onPressed: _exitShadowing,
-                  padding: EdgeInsets.zero,
-                  constraints:
-                      const BoxConstraints(minWidth: 48, minHeight: 48),
-                ),
-                const Spacer(),
-                _buildStudyRoomPill(),
-              ],
-            ),
+            SvNav('PRACTICE · 5/5',
+                onBack: _exitShadowing, trailing: _buildStudyRoomPill()),
+            Sv.gap,
             Expanded(
               child: SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(_surfaceCopy['chooseStudy'],
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 19,
-                            fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 16),
+                    Text(_surfaceCopy['chooseStudy'], style: Sv.title),
+                    Sv.gap,
+                    Text(_displayRoomTitle(roomName), style: Sv.body),
+                    Sv.gap,
                     _buildStudyPathCard(
                       title: "PRACTICE",
                       subtitle: locked
                           ? _surfaceCopy['rolePractice']
                           : "${_uiCopy['practiceHint']}\n${_surfaceCopy['rolePractice']}",
                       icon: Icons.swap_horiz_rounded,
-                      color: const Color(0xFF4ADE80),
+                      color: Sv.teal,
                       locked: locked,
                       emptyHint: locked ? access.gateLabel : '',
                       onTap: busy ? null : _openPracticeStudy,
@@ -6579,7 +6452,7 @@ RULES — follow exactly:
                       _buildStudyPathCard(
                         title: "MY STORY",
                         icon: Icons.record_voice_over_rounded,
-                        color: const Color(0xFF38BDF8),
+                        color: Sv.purple,
                         // 📖 만들어 둔 글이 있으면 누르기 전에 읽어 볼 수 있다.
                         preview: _mySpeech,
                         previewScrollable: true,
@@ -6601,7 +6474,7 @@ RULES — follow exactly:
             TextButton(
               onPressed: _exitShadowing,
               child: Text(_surfaceCopy['exit'],
-                  style: TextStyle(color: Colors.white38, fontSize: 14)),
+                  style: TextStyle(color: Sv.muted, fontSize: 14)),
             ),
           ],
         ),
@@ -6638,13 +6511,8 @@ RULES — follow exactly:
         duration: const Duration(milliseconds: 200),
         opacity: (onTap == null && !isLoading) || locked ? 0.45 : 1.0,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(16),
-            border:
-                Border.all(color: color.withValues(alpha: 0.65), width: 1.5),
-          ),
+          padding: const EdgeInsets.all(20),
+          decoration: Sv.card(color: color == Sv.teal ? Sv.mint : Colors.white),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -6673,7 +6541,7 @@ RULES — follow exactly:
                         Text(title,
                             style: TextStyle(
                                 color: color,
-                                fontSize: 15,
+                                fontSize: 18,
                                 fontWeight: FontWeight.bold,
                                 letterSpacing: 0.6)),
                       ],
@@ -6697,12 +6565,12 @@ RULES — follow exactly:
                 const SizedBox(height: 5),
                 Text(subtitle,
                     style: const TextStyle(
-                        color: Colors.white70, fontSize: 14, height: 1.4)),
+                        color: Sv.muted, fontSize: 14, height: 1.4)),
               ],
               if (isLoading) ...[
                 const SizedBox(height: 10),
                 Text(_surfaceCopy['creating'],
-                    style: TextStyle(color: Colors.white54, fontSize: 13)),
+                    style: TextStyle(color: Sv.muted, fontSize: 13)),
               ] else if (body.isNotEmpty && previewScrollable) ...[
                 const SizedBox(height: 10),
                 // 📖 글 전체를 카드 안에서 굴려 본다. 카드가 화면을 다 먹지
@@ -6719,7 +6587,7 @@ RULES — follow exactly:
                       child: Text(
                         body,
                         style: TextStyle(
-                            color: Colors.white,
+                            color: Sv.ink,
                             fontSize: 14 * _fontScale,
                             height: 1.5),
                       ),
@@ -6743,9 +6611,7 @@ RULES — follow exactly:
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 14 * _fontScale,
-                      height: 1.5),
+                      color: Sv.ink, fontSize: 14 * _fontScale, height: 1.5),
                 ),
               ] else if (error != null) ...[
                 const SizedBox(height: 10),
@@ -6756,9 +6622,7 @@ RULES — follow exactly:
                     Expanded(
                       child: Text('$error — ${_surfaceCopy['tapToRetry']}',
                           style: const TextStyle(
-                              color: Colors.white54,
-                              fontSize: 12,
-                              height: 1.4)),
+                              color: Sv.muted, fontSize: 12, height: 1.4)),
                     ),
                   ],
                 ),
@@ -6792,8 +6656,11 @@ RULES — follow exactly:
 
   // 📦 [BOX-33: 유저 재녹음 핸들러]
   void _onTutorUserIconTap() {
-    if (_tutorAwaitingStart || _practiceMicStarting || _practiceRetrying ||
-        !_isAutoRecording || currentIndex >= _tutorLines.length) return;
+    if (_tutorAwaitingStart ||
+        _practiceMicStarting ||
+        _practiceRetrying ||
+        !_isAutoRecording ||
+        currentIndex >= _tutorLines.length) return;
     final line = _tutorLines[currentIndex];
     if (_isAiTurn(line)) {
       return;
@@ -6814,8 +6681,8 @@ RULES — follow exactly:
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
     try {
       return await const MethodChannel('stealthvox/practice_replay')
-          .invokeMethod<Uint8List>('boostRecording', {'path': path})
-          .timeout(const Duration(seconds: 2));
+          .invokeMethod<Uint8List>('boostRecording', {'path': path}).timeout(
+              const Duration(seconds: 2));
     } catch (_) {
       return null; // The original recording is always playable as fallback.
     }
@@ -6876,7 +6743,9 @@ RULES — follow exactly:
             });
             try {
               await player.setSource(
-                useOriginal ? DeviceFileSource(original.path) : BytesSource(audio!),
+                useOriginal
+                    ? DeviceFileSource(original.path)
+                    : BytesSource(audio!),
               );
               if (!current()) break;
               await player.resume();
@@ -6886,7 +6755,8 @@ RULES — follow exactly:
               sub?.cancel();
               await player.dispose();
               unawaited(releaseDuoOriginalVoiceFile(original));
-              if (identical(_tutorAudioPlayer, player)) _tutorAudioPlayer = null;
+              if (identical(_tutorAudioPlayer, player))
+                _tutorAudioPlayer = null;
             }
           } else {
             unawaited(releaseDuoOriginalVoiceFile(original));
@@ -6925,7 +6795,8 @@ RULES — follow exactly:
             } finally {
               sub?.cancel();
               await userPlayer.dispose();
-              if (identical(_tutorAudioPlayer, userPlayer)) _tutorAudioPlayer = null;
+              if (identical(_tutorAudioPlayer, userPlayer))
+                _tutorAudioPlayer = null;
             }
           }
         }
@@ -6950,8 +6821,8 @@ RULES — follow exactly:
     final text =
         (original ? line['original_voice_caption'] : line['text']) as String;
     final base = TextStyle(
-      color: isCurrent ? Colors.white : Colors.white60,
-      fontSize: 14 * _fontScale,
+      color: isCurrent ? Sv.ink : Sv.muted,
+      fontSize: (isCurrent ? 20 : 16) * _fontScale,
       height: 1.5,
       fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
     );
@@ -6980,7 +6851,7 @@ RULES — follow exactly:
             native,
             textAlign: lineIsAi ? TextAlign.left : TextAlign.right,
             style: TextStyle(
-              color: isCurrent ? Colors.white54 : Colors.white38,
+              color: Sv.muted,
               fontSize: 12 * _fontScale,
               height: 1.45,
             ),
@@ -6989,7 +6860,7 @@ RULES — follow exactly:
         if (showVoice)
           Text(
             _practiceVoiceLabel(original),
-            style: TextStyle(color: Colors.white54, fontSize: 11 * _fontScale),
+            style: TextStyle(color: Sv.muted, fontSize: 11 * _fontScale),
           ),
       ],
     );
@@ -7017,15 +6888,17 @@ RULES — follow exactly:
               child: Row(
                 children: [
                   IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white70),
+                    icon: const Icon(Icons.close, color: Sv.muted),
                     tooltip: _surfaceCopy['chooseStudyAgain'],
                     onPressed: _backToStudySelect,
                   ),
                   if (_roleDiagnosticsEnabled)
                     IconButton(
-                      icon: const Icon(Icons.copy_rounded, color: Colors.white70),
-                      tooltip: Localizations.localeOf(context).languageCode == 'ko'
-                          ? '진단 로그 복사' : 'Copy diagnostics',
+                      icon: const Icon(Icons.copy_rounded, color: Sv.muted),
+                      tooltip:
+                          Localizations.localeOf(context).languageCode == 'ko'
+                              ? '진단 로그 복사'
+                              : 'Copy diagnostics',
                       onPressed: _copyRoleDiag,
                     ),
                   Expanded(
@@ -7053,18 +6926,16 @@ RULES — follow exactly:
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: personChosen
-                                    ? Colors.greenAccent.withValues(alpha: 0.15)
+                                    ? Sv.teal.withValues(alpha: 0.15)
                                     : isAwaiting
-                                        ? Colors.greenAccent
-                                            .withValues(alpha: 0.08)
-                                        : Colors.white.withValues(alpha: 0.04),
+                                        ? Sv.teal.withValues(alpha: 0.08)
+                                        : Sv.ink.withValues(alpha: 0.04),
                                 border: Border.all(
                                   color: personChosen
-                                      ? Colors.greenAccent
+                                      ? Sv.teal
                                       : isAwaiting
-                                          ? Colors.greenAccent
-                                              .withValues(alpha: 0.65)
-                                          : Colors.white24,
+                                          ? Sv.teal.withValues(alpha: 0.65)
+                                          : Sv.line,
                                   width: personChosen ? 2 : 1.5,
                                 ),
                               ),
@@ -7072,11 +6943,10 @@ RULES — follow exactly:
                                 Icons.person_rounded,
                                 size: 18,
                                 color: personChosen
-                                    ? Colors.greenAccent
+                                    ? Sv.teal
                                     : isAwaiting
-                                        ? Colors.greenAccent
-                                            .withValues(alpha: 0.85)
-                                        : Colors.white38,
+                                        ? Sv.teal.withValues(alpha: 0.85)
+                                        : Sv.muted,
                               ),
                             ),
                           ),
@@ -7095,7 +6965,7 @@ RULES — follow exactly:
                                 isComplete ? "Practice 완료!" : "Practice",
                                 maxLines: 1,
                                 style: const TextStyle(
-                                    color: Colors.white54,
+                                    color: Sv.muted,
                                     fontSize: 13,
                                     fontWeight: FontWeight.bold,
                                     letterSpacing: 1.0),
@@ -7126,16 +6996,16 @@ RULES — follow exactly:
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: aiChosen
-                                    ? Colors.blue.withValues(alpha: 0.15)
+                                    ? Sv.purple.withValues(alpha: 0.15)
                                     : isAwaiting
-                                        ? Colors.blue.withValues(alpha: 0.08)
-                                        : Colors.white.withValues(alpha: 0.04),
+                                        ? Sv.purple.withValues(alpha: 0.08)
+                                        : Sv.ink.withValues(alpha: 0.04),
                                 border: Border.all(
                                   color: aiChosen
-                                      ? Colors.blue
+                                      ? Sv.purple
                                       : isAwaiting
-                                          ? Colors.blue.withValues(alpha: 0.65)
-                                          : Colors.white24,
+                                          ? Sv.purple.withValues(alpha: 0.65)
+                                          : Sv.line,
                                   width: aiChosen ? 2 : 1.5,
                                 ),
                               ),
@@ -7143,10 +7013,10 @@ RULES — follow exactly:
                                 Icons.smart_toy_rounded,
                                 size: 18,
                                 color: aiChosen
-                                    ? Colors.blue
+                                    ? Sv.purple
                                     : isAwaiting
-                                        ? Colors.blue.withValues(alpha: 0.85)
-                                        : Colors.white38,
+                                        ? Sv.purple.withValues(alpha: 0.85)
+                                        : Sv.muted,
                               ),
                             ),
                           ),
@@ -7177,8 +7047,8 @@ RULES — follow exactly:
               value: _tutorLines.isEmpty
                   ? 0
                   : (currentIndex / _tutorLines.length).clamp(0.0, 1.0),
-              backgroundColor: Colors.white12,
-              color: Colors.amber,
+              backgroundColor: Sv.line,
+              color: Sv.purple,
               minHeight: 3,
             ),
 
@@ -7186,7 +7056,8 @@ RULES — follow exactly:
             Expanded(
               child: ListView.builder(
                 controller: _practiceScrollController,
-                padding: const EdgeInsets.all(14),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
                 itemCount: _tutorLines.length + 1,
                 itemBuilder: (context, i) {
                   if (i == _tutorLines.length) {
@@ -7208,8 +7079,7 @@ RULES — follow exactly:
                   final bool onLeft = _lineRepresentsAi(line);
                   final bool isCurrent = i == currentIndex;
                   final bool isPast = i < currentIndex;
-                  final Color roleColor =
-                      lineIsAi ? Colors.amber : Colors.greenAccent;
+                  final Color roleColor = lineIsAi ? Sv.purple : Sv.teal;
 
                   return Align(
                     alignment:
@@ -7219,21 +7089,13 @@ RULES — follow exactly:
                       duration: const Duration(milliseconds: 300),
                       opacity: isPast ? 0.45 : 1.0,
                       child: Container(
-                        constraints: BoxConstraints(
-                          maxWidth: MediaQuery.of(context).size.width * 0.80,
-                        ),
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: isCurrent
-                              ? roleColor.withValues(alpha: 0.1)
-                              : const Color(0xFF1C1C1E),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: isCurrent ? roleColor : Colors.white12,
-                            width: isCurrent ? 2 : 1,
-                          ),
-                        ),
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 14),
+                        padding: const EdgeInsets.all(18),
+                        decoration: Sv.card(
+                            color: isCurrent
+                                ? (lineIsAi ? Sv.lavender : Sv.mint)
+                                : Colors.white),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
@@ -7264,13 +7126,12 @@ RULES — follow exactly:
                                     const SizedBox(height: 6),
                                     Row(children: [
                                       Icon(Icons.graphic_eq,
-                                          color: Colors.greenAccent, size: 15),
+                                          color: Sv.teal, size: 15),
                                       SizedBox(width: 5),
                                       Flexible(
                                         child: Text(_surfaceCopy['recording'],
                                             style: TextStyle(
-                                                color: Colors.greenAccent,
-                                                fontSize: 11)),
+                                                color: Sv.teal, fontSize: 11)),
                                       ),
                                     ]),
                                   ],
@@ -7294,12 +7155,12 @@ RULES — follow exactly:
                                     const SizedBox(height: 6),
                                     Row(children: [
                                       Icon(Icons.volume_up,
-                                          color: Colors.amber, size: 15),
+                                          color: Sv.purple, size: 15),
                                       SizedBox(width: 5),
                                       Flexible(
                                         child: Text(_surfaceCopy['aiPlaying'],
                                             style: TextStyle(
-                                                color: Colors.amber,
+                                                color: Sv.purple,
                                                 fontSize: 11)),
                                       ),
                                     ]),
@@ -7348,9 +7209,9 @@ RULES — follow exactly:
                             ),
                             style: ElevatedButton.styleFrom(
                               backgroundColor:
-                                  Colors.blue.withValues(alpha: 0.15),
-                              foregroundColor: Colors.blue,
-                              side: const BorderSide(color: Colors.blue),
+                                  Sv.purple.withValues(alpha: 0.15),
+                              foregroundColor: Sv.purple,
+                              side: const BorderSide(color: Sv.purple),
                               padding: const EdgeInsets.symmetric(vertical: 14),
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(16)),
@@ -7365,10 +7226,9 @@ RULES — follow exactly:
                             label: Text(_surfaceCopy['startOver'],
                                 style: TextStyle(fontWeight: FontWeight.bold)),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor:
-                                  Colors.greenAccent.withValues(alpha: 0.1),
-                              foregroundColor: Colors.greenAccent,
-                              side: const BorderSide(color: Colors.greenAccent),
+                              backgroundColor: Sv.teal.withValues(alpha: 0.1),
+                              foregroundColor: Sv.teal,
+                              side: const BorderSide(color: Sv.teal),
                               padding: const EdgeInsets.symmetric(vertical: 14),
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(16)),
@@ -7412,8 +7272,7 @@ RULES — follow exactly:
                     TextButton(
                       onPressed: _exitShadowing,
                       child: Text(_surfaceCopy['end'],
-                          style:
-                              TextStyle(color: Colors.white38, fontSize: 14)),
+                          style: TextStyle(color: Sv.muted, fontSize: 14)),
                     ),
                   ],
                 ),
@@ -7442,15 +7301,15 @@ RULES — follow exactly:
         shape: BoxShape.circle,
         color: isCurrent
             ? roleColor.withValues(alpha: 0.2)
-            : Colors.white.withValues(alpha: 0.05),
+            : Sv.ink.withValues(alpha: 0.05),
         border: Border.all(
-          color: isCurrent ? roleColor : Colors.white24,
+          color: isCurrent ? roleColor : Sv.line,
           width: isCurrent ? 2 : 1,
         ),
       ),
       child: Icon(
         lineIsAi ? Icons.smart_toy_rounded : Icons.person_rounded,
-        color: isCurrent ? roleColor : Colors.white38,
+        color: isCurrent ? roleColor : Sv.muted,
         size: 17,
       ),
     );
@@ -8480,40 +8339,24 @@ RULES — follow exactly:
         },
         child: SingleChildScrollView(
           controller: _p3PageScrollController,
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // ── 메뉴 ── 첫 화면에서도, 연습 중에도 같은 자리에 있다.
-              //   모드를 먼저 고르고, 그 아래가 그 모드만의 설정이다.
-              _buildP3PracticeModePicker(),
-              const SizedBox(height: 12),
-              _buildP3ModeSettings(),
-              // Quick Snap / Full Beat 선택은 없앴다(2026-11-23). 한 호흡은
-              // MY STORY 글의 한 줄이다.
-
-              // 오류는 연습이 시작되지 못했을 때도 보여야 하므로 밖에 둔다.
-              if (_p3Error != null) ...[
-                const SizedBox(height: 12),
-                Text(
-                  _p3Error!,
-                  textAlign: TextAlign.center,
-                  style:
-                      const TextStyle(color: Color(0xFFFF6B6B), fontSize: 12),
-                ),
-              ],
-
-              // ── Start ── 메뉴 밑에 늘 있다. 첫 화면이면 여기서 한 바퀴가
-              //   열리고, 한 바퀴 돌린 뒤에는 고른 그대로 다시 돌린다.
-              //   도는 중에는 잠근다 — 모드·보이스와 같은 규칙이다.
-              const SizedBox(height: 14),
-              _p3PrimaryButton(
-                started
+              SvPracticeSetup(
+                subtitle: _surfaceCopy['speechPractice'],
+                title: _displayRoomTitle(roomName),
+                language: _surfaceCopy.languageName(_sessionTargetLangName()),
+                target: started ? '' : text,
+                scale: _fontScale,
+                modePicker: _buildP3PracticeModePicker(),
+                settings: _buildP3ModeSettings(),
+                error: _p3Error,
+                startLabel: started
                     ? '▶ ${_surfaceCopy['startAgain']}'
                     : '▶ ${_surfaceCopy['start']}',
-                _p3Busy ? null : () => unawaited(_startP3Speaking()),
+                onStart: _p3Busy ? null : () => unawaited(_startP3Speaking()),
               ),
-              const SizedBox(height: 14),
 
               // ── 연습칸 ── 시작한 뒤에만. 메뉴 아래로 이어 붙는다.
               if (started)
@@ -8555,7 +8398,7 @@ RULES — follow exactly:
                         _surfaceCopy['readOneBreath'],
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: Colors.white54,
+                          color: Sv.muted,
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                           height: 1.4,
@@ -8567,8 +8410,8 @@ RULES — follow exactly:
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: _p3Stage == P3Stage.fullShadowRecord
-                              ? Colors.amber
-                              : Colors.white54,
+                              ? Sv.purple
+                              : Sv.muted,
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
@@ -8645,12 +8488,12 @@ RULES — follow exactly:
       key: _p3SentenceKey,
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOutCubic,
-      padding: const EdgeInsets.fromLTRB(16, 13, 16, 17),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: speaking
             ? _p3BreathAccentColor.withValues(alpha: 0.10)
             : _p3PracticeSurfaceColor,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: Sv.cardRadius,
         border: Border.all(
           color: speaking
               ? _p3BreathAccentColor.withValues(alpha: 0.72)
@@ -8685,7 +8528,7 @@ RULES — follow exactly:
                   child: Icon(
                     speaking ? Icons.mic_rounded : Icons.air_rounded,
                     key: ValueKey<bool>(speaking),
-                    color: inBreathEcho ? _p3BreathAccentColor : Colors.white30,
+                    color: inBreathEcho ? _p3BreathAccentColor : Sv.faint,
                     size: 17,
                   ),
                 ),
@@ -8700,8 +8543,7 @@ RULES — follow exactly:
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color:
-                          inBreathEcho ? _p3BreathAccentColor : Colors.white38,
+                      color: inBreathEcho ? _p3BreathAccentColor : Sv.muted,
                       fontSize: 10,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 1.3,
@@ -8716,7 +8558,7 @@ RULES — follow exactly:
                   Text(
                     '${safeIndex + 1} / $safeTotal',
                     style: TextStyle(
-                      color: userTurn ? userTurnAccent : Colors.white54,
+                      color: userTurn ? userTurnAccent : Sv.muted,
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.5,
@@ -8772,7 +8614,7 @@ RULES — follow exactly:
                       _surfaceCopy['listenNoText'],
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.6),
+                        color: Sv.ink.withValues(alpha: 0.6),
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
                       ),
@@ -8786,12 +8628,12 @@ RULES — follow exactly:
               text.isEmpty ? 'Sentence unavailable' : text,
               style: TextStyle(
                 color: userTurn
-                    ? Color.lerp(Colors.white, userTurnAccent, 0.34)!
+                    ? Color.lerp(Sv.ink, userTurnAccent, 0.34)!
                         .withValues(alpha: 0.96)
-                    : Colors.white.withValues(alpha: 0.90),
-                fontSize: 16 * _fontScale,
-                fontWeight: FontWeight.w400,
-                height: 1.6,
+                    : Sv.ink.withValues(alpha: 0.90),
+                fontSize: 23 * _fontScale,
+                fontWeight: FontWeight.bold,
+                height: 1.45,
               ),
             ),
         ],
@@ -8879,8 +8721,7 @@ RULES — follow exactly:
           trailing: tier == lobbyVoiceTier
               ? const Icon(Icons.check_rounded, size: 18)
               : null,
-          onTap: () =>
-              Navigator.of(context, rootNavigator: true).pop(tier),
+          onTap: () => Navigator.of(context, rootNavigator: true).pop(tier),
         );
     return showDialog<VoiceTier>(
       context: context,
@@ -8896,6 +8737,7 @@ RULES — follow exactly:
       ),
     );
   }
+
   bool _preparingTrial = false;
   String _trialPrepStatus = '';
 
@@ -9081,7 +8923,7 @@ RULES — follow exactly:
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.035),
+                color: Sv.ink.withValues(alpha: 0.035),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                     color: _p3ShadowingAccentColor.withValues(alpha: 0.34)),
@@ -9089,14 +8931,13 @@ RULES — follow exactly:
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.lock_rounded,
-                      size: 14, color: Colors.white38),
+                  const Icon(Icons.lock_rounded, size: 14, color: Sv.muted),
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
                       second,
                       style: const TextStyle(
-                          color: Colors.white70,
+                          color: Sv.muted,
                           fontSize: 13,
                           fontWeight: FontWeight.w600),
                     ),
@@ -9112,7 +8953,7 @@ RULES — follow exactly:
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.035),
+          color: Sv.ink.withValues(alpha: 0.035),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
               color: _p3ShadowingAccentColor.withValues(alpha: 0.34)),
@@ -9120,15 +8961,13 @@ RULES — follow exactly:
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.lock_rounded, size: 14, color: Colors.white38),
+            const Icon(Icons.lock_rounded, size: 14, color: Sv.muted),
             const SizedBox(width: 8),
             Flexible(
               child: Text(
                 '${_p3VoiceLabel(_p3Voice)} · $second',
                 style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600),
+                    color: Sv.muted, fontSize: 13, fontWeight: FontWeight.w600),
               ),
             ),
           ],
@@ -9182,14 +9021,13 @@ RULES — follow exactly:
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.info_outline_rounded,
-                size: 13, color: Colors.white38),
+            const Icon(Icons.info_outline_rounded, size: 13, color: Sv.muted),
             const SizedBox(width: 6),
             Flexible(
               child: Text(
                 _surfaceCopy['p3SettingsOnce'],
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white38, fontSize: 11.5),
+                style: const TextStyle(color: Sv.muted, fontSize: 11.5),
               ),
             ),
           ],
@@ -9205,55 +9043,11 @@ RULES — follow exactly:
     required Map<T, String> items,
     required ValueChanged<T>? onChanged,
   }) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 4, 6, 2),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.white24),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label.toUpperCase(),
-            style: const TextStyle(
-              color: Colors.white38,
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.1,
-            ),
-          ),
-          DropdownButtonHideUnderline(
-            child: DropdownButton<T>(
-              value: value,
-              isExpanded: true,
-              isDense: true,
-              dropdownColor: const Color(0xFF1C1C1C),
-              iconEnabledColor: _p3ShadowingAccentColor,
-              iconDisabledColor: Colors.white24,
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600),
-              items: <DropdownMenuItem<T>>[
-                for (final e in items.entries)
-                  DropdownMenuItem<T>(
-                    value: e.key,
-                    child: Text(e.value, maxLines: 1),
-                  ),
-              ],
-              onChanged: onChanged == null
-                  ? null
-                  : (v) {
-                      if (v != null && v != value) onChanged(v);
-                    },
-            ),
-          ),
-          const SizedBox(height: 4),
-        ],
-      ),
+    return SvPracticeSetting<T>(
+      label: label,
+      value: value,
+      items: items,
+      onChanged: onChanged,
     );
   }
 
@@ -9298,47 +9092,15 @@ RULES — follow exactly:
       for (final m in P3PracticeMode.values)
         if (m != P3PracticeMode.echoing || _p3EchoingAvailable) m,
     ];
-    return Row(
-      children: [
-        for (final mode in modes) ...[
-          Expanded(
-            child: InkWell(
-              onTap:
-                  _p3Busy ? null : () => unawaited(_selectP3PracticeMode(mode)),
-              borderRadius: BorderRadius.circular(11),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                height: 42,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: _p3PracticeMode == mode
-                      ? _p3ShadowingAccentColor.withValues(alpha: 0.18)
-                      : Colors.white.withValues(alpha: 0.035),
-                  borderRadius: BorderRadius.circular(11),
-                  border: Border.all(
-                    color: _p3PracticeMode == mode
-                        ? _p3ShadowingAccentColor
-                        : Colors.white12,
-                    width: _p3PracticeMode == mode ? 1.4 : 1,
-                  ),
-                ),
-                child: Text(
-                  mode == P3PracticeMode.echoing ? 'Snap Echoing' : 'Shadowing',
-                  style: TextStyle(
-                    color:
-                        _p3PracticeMode == mode ? Colors.white : Colors.white54,
-                    fontSize: 13,
-                    fontWeight: _p3PracticeMode == mode
-                        ? FontWeight.bold
-                        : FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          if (mode != modes.last) const SizedBox(width: 8),
-        ],
+    return SvSegments(
+      labels: [
+        for (final mode in modes)
+          mode == P3PracticeMode.echoing ? 'Snap Echoing' : 'Shadowing'
       ],
+      selected: modes.indexOf(_p3PracticeMode),
+      onSelected: _p3Busy
+          ? null
+          : (index) => unawaited(_selectP3PracticeMode(modes[index])),
     );
   }
 
@@ -9359,10 +9121,10 @@ RULES — follow exactly:
         decoration: BoxDecoration(
           color: selected
               ? _p3ShadowingAccentColor.withValues(alpha: 0.20)
-              : Colors.white.withValues(alpha: 0.04),
+              : Sv.ink.withValues(alpha: 0.04),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: selected ? _p3ShadowingAccentColor : Colors.white24,
+            color: selected ? _p3ShadowingAccentColor : Sv.line,
             width: selected ? 1.4 : 1,
           ),
         ),
@@ -9372,7 +9134,7 @@ RULES — follow exactly:
             label,
             maxLines: 1,
             style: TextStyle(
-              color: selected ? _p3ShadowingAccentColor : Colors.white60,
+              color: selected ? _p3ShadowingAccentColor : Sv.muted,
               fontSize: 12,
               fontWeight: selected ? FontWeight.bold : FontWeight.w500,
             ),
@@ -9412,64 +9174,15 @@ RULES — follow exactly:
 
   Widget _p3CompareButton(String label, bool enabled, VoidCallback onTap) {
     final bool active = enabled && !_p3Busy;
-    return InkWell(
-      onTap: active ? onTap : null,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        // 📐 최소 높이로 바꿔 라벨이 커져도 잘리지 않게 한다.
-        constraints: const BoxConstraints(minHeight: 48),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: active ? 0.06 : 0.02),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: active ? Colors.white24 : Colors.white10),
-        ),
-        child: Text(
-          '▶ $label',
-          style: TextStyle(
-            color: active ? Colors.white70 : Colors.white24,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-    );
+    return SvAction('▶ $label',
+        onPressed: active ? onTap : null, secondary: true, height: 48);
   }
 
-  Widget _p3PrimaryButton(String label, VoidCallback? onTap) => ConstrainedBox(
-        // 📐 높이 고정 해제 — 배율이 크면 라벨이 버튼 밖으로 잘렸다.
-        constraints: const BoxConstraints(minHeight: 48),
-        child: ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: _p3ShadowingAccentColor,
-            disabledBackgroundColor: Colors.white12,
-            foregroundColor: Colors.white,
-            disabledForegroundColor: Colors.white38,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-          onPressed: onTap,
-          child: Text(label,
-              style:
-                  const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-        ),
-      );
+  Widget _p3PrimaryButton(String label, VoidCallback? onTap) =>
+      SvAction(label, onPressed: onTap, height: 52);
 
   Widget _p3SecondaryButton(String label, VoidCallback? onTap) =>
-      ConstrainedBox(
-        // 📐 위와 같은 이유로 최소 높이만 둔다.
-        constraints: const BoxConstraints(minHeight: 48),
-        child: OutlinedButton(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: Colors.white70,
-            side: const BorderSide(color: Colors.white24),
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-          onPressed: onTap,
-          child: Text(label, style: const TextStyle(fontSize: 12)),
-        ),
-      );
+      SvAction(label, onPressed: onTap, secondary: true, height: 48);
 
   String _historyString(Map<String, dynamic>? data, String key) {
     return (data?[key] ?? '').toString().trim();
@@ -10022,13 +9735,13 @@ RULES — follow exactly:
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: const Color(0x33FFFFFF)),
+            border: Border.all(color: Sv.line),
           ),
           child: const Text(
             "SR",
             maxLines: 1,
             style: TextStyle(
-              color: Color(0xFFE7E9EE),
+              color: Sv.ink,
               fontWeight: FontWeight.w600,
               fontSize: 13,
               letterSpacing: 1.2,

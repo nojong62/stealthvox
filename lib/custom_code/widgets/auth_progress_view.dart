@@ -1,3 +1,4 @@
+import '/custom_code/widgets/sv_design.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -10,7 +11,7 @@ class AuthProgressView extends StatefulWidget {
     super.key,
     this.compact = false,
     this.showStepLabel = true,
-    this.accentColor = const Color(0xFFD4AF37),
+    this.accentColor = const Color(0xFF6642CE),
   });
 
   final bool compact;
@@ -50,11 +51,7 @@ class _AuthProgressViewState extends State<AuthProgressView>
 
   @override
   Widget build(BuildContext context) {
-    final textColor = widget.compact ? const Color(0xFF202020) : Colors.white;
-    final mutedColor =
-        widget.compact ? const Color(0xFF6F6F76) : const Color(0xFFB6B6C2);
-    final panelColor =
-        widget.compact ? const Color(0xFFF8F8F8) : const Color(0xFF18181D);
+    const textColor = Sv.ink, mutedColor = Sv.muted, panelColor = Colors.white;
 
     return AnimatedBuilder(
       animation: _controller,
@@ -71,7 +68,7 @@ class _AuthProgressViewState extends State<AuthProgressView>
             color: panelColor,
             borderRadius: BorderRadius.circular(widget.compact ? 14 : 18),
             border: Border.all(
-              color: (widget.compact ? Colors.black : Colors.white)
+              color: (widget.compact ? Colors.black : Sv.ink)
                   .withValues(alpha: 0.08),
             ),
           ),
@@ -122,9 +119,8 @@ class _AuthProgressViewState extends State<AuthProgressView>
                 child: LinearProgressIndicator(
                   value: 0.18 + (_controller.value * 0.76),
                   minHeight: 5,
-                  backgroundColor:
-                      (widget.compact ? Colors.black : Colors.white)
-                          .withValues(alpha: 0.10),
+                  backgroundColor: (widget.compact ? Colors.black : Sv.ink)
+                      .withValues(alpha: 0.10),
                   valueColor: AlwaysStoppedAnimation(widget.accentColor),
                 ),
               ),
@@ -150,7 +146,7 @@ class _AuthProgressPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final basePaint = Paint()
-      ..color = compact ? const Color(0xFFE9E9ED) : const Color(0xFF272730)
+      ..color = compact ? const Color(0xFFE9E9ED) : Sv.line
       ..style = PaintingStyle.fill;
     final accentPaint = Paint()
       ..color = accentColor
@@ -172,7 +168,7 @@ class _AuthProgressPainter extends CustomPainter {
     canvas.drawCircle(center, radius, accentPaint);
 
     final bubblePaint = Paint()
-      ..color = const Color(0xFF191919)
+      ..color = Colors.white
       ..style = PaintingStyle.fill;
     final tailPath = Path()
       ..moveTo(center.dx + radius * 0.20, center.dy + radius * 0.66)

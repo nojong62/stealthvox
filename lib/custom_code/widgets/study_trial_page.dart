@@ -11,6 +11,7 @@
 //     다시 체험할 수 없다.
 // ====================================================================
 
+import '/custom_code/widgets/sv_design.dart';
 import 'package:flutter/material.dart';
 
 import '/custom_code/services/study_access.dart';
@@ -59,7 +60,7 @@ class _StudyTrialPageState extends State<StudyTrialPage> {
         if (!didPop) _backToIntro();
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFF121212),
+        backgroundColor: Sv.canvas,
         body: Stack(
           children: [
             ChatHistoryMaster(

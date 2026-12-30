@@ -7,16 +7,16 @@
 // 읽는 곳은 `users/{uid}/usage_logs` 하나뿐이다. 쓰지 않는다.
 // ════════════════════════════════════════════════════════════════════
 
+import '/custom_code/widgets/sv_design.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '/auth/firebase_auth/auth_util.dart';
 import '/app_state.dart';
 import '/custom_code/services/origin_surface_localization.dart';
 
-const Color _kUsageAccent = Color(0xFF60A5FA);
+const Color _kUsageAccent = Sv.purple;
 
 /// 사람이 읽는 시간. 1분 미만은 초로, 1시간 넘으면 시간+분으로 적는다.
 String formatUsageDuration(int seconds) {
@@ -56,7 +56,7 @@ Widget _summaryCard({
         children: [
           Flexible(
             child: Text(label,
-                style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                style: const TextStyle(color: Sv.muted, fontSize: 13)),
           ),
           const SizedBox(width: 12),
           Flexible(
@@ -75,16 +75,16 @@ Widget _summaryCard({
   return Container(
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
     decoration: BoxDecoration(
-      color: Colors.black,
+      color: Colors.white,
       borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: Colors.white10),
+      border: Border.all(color: Sv.line),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(title,
             style: const TextStyle(
-                color: Colors.white38,
+                color: Sv.muted,
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 1.2)),
@@ -109,7 +109,7 @@ void showUsageSheet(BuildContext context) {
         height: MediaQuery.of(sheetContext).size.height * 0.75,
         padding: const EdgeInsets.all(24),
         decoration: const BoxDecoration(
-          color: Color(0xFF222222),
+          color: Colors.white,
           borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
         ),
         child: Column(
@@ -120,23 +120,23 @@ void showUsageSheet(BuildContext context) {
               children: [
                 Flexible(
                   child: Text('📊 ${copy['usage']}',
-                      style: GoogleFonts.orbitron(
-                          color: Colors.white,
+                      style: TextStyle(
+                          color: Sv.ink,
                           fontSize: 18,
                           fontWeight: FontWeight.bold)),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close_rounded, color: Colors.white54),
+                  icon: const Icon(Icons.close_rounded, color: Sv.muted),
                   onPressed: () => Navigator.pop(sheetContext),
                 ),
               ],
             ),
-            const Divider(color: Colors.white12, height: 24),
+            const Divider(color: Sv.line, height: 24),
             Expanded(
               child: currentUserReference == null
                   ? Center(
                       child: Text(copy['loginToViewUsage'],
-                          style: TextStyle(color: Colors.white54)))
+                          style: TextStyle(color: Sv.muted)))
                   : StreamBuilder<QuerySnapshot>(
                       stream: currentUserReference!
                           .collection('usage_logs')
@@ -173,21 +173,20 @@ void showUsageSheet(BuildContext context) {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(Icons.access_time_rounded,
-                                      color: Colors.white24, size: 48),
+                                      color: Sv.line, size: 48),
                                   SizedBox(height: 16),
                                   FittedBox(
                                     fit: BoxFit.scaleDown,
                                     child: Text(copy['noUsage'],
                                         maxLines: 1,
                                         style: TextStyle(
-                                            color: Colors.white54,
-                                            fontSize: 14)),
+                                            color: Sv.muted, fontSize: 14)),
                                   ),
                                   SizedBox(height: 8),
                                   Text(
                                     copy['usageAppearsHere'],
                                     style: TextStyle(
-                                        color: Colors.white38, fontSize: 12),
+                                        color: Sv.muted, fontSize: 12),
                                     textAlign: TextAlign.center,
                                   ),
                                 ],
@@ -242,7 +241,7 @@ void showUsageSheet(BuildContext context) {
                               Text(
                                 copy['recentSessions'],
                                 style: TextStyle(
-                                    color: Colors.white54,
+                                    color: Sv.muted,
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
                                     letterSpacing: 1.1),
@@ -278,9 +277,9 @@ void showUsageSheet(BuildContext context) {
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 16, vertical: 12),
                                     decoration: BoxDecoration(
-                                      color: Colors.black,
+                                      color: Colors.white,
                                       borderRadius: BorderRadius.circular(14),
-                                      border: Border.all(color: Colors.white10),
+                                      border: Border.all(color: Sv.line),
                                     ),
                                     child: Column(
                                       crossAxisAlignment:
@@ -298,8 +297,7 @@ void showUsageSheet(BuildContext context) {
                                         const SizedBox(height: 4),
                                         Text(dateStr,
                                             style: const TextStyle(
-                                                color: Colors.white38,
-                                                fontSize: 11)),
+                                                color: Sv.muted, fontSize: 11)),
                                       ],
                                     ),
                                   ),

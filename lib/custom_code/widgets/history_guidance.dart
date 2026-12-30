@@ -1,3 +1,4 @@
+import '/custom_code/widgets/sv_design.dart';
 import 'package:flutter/material.dart';
 import '/custom_code/services/talk_ui_localization.dart';
 
@@ -11,37 +12,20 @@ class HistoryGuidance extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (icon, title) = switch (step) {
-      HistoryStep.conversations => (
-          Icons.forum_outlined,
-          copy['openConversation']
-        ),
-      HistoryStep.review => (Icons.edit_outlined, copy['reviewTitle']),
-      HistoryStep.practice => (Icons.record_voice_over, 'PRACTICE'),
+    final title = switch (step) {
+      HistoryStep.conversations => copy['openConversation'],
+      HistoryStep.review => copy['reviewTitle'],
+      HistoryStep.practice => 'PRACTICE',
     };
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            Icon(icon, size: 20, color: Colors.amber),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(title,
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold)),
-              ),
-            ),
-          ]),
-          const SizedBox(height: 5),
+          Semantics(header: true, child: Text(title, style: Sv.title)),
+          const SizedBox(height: 10),
           Text(copy[step == HistoryStep.review ? 'reviewHint' : 'practiceHint'],
-              style: const TextStyle(
-                  color: Colors.white70, fontSize: 14, height: 1.45)),
+              style: Sv.body),
         ],
       ),
     );
