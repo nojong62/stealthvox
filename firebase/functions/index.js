@@ -23,24 +23,14 @@ const { readBlocked } = require("./block_check");
 const revenueCatWebhookSecret = defineSecret("REVENUECAT_WEBHOOK_SECRET");
 
 // ----------------------------------------------------------------------------
-// Duo direct-talk TURN credentials.
-//
-// TURN relays actual call media, so its credentials are billed by bandwidth.
-// A static password shipped inside the APK can be extracted and used by anyone
-// to relay their own traffic on our bill -- so the long-term secret lives ONLY
-// here, and the app receives short-lived credentials derived from it.
-//
-// TURN_SHARED_SECRET  the coturn `static-auth-secret` (REST API / long-term
-//                     credential mechanism). Never leaves the server.
-// TURN_URLS           comma-separated turn: / turns: URLs. Not a secret, but
-//                     kept in config so the provider can change without a
-//                     client release.
-//
-// Both are unset until a TURN provider is chosen. When either is missing this
-// callable returns 'not-found' and the client falls back to STUN-only -- it
-// never invents an address or a password.
-// ----------------------------------------------------------------------------
-const turnSharedSecret = defineSecret("TURN_SHARED_SECRET");
+// Duo TURN credentials for direct and interpreted calls.
+// Cloudflare Realtime TURN is the only relay provider. Keep its long-lived key
+// in SV_CLOUDFLARE_TURN_PRIMARY (JSON keyId/secret), never in the client.
+// The client receives 10-minute credentials, tries direct connectivity first,
+// and falls back to STUN-only if credential issuance is unavailable.
+// -----------------------------------------------------------------------------
+const cloudflareTurnPrimarySecret = defineSecret("SV_CLOUDFLARE_TURN_PRIMARY");
+const { issuePrimary } = require("./cloudflare_turn_primary");
 
 // Google ID Token을 받아 줄 audience 화이트리스트. StealthVox가 발급한 OAuth
 // 클라이언트만 통과시킨다. GoogleSignIn(Android)이 만든 ID Token의 aud는 보통
@@ -240,24 +230,13 @@ async function verifyKakaoAccessToken(accessToken) {
 }
 // ----------------------------------------------------------------------------
 // createTurnCredential
-//
-// Mints a short-lived TURN credential for a Duo direct-talk call, using the
-// coturn REST-API (long-term credential) scheme:
-//
-//   username   = "<unix-expiry>:<uid>"
-//   credential = base64( HMAC-SHA1( shared_secret, username ) )
-//
-// The TURN server validates this itself, so no per-call state is kept here.
-// The shared secret never reaches the client.
-//
-// Anonymous Duo guests are allowed: they sign in with signInAnonymously() and
-// are real participants in the call. What is NOT allowed is an unauthenticated
-// caller.
-//
-// Returns 'not-found' when no TURN provider is configured yet. That is a
-// normal state before a provider is chosen -- the client then runs STUN-only
-// and logs that P2P-impossible networks will fail silently.
-// ----------------------------------------------------------------------------
+// Authenticated callable for short-lived Cloudflare credentials.
+// Anonymous Duo guests are allowed; unauthenticated requests are rejected.
+// Existing block and per-UID rate checks run before issuing any credential.
+// If Cloudflare is unavailable, the client can use direct/STUN only; Google
+// coturn is not a fallback. Keep minInstances until cold-start testing permits
+// reducing it safely. No long-lived key or raw UID is returned in logs.
+// -----------------------------------------------------------------------------
 const TURN_CREDENTIAL_TTL_SECONDS = 600;
 const turnRequestTimestamps = new Map();
 
@@ -284,7 +263,7 @@ exports.createTurnCredential = functions
   .region("us-central1")
   // minInstances: 앱의 대기 한도(kDuoTurnFetchTimeout, 당시 6초→현재 10초)에 비해 콜드스타트가
   // 5.7~6.2초 걸려 첫 호출이 시간 초과 → TURN 없이 STUN만으로 붙던 문제(2026-12-02 실측).
-  .runWith({ secrets: [turnSharedSecret], minInstances: 1 })
+  .runWith({ secrets: [cloudflareTurnPrimarySecret], minInstances: 1 })
   .https.onCall(async (data, context) => {
     if (!context.auth || !context.auth.uid) {
       throw new functions.https.HttpsError(
@@ -312,42 +291,11 @@ exports.createTurnCredential = functions
       );
     }
 
-    // TURN_URLS is plain config, not a secret. Comma-separated.
-    const urls = String(process.env.TURN_URLS || "")
-      .split(",")
-      .map((u) => u.trim())
-      .filter((u) => u.startsWith("turn:") || u.startsWith("turns:"));
-
-    let secret = "";
-    try {
-      secret = turnSharedSecret.value() || "";
-    } catch (_) {
-      secret = "";
-    }
-
-    if (urls.length === 0 || !secret) {
-      // Not configured yet. Say so plainly instead of returning a broken
-      // credential the client would spend 20 seconds failing on.
-      throw new functions.https.HttpsError(
-        "not-found",
-        "No TURN provider is configured."
-      );
-    }
-
-    const expiry = Math.floor(Date.now() / 1000) + TURN_CREDENTIAL_TTL_SECONDS;
-    const username = expiry + ":" + context.auth.uid;
-    const credential = crypto
-      .createHmac("sha1", secret)
-      .update(username)
-      .digest("base64");
-
-    return {
-      iceServers: [
-        { urls: ["stun:stun.l.google.com:19302"] },
-        { urls, username, credential },
-      ],
-      expiresAt: expiry,
-    };
+    // Cloudflare TURN is the only relay provider. Direct/STUN connection stays available on client.
+    let raw = "";
+    try { raw = cloudflareTurnPrimarySecret.value() || ""; } catch (_) {}
+    try { return await issuePrimary({ raw, uid: context.auth.uid }); }
+    catch (_) { throw new functions.https.HttpsError("unavailable", "TURN provider temporarily unavailable."); }
   });
 
 // ----------------------------------------------------------------------------
