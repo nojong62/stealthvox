@@ -99,12 +99,11 @@ class SvWelcome extends StatelessWidget {
       SvAction(
           ko ? '무료로 체험하기' : TasteTrialCopy.forLanguageCode(code)['button']!,
           onPressed: onStart,
-          busy: busy),
+          busy: busy,
+          fillColor: const Color(0xFF7957C6)),
       Sv.gap,
-      SvAction(copy['loginOrJoin']!,
-          onPressed: onLogin,
-          secondary: true,
-          borderSide: const BorderSide(color: Sv.purple, width: 1.2)),
+      SvAction(copy['loginOrJoin']!, onPressed: onLogin, secondary: true),
+      const SizedBox(height: 8),
       Center(child: links),
       Center(
           child: TextButton(

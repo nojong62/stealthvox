@@ -39,7 +39,16 @@ class SvGuideDisclosure extends StatelessWidget {
         ),
       ),
       children: [
-        body ?? Text(detail!, style: Sv.caption.copyWith(height: 1.6)),
+        Builder(
+          builder: (bodyContext) => GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => ExpansibleController.of(bodyContext).collapse(),
+            child: SizedBox(
+              width: double.infinity,
+              child: body ?? Text(detail!, style: Sv.caption.copyWith(height: 1.6)),
+            ),
+          ),
+        ),
       ],
     );
   }

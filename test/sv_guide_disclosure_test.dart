@@ -65,6 +65,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(rows[0].detail), findsOneWidget);
     expect(find.text(rows[1].detail), findsNothing);
+    await tester.tap(find.text(rows[0].detail));
+    await tester.pumpAndSettle();
+    expect(find.text(rows[0].detail), findsNothing);
+    await tester.tap(find.text(rows[0].title));
+    await tester.pumpAndSettle();
+    expect(find.text(rows[0].detail), findsOneWidget);
     await tester.tap(find.text(rows[0].title));
     await tester.pumpAndSettle();
     expect(find.text(rows[0].detail), findsNothing);

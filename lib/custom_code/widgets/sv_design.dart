@@ -262,12 +262,12 @@ class SvAction extends StatelessWidget {
       this.secondary = false,
       this.busy = false,
       this.height = 54,
-      this.borderSide});
+      this.fillColor});
   final String label;
   final VoidCallback? onPressed;
   final bool secondary, busy;
   final double height;
-  final BorderSide? borderSide;
+  final Color? fillColor;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -277,7 +277,7 @@ class SvAction extends StatelessWidget {
           style: ElevatedButton.styleFrom(
               minimumSize: Size(48, height),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              backgroundColor: secondary ? Colors.white : Sv.purple,
+              backgroundColor: secondary ? Colors.white : (fillColor ?? Sv.purple),
               foregroundColor: secondary ? Sv.purple : Colors.white,
               disabledBackgroundColor: Sv.line,
               disabledForegroundColor: Sv.muted,
@@ -285,9 +285,7 @@ class SvAction extends StatelessWidget {
               textStyle: Sv.label,
               shape:
                   const RoundedRectangleBorder(borderRadius: Sv.actionRadius),
-              side: secondary
-                  ? (borderSide ?? const BorderSide(color: Sv.line))
-                  : null),
+              side: secondary ? const BorderSide(color: Sv.line) : null),
           child: busy
               ? const SizedBox.square(
                   dimension: 20,
@@ -340,6 +338,32 @@ class SvNav extends StatelessWidget {
 
 /// Keep actions within thumb reach on tall displays and scroll the whole
 /// page on shorter ones. Additional material follows below the first viewport.
+/// Tap an element at the bottom of a scroll view to return to its beginning.
+class SvScrollToTop extends StatelessWidget {
+  const SvScrollToTop({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          final position = Scrollable.maybeOf(context)?.position;
+          if (position == null || !position.hasContentDimensions) return;
+          if (MediaQuery.disableAnimationsOf(context)) {
+            position.jumpTo(position.minScrollExtent);
+          } else {
+            position.animateTo(
+              position.minScrollExtent,
+              duration: const Duration(milliseconds: 320),
+              curve: Curves.easeOutCubic,
+            );
+          }
+        },
+        child: child,
+      );
+}
+
 class SvPage extends StatelessWidget {
   const SvPage(
       {super.key, required this.body, required this.actions, this.after});

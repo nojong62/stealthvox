@@ -59,7 +59,7 @@ void main() {
     }
   });
 
-  testWidgets('Welcome shows the localized practice step and login outline',
+  testWidgets('Welcome shows the localized practice step and soft trial color',
       (tester) async {
     tester.binding.platformDispatcher.localeTestValue = const Locale('ko');
     addTearDown(tester.binding.platformDispatcher.clearLocaleTestValue);
@@ -82,10 +82,36 @@ void main() {
     expect(login, findsOneWidget);
     final button = tester.widget<ElevatedButton>(login);
     expect(button.style?.side?.resolve({}),
-        const BorderSide(color: Sv.purple, width: 1.2));
+        const BorderSide(color: Sv.line));
+    final trial = tester.widget<ElevatedButton>(
+        find.widgetWithText(ElevatedButton, '무료로 체험하기'));
+    expect(trial.style?.backgroundColor?.resolve({}), const Color(0xFF7957C6));
     await tester.ensureVisible(login);
     await tester.tap(login);
     expect(loginTapped, isTrue);
+  });
+
+  testWidgets('Tapping supported flags returns to the top of the intro scroll',
+      (tester) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          controller: controller,
+          child: const Column(children: [
+            SizedBox(height: 1400),
+            SvScrollToTop(child: Text('🇰🇷 🇺🇸')),
+          ]),
+        ),
+      ),
+    ));
+    controller.jumpTo(controller.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(controller.offset, greaterThan(0));
+    await tester.tap(find.text('🇰🇷 🇺🇸'));
+    await tester.pumpAndSettle();
+    expect(controller.offset, 0);
   });
 
   test('Existing actions and Circle mode boundaries remain wired', () {
