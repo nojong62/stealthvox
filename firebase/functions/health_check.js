@@ -18,6 +18,7 @@ const {HttpsError, onCall} = require("firebase-functions/v2/https");
 const {onSchedule} = require("firebase-functions/v2/scheduler");
 const {defineSecret} = require("firebase-functions/params");
 const admin = require("firebase-admin");
+const {reconcileRecentMembers} = require("./member_reconcile");
 
 const openAiApiKey = defineSecret("OPENAI_API_KEY");
 
@@ -182,6 +183,13 @@ const dailyHealthCheck = onSchedule(
     timeoutSeconds: 120, secrets: [openAiApiKey]},
   async () => {
     const db = admin.firestore();
+    // Existing daily job; no additional scheduler or always-on instance.
+    try {
+      const repair = await reconcileRecentMembers({admin});
+      console.log("memberRegistryReconcile", repair);
+    } catch (_) {
+      console.error("memberRegistryReconcile failed");
+    }
     await runHealthCheck({db, apiKey: openAiApiKey.value(), trigger: "schedule",
       notify: mailNotifier(db)});
   },
