@@ -21,7 +21,8 @@ void main() {
     ))));
     expect(find.text('무료 영어 발음 연습'), findsOneWidget);
     expect(find.text('무료 한글 발음 연습'), findsNothing);
-    await tester.tap(find.text('무료 영어 발음 연습'));
+    expect(find.byIcon(Icons.eco_rounded), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.eco_rounded));
     await tester.pump();
     expect(opened.single, Uri.parse(IntroPronunciationLinks.englishUrl));
     await tester.pump(const Duration(seconds: 4));

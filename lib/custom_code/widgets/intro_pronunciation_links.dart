@@ -151,13 +151,20 @@ class _IntroPronunciationLinksState extends State<IntroPronunciationLinks> {
         ),
         child: FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text(label,
-              maxLines: 1,
-              textScaler: TextScaler.noScaling,
-              style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  decoration: TextDecoration.underline)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.eco_rounded, size: 18, color: Sv.teal),
+              const SizedBox(width: 5),
+              Text(label,
+                  maxLines: 1,
+                  textScaler: TextScaler.noScaling,
+                  style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      decoration: TextDecoration.underline)),
+            ],
+          ),
         ),
       ),
     );

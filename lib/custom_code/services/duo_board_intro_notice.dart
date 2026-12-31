@@ -427,7 +427,7 @@ class IntroWelcomePageCopy {
       'headlineAfter': '',
       'storyTalk': 'Talk about your day in a language you know.',
       'storyMaterial': 'Your conversation becomes your lesson.',
-      'storyPractice': 'Listen and say it in the language you’re learning.',
+      'storyPractice': 'Practice until it feels natural to say.',
       'duoInvite': 'Duo Invite',
       'loginOrJoin': 'Login or Join',
       'signupBonus':
@@ -445,7 +445,7 @@ class IntroWelcomePageCopy {
       'headlineAfter': '',
       'storyTalk': '편한 언어로 오늘 있었던 일을 이야기해요.',
       'storyMaterial': '나눈 대화가 나만의 연습 자료가 돼요.',
-      'storyPractice': '배울 언어로 듣고 따라 말해요.',
+      'storyPractice': '내 입에 붙도록 연습해요',
       'duoInvite': 'Duo 초대',
       'loginOrJoin': '로그인 또는 가입',
       'signupBonus': '가입 즉시 1시간 자동 충전 (기본 음성은 2시간)',
@@ -462,7 +462,7 @@ class IntroWelcomePageCopy {
       'headlineAfter': '',
       'storyTalk': '話しやすい言葉で今日の出来事を話します。',
       'storyMaterial': '会話が自分だけの教材になります。',
-      'storyPractice': '学びたい言葉で聞いて、まねして話します。',
+      'storyPractice': '自然に口から出るまで練習します。',
       'duoInvite': 'Duo 招待',
       'loginOrJoin': 'ログイン・新規登録',
       'signupBonus': '登録するとすぐに1時間が自動でチャージされます（ベーシック音声なら2時間）',
@@ -479,7 +479,7 @@ class IntroWelcomePageCopy {
       'headlineAfter': '',
       'storyTalk': '用熟悉的语言聊聊今天的事。',
       'storyMaterial': '对话就是你的专属练习材料。',
-      'storyPractice': '用想学的语言听一听，跟着说。',
+      'storyPractice': '反复练习，直到脱口而出。',
       'duoInvite': 'Duo 邀请',
       'loginOrJoin': '登录或注册',
       'signupBonus': '注册即自动充值1小时（基础语音为2小时）',
@@ -496,7 +496,7 @@ class IntroWelcomePageCopy {
       'headlineAfter': '',
       'storyTalk': 'Cuenta tu día en un idioma que domines.',
       'storyMaterial': 'Tu conversación se convierte en tu lección.',
-      'storyPractice': 'Escucha y repite en el idioma que aprendes.',
+      'storyPractice': 'Practica hasta que las palabras salgan solas.',
       'duoInvite': 'Invitación Duo',
       'loginOrJoin': 'Iniciar sesión o unirse',
       'signupBonus':
@@ -514,7 +514,7 @@ class IntroWelcomePageCopy {
       'headlineAfter': '',
       'storyTalk': 'Raconte ta journée dans une langue familière.',
       'storyMaterial': 'Ta conversation devient ta leçon.',
-      'storyPractice': 'Écoute et répète dans la langue que tu apprends.',
+      'storyPractice': 'Entraîne-toi jusqu’à parler naturellement.',
       'duoInvite': 'Invitation Duo',
       'loginOrJoin': 'Se connecter ou s’inscrire',
       'signupBonus':
@@ -532,7 +532,7 @@ class IntroWelcomePageCopy {
       'headlineAfter': '',
       'storyTalk': 'Erzähl in einer vertrauten Sprache von deinem Tag.',
       'storyMaterial': 'Dein Gespräch wird zu deiner Übung.',
-      'storyPractice': 'Hör zu und sprich in deiner Lernsprache nach.',
+      'storyPractice': 'Übe, bis dir die Worte leicht über die Lippen gehen.',
       'duoInvite': 'Duo-Einladung',
       'loginOrJoin': 'Anmelden oder registrieren',
       'signupBonus':
@@ -550,7 +550,7 @@ class IntroWelcomePageCopy {
       'headlineAfter': '',
       'storyTalk': 'अपनी सहज भाषा में अपने दिन की बात करें।',
       'storyMaterial': 'आपकी बातचीत ही अभ्यास की सामग्री बनेगी।',
-      'storyPractice': 'जो भाषा सीख रहे हैं, उसमें सुनें और दोहराएँ।',
+      'storyPractice': 'तब तक अभ्यास करें, जब तक बोलना सहज न हो जाए।',
       'duoInvite': 'Duo आमंत्रण',
       'loginOrJoin': 'लॉग इन या जुड़ें',
       'signupBonus':
@@ -568,7 +568,7 @@ class IntroWelcomePageCopy {
       'headlineAfter': '',
       'storyTalk': 'Расскажите о своём дне на удобном вам языке.',
       'storyMaterial': 'Беседа станет материалом для практики.',
-      'storyPractice': 'Слушайте и повторяйте на изучаемом языке.',
+      'storyPractice': 'Тренируйтесь, пока слова не будут произноситься легко.',
       'duoInvite': 'Приглашение Duo',
       'loginOrJoin': 'Войти или зарегистрироваться',
       'signupBonus':
@@ -586,7 +586,7 @@ class IntroWelcomePageCopy {
       'headlineAfter': '',
       'storyTalk': 'Conte como foi seu dia em um idioma familiar.',
       'storyMaterial': 'Sua conversa vira seu material de estudo.',
-      'storyPractice': 'Ouça e repita no idioma que está aprendendo.',
+      'storyPractice': 'Pratique até as palavras saírem naturalmente.',
       'duoInvite': 'Convite Duo',
       'loginOrJoin': 'Entrar ou cadastrar-se',
       'signupBonus':
@@ -604,7 +604,7 @@ class IntroWelcomePageCopy {
       'headlineAfter': '',
       'storyTalk': 'Racconta la giornata in una lingua che conosci.',
       'storyMaterial': 'La conversazione diventa la tua lezione.',
-      'storyPractice': 'Ascolta e ripeti nella lingua che stai imparando.',
+      'storyPractice': 'Esercitati finché le parole non ti vengono spontanee.',
       'duoInvite': 'Invito Duo',
       'loginOrJoin': 'Accedi o iscriviti',
       'signupBonus':
@@ -622,7 +622,7 @@ class IntroWelcomePageCopy {
       'headlineAfter': '',
       'storyTalk': 'Vertel over je dag in een vertrouwde taal.',
       'storyMaterial': 'Je gesprek wordt je oefenmateriaal.',
-      'storyPractice': 'Luister en spreek na in de taal die je leert.',
+      'storyPractice': 'Oefen tot de woorden vanzelf komen.',
       'duoInvite': 'Duo-uitnodiging',
       'loginOrJoin': 'Inloggen of aanmelden',
       'signupBonus':

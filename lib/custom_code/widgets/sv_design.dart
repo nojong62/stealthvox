@@ -261,11 +261,13 @@ class SvAction extends StatelessWidget {
       required this.onPressed,
       this.secondary = false,
       this.busy = false,
-      this.height = 54});
+      this.height = 54,
+      this.borderSide});
   final String label;
   final VoidCallback? onPressed;
   final bool secondary, busy;
   final double height;
+  final BorderSide? borderSide;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -283,7 +285,9 @@ class SvAction extends StatelessWidget {
               textStyle: Sv.label,
               shape:
                   const RoundedRectangleBorder(borderRadius: Sv.actionRadius),
-              side: secondary ? const BorderSide(color: Sv.line) : null),
+              side: secondary
+                  ? (borderSide ?? const BorderSide(color: Sv.line))
+                  : null),
           child: busy
               ? const SizedBox.square(
                   dimension: 20,
