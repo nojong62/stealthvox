@@ -70,4 +70,40 @@ void main() {
     expect(find.text(rows[0].detail), findsNothing);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('Study guide hides decorative icons and keeps a wide, expandable row',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: AlertDialog(
+            insetPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 24),
+            constraints: BoxConstraints(maxWidth: 600),
+            contentPadding: EdgeInsets.fromLTRB(14, 12, 14, 16),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: SingleChildScrollView(
+                child: SvGuideList([
+                  GuideSection('\u{1F4DD} Edit line',
+                      '\u{1F4DD} Edit line\nTap the pencil to edit.'),
+                ], hideLeadingIcons: true),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit line'), findsOneWidget);
+    expect(find.text('\u{1F4DD} Edit line'), findsNothing);
+    expect(tester.getSize(find.byType(SvGuideList)).width,
+        greaterThanOrEqualTo(260));
+    await tester.tap(find.text('Edit line'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit line\nTap the pencil to edit.'), findsOneWidget);
+    await tester.tap(find.text('Edit line'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }

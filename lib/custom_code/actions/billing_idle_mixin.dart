@@ -7,10 +7,10 @@
 //   60초 동안 아무 작동이 없으면 정지
 //   다시 움직이면 재개
 //
-// 예외는 둘이고, 둘 다 의도된 것이다.
+// 무과금 화면은 예외다. 팝업과 Duo도 동일한 유휴 규칙이다.
 //   · 히스토리 **전체 목록** — 무과금이라 이 믹스인을 쓰지 않는다
 //     (Keepers 필터로 바꾸는 순간부터는 쓴다)
-//   · Duo — 게스트 입장~퇴장까지 무정지라 유휴 타이머가 없다
+//   · 무료 발음연습과 부담액 없는 Duo 참가자는 과금을 재개하지 않는다.
 //
 // **왜 공용으로 묶었나.** 예전에는 이 기계가 화면마다 한 벌씩, 다섯 벌
 // 복사되어 있었다. 뼈대는 글자 하나까지 같은데 "작동 중"의 정의만 달랐고,
@@ -24,12 +24,122 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 
 import 'billing_ticker.dart';
 
 /// 무작동으로 판정하기까지의 시간. **한 곳에만 둔다** — 예전에는 다섯 파일에
 /// 60이 따로 박혀 있어서, 바꾸려면 다섯 번 고쳐야 했다.
 const int kBillingIdlePauseSec = 60;
+
+/// Tracks the active page and its non-page popup routes without treating a
+/// covered page as the owner of a different billed session.
+final billingIdleRoutes = BillingIdleRouteObserver();
+
+class BillingIdleRouteObserver extends NavigatorObserver {
+  final _routes = <Route<dynamic>>[];
+  final _busy = <Route<dynamic>, Set<Object>>{};
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routes.remove(route);
+    _routes.add(route);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routes.remove(route);
+    _busy.remove(route);
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routes.remove(route);
+    _busy.remove(route);
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final index = oldRoute == null ? -1 : _routes.indexOf(oldRoute);
+    if (oldRoute != null) _busy.remove(oldRoute);
+    if (index >= 0) {
+      if (newRoute == null) {
+        _routes.removeAt(index);
+      } else {
+        _routes[index] = newRoute;
+      }
+    } else if (newRoute != null) {
+      _routes.add(newRoute);
+    }
+  }
+
+  bool ownsForeground(Route<dynamic>? owner) {
+    if (owner == null || owner.isCurrent) return true;
+    final index = _routes.indexOf(owner);
+    return index >= 0 &&
+        owner.isActive &&
+        _routes.skip(index + 1).every((route) => route is PopupRoute);
+  }
+
+  bool popupBusy(Route<dynamic>? owner) {
+    if (owner == null) return false;
+    final index = _routes.indexOf(owner);
+    return index >= 0 &&
+        ownsForeground(owner) &&
+        _routes
+            .skip(index + 1)
+            .any((route) => _busy[route]?.isNotEmpty == true);
+  }
+
+  void setBusy(Route<dynamic>? route, Object token, bool busy) {
+    if (route is! PopupRoute) return;
+    if (busy) {
+      (_busy[route] ??= <Object>{}).add(token);
+    } else {
+      _busy[route]?.remove(token);
+      if (_busy[route]?.isEmpty == true) _busy.remove(route);
+    }
+  }
+}
+
+/// Reports local asynchronous popup playback, recording or processing to its
+/// owning room. Does not start a billing session itself.
+class BillingIdlePopupWork extends StatefulWidget {
+  const BillingIdlePopupWork(
+      {super.key, required this.busy, required this.child});
+  final bool busy;
+  final Widget child;
+
+  @override
+  State<BillingIdlePopupWork> createState() => _BillingIdlePopupWorkState();
+}
+
+class _BillingIdlePopupWorkState extends State<BillingIdlePopupWork> {
+  Route<dynamic>? _route;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    billingIdleRoutes.setBusy(_route, this, false);
+    _route = ModalRoute.of(context);
+    billingIdleRoutes.setBusy(_route, this, widget.busy);
+  }
+
+  @override
+  void didUpdateWidget(BillingIdlePopupWork oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    billingIdleRoutes.setBusy(_route, this, widget.busy);
+  }
+
+  @override
+  void dispose() {
+    billingIdleRoutes.setBusy(_route, this, false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
 
 mixin BillingIdleMixin<T extends StatefulWidget> on State<T> {
   // ── 화면이 채워야 하는 것 ────────────────────────────────────────
@@ -58,6 +168,28 @@ mixin BillingIdleMixin<T extends StatefulWidget> on State<T> {
   Timer? _idleTimer;
   int _idleSec = 0;
   bool _idlePaused = false;
+  bool _watchingPointer = false;
+
+  bool get ownsBillingForeground =>
+      mounted &&
+      BillingTicker.instance.appInForeground.value &&
+      BillingTicker.instance.ownsBillingMode(billingModeName) &&
+      billingIdleRoutes.ownsForeground(ModalRoute.of(context));
+
+  bool get canResumeBillingFromActivity =>
+      ownsBillingForeground &&
+      isBillingEnabled &&
+      !BillingTicker.instance.freePracticeActive;
+
+  void _onBillingPointer(PointerEvent event) {
+    if (!canResumeBillingFromActivity) return;
+    if (event is PointerDownEvent ||
+        event is PointerSignalEvent ||
+        event is PointerPanZoomStartEvent ||
+        event is PointerMoveEvent) {
+      resetBillingIdle();
+    }
+  }
 
   bool get isBillingIdlePaused => _idlePaused;
 
@@ -75,15 +207,20 @@ mixin BillingIdleMixin<T extends StatefulWidget> on State<T> {
   void resetBillingIdle() {
     _idleSec = 0;
     if (_idlePaused) {
+      if (!canResumeBillingFromActivity) return;
       _idlePaused = false;
       if (mounted) setState(() {});
       if (isBillingEnabled) {
         BillingTicker.instance.resume();
-      // 10분 시계는 이어서 간다 — 여기서 되감으면 잠깐 쉴 때마다 세션이
-      // 처음으로 돌아가 롤오버가 영영 오지 않는다.
+        // 10분 시계는 이어서 간다 — 여기서 되감으면 잠깐 쉴 때마다 세션이
+        // 처음으로 돌아가 롤오버가 영영 오지 않는다.
         BillingTicker.instance
             .logMode(billingModeName, startNewConversation: false);
       }
+    }
+    if (!_watchingPointer) {
+      GestureBinding.instance.pointerRouter.addGlobalRoute(_onBillingPointer);
+      _watchingPointer = true;
     }
     _idleTimer?.cancel();
     _idleTimer =
@@ -92,15 +229,24 @@ mixin BillingIdleMixin<T extends StatefulWidget> on State<T> {
 
   void _billingIdleTick() {
     if (!mounted) return;
-    // 🔒 다른 페이지가 위에 떠 있으면 이 화면은 쉬는 중이다. 그 시간을
-    //   유휴로 세면, 돌아왔을 때 곧바로 정지가 걸린다.
-    if (ModalRoute.of(context)?.isCurrent == false) {
+    final route = ModalRoute.of(context);
+    // A different page owns its own session; a popup belongs to this room.
+    if (!billingIdleRoutes.ownsForeground(route) ||
+        !isBillingEnabled ||
+        !BillingTicker.instance.ownsBillingMode(billingModeName) ||
+        BillingTicker.instance.freePracticeActive ||
+        !BillingTicker.instance.appInForeground.value) {
       _idleSec = 0;
       return;
     }
-    if (_idlePaused) return;
-    if (onBillingIdleTick()) return;
-    if (isBillingBusy) {
+    final busy = isBillingBusy || billingIdleRoutes.popupBusy(route);
+    if (_idlePaused) {
+      // Audio activity can return without a touch (Duo peer speech).
+      if (busy) resetBillingIdle();
+      return;
+    }
+    if (route?.isCurrent != false && onBillingIdleTick()) return;
+    if (busy) {
       _idleSec = 0;
       return;
     }
@@ -111,7 +257,7 @@ mixin BillingIdleMixin<T extends StatefulWidget> on State<T> {
   }
 
   void handleBillingIdlePause() {
-    if (!mounted || _idlePaused) return;
+    if (!mounted || _idlePaused || !isBillingEnabled) return;
     _idlePaused = true;
     _idleSec = 0;
     BillingTicker.instance.pause();
@@ -124,6 +270,12 @@ mixin BillingIdleMixin<T extends StatefulWidget> on State<T> {
     _idleTimer?.cancel();
     _idleTimer = null;
     _idleSec = 0;
+    _idlePaused = false;
+    if (_watchingPointer) {
+      GestureBinding.instance.pointerRouter
+          .removeGlobalRoute(_onBillingPointer);
+      _watchingPointer = false;
+    }
   }
 
   /// 유휴 누적을 0으로만 되돌린다(타이머는 그대로). 롤오버 대기처럼

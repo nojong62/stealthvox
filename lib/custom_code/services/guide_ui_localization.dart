@@ -176,7 +176,7 @@ class GuideUiCopy {
   static const Map<String, Map<String, String>> _copies = {
     'English': {
       'pronunciationHelp':
-          "🎯 Pronunciation Practice\nListen, record and compare for free. Members can request Azure pronunciation assessment; a successful assessment deducts twice the recording duration (e.g. 5 seconds uses 10 seconds). No time is deducted if assessment fails. In the Study Room, tap the assessment icon only beside the dialogue lines you really want assessed.",
+          "🎯 Pronunciation Practice\nIn conversation mode, listening, recording and comparison are free; in the Study Room, normal usage time is charged. Members can request Azure pronunciation assessment; a successful assessment deducts twice the recording duration (e.g. 5 seconds uses 10 seconds). No time is deducted if assessment fails. In the Study Room, tap the assessment icon only beside the dialogue lines you really want assessed.",
       'confirm': 'Confirm',
       'close': 'Close',
       'lobbyTitle': '[ User Guide ]',
@@ -197,7 +197,7 @@ class GuideUiCopy {
     },
     'Korean': {
       'pronunciationHelp':
-          "🎯 발음 연습 (Pronunciation Practice)\n원음 듣기, 녹음 및 두 소리 비교는 무료입니다. 회원이 소리 평가를 요청하여 성공하면 녹음된 소리 길이의 2배만큼 이용시간이 차감됩니다. (예: 5초 녹음 → 10초 차감) 평가 실패 시 차감하지 않습니다. 특히 공부방에서는 꼭 평가받고 싶은 대사 옆의 소리 평가 아이콘만 클릭하세요.",
+          "🎯 발음 연습 (Pronunciation Practice)\n대화모드의 원음 듣기, 녹음 및 두 소리 비교는 무료이고, 공부방에서는 정상 이용시간이 차감됩니다. 회원이 소리 평가를 요청하여 성공하면 녹음된 소리 길이의 2배만큼 이용시간이 차감됩니다. (예: 5초 녹음 → 10초 차감) 평가 실패 시 차감하지 않습니다. 특히 공부방에서는 꼭 평가받고 싶은 대사 옆의 소리 평가 아이콘만 클릭하세요.",
       'confirm': '확인',
       'close': '닫기',
       'lobbyTitle': '[ 사용 설명서 ]',
@@ -338,7 +338,7 @@ class GuideUiCopy {
     },
     'Japanese': {
       'pronunciationHelp':
-          "🎯 発音練習 (Pronunciation Practice)\nお手本を聞く、録音する、聞き比べるのは無料です。会員の発音評価が成功した場合、録音時間の2倍を消費します（5秒の録音で10秒）。評価に失敗した場合は消費しません。学習室では、本当に評価してほしい台詞の横の評価アイコンだけをタップしてください。",
+          "🎯 発音練習 (Pronunciation Practice)\n会話モードでの聞く・録音・聞き比べは無料で、学習室では通常の利用時間を消費します。会員の発音評価が成功した場合、録音時間の2倍を消費します（5秒の録音で10秒）。評価に失敗した場合は消費しません。学習室では、本当に評価してほしい台詞の横の評価アイコンだけをタップしてください。",
       'confirm': '確認',
       'close': '閉じる',
       'lobbyTitle': '[ ユーザーガイド ]',
@@ -359,7 +359,7 @@ class GuideUiCopy {
     },
     'Chinese': {
       'pronunciationHelp':
-          "🎯 发音练习 (Pronunciation Practice)\n听原音、录音和对比两段音频均免费。会员的发音评估成功时扣除录音时长的两倍（例如录音5秒，扣除10秒）。评估失败不扣时长。学习室中，请仅点击确实想要评估的台词旁的评估图标。",
+          "🎯 发音练习 (Pronunciation Practice)\n对话模式下听原音、录音和对比均免费；学习室按正常使用时间扣费。会员的发音评估成功时扣除录音时长的两倍（例如录音5秒，扣除10秒）。评估失败不扣时长。学习室中，请仅点击确实想要评估的台词旁的评估图标。",
       'confirm': '确认',
       'close': '关闭',
       'lobbyTitle': '[ 使用指南 ]',
@@ -380,7 +380,7 @@ class GuideUiCopy {
     },
     'Spanish': {
       'pronunciationHelp':
-          "🎯 Práctica de pronunciación (Pronunciation Practice)\nEscuchar, grabar y comparar es gratuito. Si la evaluación de un miembro tiene éxito, se descuenta el doble de la duración grabada (5 segundos de grabación: 10 segundos). Si falla, no se descuenta tiempo. En la sala de estudio, toca el icono de evaluación solo junto a las frases que realmente quieras evaluar.",
+          "🎯 Práctica de pronunciación (Pronunciation Practice)\nEn el modo conversación, escuchar, grabar y comparar es gratuito; en la sala de estudio se descuenta el tiempo normal. Si la evaluación de un miembro tiene éxito, se descuenta el doble de la duración grabada (5 segundos de grabación: 10 segundos). Si falla, no se descuenta tiempo. En la sala de estudio, toca el icono de evaluación solo junto a las frases que realmente quieras evaluar.",
       'confirm': 'Confirmar',
       'close': 'Cerrar',
       'lobbyTitle': '[ Guía del usuario ]',
@@ -401,7 +401,7 @@ class GuideUiCopy {
     },
     'French': {
       'pronunciationHelp':
-          "🎯 Pratique de prononciation (Pronunciation Practice)\nÉcouter, enregistrer et comparer est gratuit. Si l’évaluation d’un membre réussit, deux fois la durée enregistrée sont décomptées (5 secondes enregistrées : 10 secondes). En cas d’échec, rien n’est décompté. Dans la salle d’étude, touchez uniquement l’icône des répliques que vous souhaitez vraiment évaluer.",
+          "🎯 Pratique de prononciation (Pronunciation Practice)\nEn mode conversation, écouter, enregistrer et comparer est gratuit ; en salle d’étude, le temps normal est décompté. Si l’évaluation d’un membre réussit, deux fois la durée enregistrée sont décomptées (5 secondes enregistrées : 10 secondes). En cas d’échec, rien n’est décompté. Dans la salle d’étude, touchez uniquement l’icône des répliques que vous souhaitez vraiment évaluer.",
       'confirm': 'Confirmer',
       'close': 'Fermer',
       'lobbyTitle': '[ Guide utilisateur ]',
@@ -422,7 +422,7 @@ class GuideUiCopy {
     },
     'German': {
       'pronunciationHelp':
-          "🎯 Aussprache üben (Pronunciation Practice)\nAnhören, Aufnehmen und Vergleichen sind kostenlos. Bei erfolgreicher Bewertung eines Mitglieds wird die doppelte Aufnahmedauer abgezogen (5 Sekunden Aufnahme: 10 Sekunden). Bei einem Fehler wird nichts abgezogen. Im Lernraum nur das Bewertungssymbol neben den Sätzen antippen, die wirklich bewertet werden sollen.",
+          "🎯 Aussprache üben (Pronunciation Practice)\nIm Gesprächsmodus sind Anhören, Aufnehmen und Vergleichen kostenlos; im Lernraum wird die normale Nutzungszeit berechnet. Bei erfolgreicher Bewertung eines Mitglieds wird die doppelte Aufnahmedauer abgezogen (5 Sekunden Aufnahme: 10 Sekunden). Bei einem Fehler wird nichts abgezogen. Im Lernraum nur das Bewertungssymbol neben den Sätzen antippen, die wirklich bewertet werden sollen.",
       'confirm': 'Bestätigen',
       'close': 'Schließen',
       'lobbyTitle': '[ Benutzerhandbuch ]',
@@ -443,7 +443,7 @@ class GuideUiCopy {
     },
     'Hindi': {
       'pronunciationHelp':
-          "🎯 उच्चारण अभ्यास (Pronunciation Practice)\nमूल आवाज़ सुनना, रिकॉर्ड करना और तुलना करना मुफ़्त है। सदस्य का मूल्यांकन सफल होने पर रिकॉर्डिंग की अवधि का दोगुना समय कटता है (5 सेकंड की रिकॉर्डिंग पर 10 सेकंड)। विफलता पर कोई समय नहीं कटता। अध्ययन कक्ष में केवल उन वाक्यों के पास का मूल्यांकन आइकन दबाएँ जिनका मूल्यांकन सच में चाहते हैं।",
+          "🎯 उच्चारण अभ्यास (Pronunciation Practice)\nबातचीत मोड में सुनना, रिकॉर्ड करना और तुलना करना मुफ़्त है; अध्ययन कक्ष में सामान्य उपयोग समय कटता है। सदस्य का मूल्यांकन सफल होने पर रिकॉर्डिंग की अवधि का दोगुना समय कटता है (5 सेकंड की रिकॉर्डिंग पर 10 सेकंड)। विफलता पर कोई समय नहीं कटता। अध्ययन कक्ष में केवल उन वाक्यों के पास का मूल्यांकन आइकन दबाएँ जिनका मूल्यांकन सच में चाहते हैं।",
       'confirm': 'पुष्टि करें',
       'close': 'बंद करें',
       'lobbyTitle': '[ उपयोगकर्ता गाइड ]',
@@ -464,7 +464,7 @@ class GuideUiCopy {
     },
     'Russian': {
       'pronunciationHelp':
-          "🎯 Тренировка произношения (Pronunciation Practice)\nПрослушивание, запись и сравнение бесплатны. При успешной оценке участника списывается двойная длительность записи (5 секунд записи — 10 секунд). При ошибке время не списывается. В учебной комнате нажимайте значок оценки только у тех реплик, которые действительно хотите оценить.",
+          "🎯 Тренировка произношения (Pronunciation Practice)\nВ режиме разговора прослушивание, запись и сравнение бесплатны; в учебной комнате списывается обычное время. При успешной оценке участника списывается двойная длительность записи (5 секунд записи — 10 секунд). При ошибке время не списывается. В учебной комнате нажимайте значок оценки только у тех реплик, которые действительно хотите оценить.",
       'confirm': 'Подтвердить',
       'close': 'Закрыть',
       'lobbyTitle': '[ Руководство ]',
@@ -485,7 +485,7 @@ class GuideUiCopy {
     },
     'Portuguese': {
       'pronunciationHelp':
-          "🎯 Prática de pronúncia (Pronunciation Practice)\nOuvir, gravar e comparar é gratuito. Se a avaliação do membro for bem-sucedida, desconta-se o dobro do tempo gravado (5 segundos de gravação: 10 segundos). Se falhar, não se desconta tempo. Na sala de estudo, toque no ícone de avaliação apenas ao lado das falas que realmente deseja avaliar.",
+          "🎯 Prática de pronúncia (Pronunciation Practice)\nNo modo de conversa, ouvir, gravar e comparar é gratuito; na sala de estudo, desconta-se o tempo normal. Se a avaliação do membro for bem-sucedida, desconta-se o dobro do tempo gravado (5 segundos de gravação: 10 segundos). Se falhar, não se desconta tempo. Na sala de estudo, toque no ícone de avaliação apenas ao lado das falas que realmente deseja avaliar.",
       'confirm': 'Confirmar',
       'close': 'Fechar',
       'lobbyTitle': '[ Guia do usuário ]',
@@ -506,7 +506,7 @@ class GuideUiCopy {
     },
     'Italian': {
       'pronunciationHelp':
-          "🎯 Pratica di pronuncia (Pronunciation Practice)\nAscoltare, registrare e confrontare è gratuito. Se la valutazione del membro riesce, si scala il doppio della durata registrata (5 secondi di registrazione: 10 secondi). Se non riesce, non si scala alcun tempo. Nella sala studio tocca l’icona solo accanto alle battute che desideri davvero valutare.",
+          "🎯 Pratica di pronuncia (Pronunciation Practice)\nIn modalità conversazione, ascoltare, registrare e confrontare è gratuito; nella sala studio si scala il tempo normale. Se la valutazione del membro riesce, si scala il doppio della durata registrata (5 secondi di registrazione: 10 secondi). Se non riesce, non si scala alcun tempo. Nella sala studio tocca l’icona solo accanto alle battute che desideri davvero valutare.",
       'confirm': 'Conferma',
       'close': 'Chiudi',
       'lobbyTitle': '[ Guida utente ]',
@@ -527,7 +527,7 @@ class GuideUiCopy {
     },
     'Dutch': {
       'pronunciationHelp':
-          "🎯 Uitspraak oefenen (Pronunciation Practice)\nLuisteren, opnemen en vergelijken is gratis. Bij een geslaagde beoordeling van een lid wordt tweemaal de opnameduur afgeschreven (5 seconden opname: 10 seconden). Bij een mislukking wordt niets afgeschreven. Tik in de studieruimte alleen op het beoordelingspictogram bij zinnen die je echt wilt laten beoordelen.",
+          "🎯 Uitspraak oefenen (Pronunciation Practice)\nIn de gespreksmodus is luisteren, opnemen en vergelijken gratis; in de studieruimte wordt de normale gebruikstijd afgeschreven. Bij een geslaagde beoordeling van een lid wordt tweemaal de opnameduur afgeschreven (5 seconden opname: 10 seconden). Bij een mislukking wordt niets afgeschreven. Tik in de studieruimte alleen op het beoordelingspictogram bij zinnen die je echt wilt laten beoordelen.",
       'confirm': 'Bevestigen',
       'close': 'Sluiten',
       'lobbyTitle': '[ Gebruikershandleiding ]',

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:stealth_vox/app_state.dart';
 import 'package:stealth_vox/custom_code/actions/billing_ticker.dart';
@@ -193,6 +194,67 @@ void main() {
     expect(ticker.isPaused, false);
   });
 
+  scenario('study assessment restores billing on foreground return', (tester) async {
+    ticker.appInForeground.value = true;
+    t.script.add(('startBillingSession', st(extra: {'resumeToken': 'tok'})));
+    await enterRoom(tester, 'history');
+    t.script.add(('pauseBillingSession', st(status: 'paused', bal: 600, reserved: 0)));
+    final opened = ticker.beginFreePractice();
+    await settle(tester);
+    expect(await opened, true);
+    ticker.didChangeAppLifecycleState(AppLifecycleState.paused);
+    ticker.applyPronunciationBalance(590);
+    ticker.endFreePractice(resumePrevious: true);
+    await settle(tester);
+    expect(ticker.isPaused, true);
+    expect(t.calls.last, 'pauseBillingSession');
+    t.script.add(('resumeBillingSession', st(bal: 530)));
+    ticker.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await settle(tester);
+    expect(t.calls.last, 'resumeBillingSession');
+    expect(ticker.isPaused, false);
+  });
+
+  scenario('exact zero after assessment ends study, never resumes', (tester) async {
+    ticker.appInForeground.value = true;
+    t.script.add(('startBillingSession', st(extra: {'resumeToken': 'tok'})));
+    await enterRoom(tester, 'history');
+    t.script.add(('pauseBillingSession', st(status: 'paused', bal: 10, reserved: 0)));
+    final opened = ticker.beginFreePractice();
+    await settle(tester);
+    expect(await opened, true);
+    ticker.applyPronunciationBalance(0);
+    expect(ticker.pronunciationStudyExhausted, true);
+    t.script.add(('endBillingSession', st(status: 'ended', bal: 0, reserved: 0, endReason: 'normal')));
+    ticker.finishPronunciationStudyExhaustion();
+    ticker.endFreePractice(resumePrevious: true);
+    await settle(tester);
+    expect(ticker.balanceExhausted.value, true);
+    expect(ticker.isPaused, true);
+    expect(t.calls.last, 'endBillingSession');
+    expect(t.calls.contains('resumeBillingSession'), false);
+  });
+
+  scenario('deferred assessment restoration is discarded on room end', (tester) async {
+    ticker.appInForeground.value = true;
+    t.script.add(('startBillingSession', st(extra: {'resumeToken': 'tok'})));
+    await enterRoom(tester, 'history');
+    t.script.add(('pauseBillingSession', st(status: 'paused', bal: 600, reserved: 0)));
+    final opened = ticker.beginFreePractice();
+    await settle(tester);
+    expect(await opened, true);
+    ticker.didChangeAppLifecycleState(AppLifecycleState.paused);
+    ticker.endFreePractice(resumePrevious: true);
+    t.script.add(('endBillingSession', st(status: 'ended', endReason: 'normal')));
+    final ended = ticker.endSession();
+    await settle(tester);
+    await ended;
+    ticker.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await settle(tester);
+    expect(ticker.isPaused, true);
+    expect(t.calls.contains('resumeBillingSession'), false);
+  });
+
   scenario('the display eases down with the clock and is corrected by the heartbeat', (tester) async {
     t.script.add(('startBillingSession', st(extra: {'resumeToken': 'tok'})));
     await enterRoom(tester, 'circle_talk');
@@ -260,6 +322,20 @@ void main() {
     ticker.logMode('circle_talk', startNewConversation: false); // BillingIdleMixin이 같이 부른다
     await settle(tester);
     expect(t.calls, ['startBillingSession', 'pauseBillingSession', 'resumeBillingSession']);
+  });
+
+  scenario('Duo room document refresh preserves intentional idle pause', (tester) async {
+    t.script.add(('startBillingSession', st(extra: {'resumeToken': 'tok', 'share': 'own'})));
+    await enterRoom(tester, 'duo');
+    t.script.add(('pauseBillingSession', st(status: 'paused', bal: 580, reserved: 0, extra: {'share': 'own'})));
+    ticker.pause();
+    await settle(tester);
+    t.script.add(('refreshBillingSession', st(status: 'paused', bal: 580, reserved: 0, extra: {'share': 'own'})));
+    ticker.duoSync('room_changed', preservePause: true);
+    await settle(tester);
+    expect(ticker.isPaused, true);
+    expect(ticker.billingState.value, 0);
+    expect(t.calls, ['startBillingSession', 'pauseBillingSession', 'refreshBillingSession']);
   });
 
   scenario('endSession ends the server session once; without a server session it only pauses', (tester) async {

@@ -11,6 +11,7 @@ import '/backend/schema/structs/index.dart';
 import '/auth/base_auth_user_provider.dart';
 
 import '/main.dart';
+import '/custom_code/actions/billing_idle_mixin.dart';
 import '/flutter_flow/flutter_flow_theme.dart';
 import '/flutter_flow/lat_lng.dart';
 import '/flutter_flow/place.dart';
@@ -99,6 +100,7 @@ GoRouter createRouter(AppStateNotifier appStateNotifier) => GoRouter(
       debugLogDiagnostics: true,
       refreshListenable: appStateNotifier,
       navigatorKey: appNavigatorKey,
+      observers: [billingIdleRoutes],
       errorBuilder: (context, state) =>
           appStateNotifier.loggedIn ? LobbyWidget() : IntroWidget(),
       routes: [

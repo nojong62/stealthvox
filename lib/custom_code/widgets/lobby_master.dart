@@ -448,6 +448,9 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           backgroundColor: Colors.white,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
+          constraints: const BoxConstraints(maxWidth: 600),
+          contentPadding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
@@ -467,8 +470,11 @@ class _LobbyMasterState extends State<LobbyMaster> with WidgetsBindingObserver {
               ),
             ],
           ),
-          content: SingleChildScrollView(
-            child: SvGuideList(guideCopy.sections('lobbyBody')),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              child: SvGuideList(guideCopy.sections('lobbyBody')),
+            ),
           ),
           actions: [
             TextButton(

@@ -302,6 +302,73 @@ void main() {
     });
   });
 
+  test('failed pause remains potentially billed and retries without heartbeat', () {
+    fakeAsync((async) {
+      final r = rig(async);
+      begin(async, r);
+      r.t.script.add(('pauseBillingSession', down()));
+      r.engine.pause();
+      async.flushMicrotasks();
+      expect(r.engine.serverPauseConfirmed, false);
+      expect(r.engine.serverMayBeCharging, true);
+      r.t.script.add(('pauseBillingSession', st(status: 'paused', bal: 595, reserved: 0, now: 45000)));
+      async.elapse(const Duration(seconds: 5));
+      async.flushMicrotasks();
+      expect(r.engine.serverPauseConfirmed, true);
+      expect(r.engine.serverMayBeCharging, false);
+      expect(r.t.calls, ['startBillingSession', 'pauseBillingSession', 'pauseBillingSession']);
+      r.engine.dispose();
+    });
+  });
+
+  test('resume after failed pause explicitly syncs and restarts heartbeat', () {
+    fakeAsync((async) {
+      final r = rig(async);
+      begin(async, r);
+      r.t.script.add(('pauseBillingSession', down()));
+      r.engine.pause();
+      async.flushMicrotasks();
+      r.t.script.add(('resumeBillingSession', st(now: 42000)));
+      r.engine.resume();
+      async.flushMicrotasks();
+      expect(r.engine.phase, BillingEnginePhase.active);
+      expect(r.t.calls.last, 'resumeBillingSession');
+      r.t.script.add(('billingHeartbeat', st(now: 72000)));
+      async.elapse(const Duration(seconds: 30));
+      async.flushMicrotasks();
+      expect(r.t.calls.last, 'billingHeartbeat');
+      r.engine.dispose();
+    });
+  });
+
+  test('resume failure then recovery paused response resumes again and restores heartbeat', () {
+    fakeAsync((async) {
+      final r = rig(async);
+      begin(async, r);
+      r.t.script.add(('pauseBillingSession', st(status: 'paused', bal: 590, reserved: 0)));
+      r.engine.pause();
+      async.flushMicrotasks();
+      r.t.script.add(('resumeBillingSession', down()));
+      r.engine.resume();
+      async.flushMicrotasks();
+      expect(r.engine.phase, BillingEnginePhase.offline);
+      r.t.script.addAll([
+        ('billingHeartbeat', st(status: 'paused', bal: 590, reserved: 0, now: 45000)),
+        ('resumeBillingSession', st(bal: 530, reserved: 60, now: 45000)),
+      ]);
+      async.elapse(const Duration(seconds: 5));
+      async.flushMicrotasks();
+      expect(r.engine.phase, BillingEnginePhase.active);
+      expect(r.t.calls.last, 'resumeBillingSession');
+      expect(r.engine.serverMayBeCharging, true);
+      r.t.script.add(('billingHeartbeat', st(bal: 500, reserved: 60, now: 75000)));
+      async.elapse(const Duration(seconds: 30));
+      async.flushMicrotasks();
+      expect(r.t.calls.last, 'billingHeartbeat');
+      r.engine.dispose();
+    });
+  });
+
   test('resume answered with an ended session silently starts a new one', () {
     fakeAsync((async) {
       final r = rig(async);

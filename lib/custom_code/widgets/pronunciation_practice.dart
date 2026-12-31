@@ -15,6 +15,7 @@ import '../services/practice_volume.dart';
 import '../services/practice_ui_copy.dart';
 import '../services/english_phoneme_guide.dart';
 import '../actions/billing_ticker.dart';
+import '../actions/billing_idle_mixin.dart';
 
 class PracticeTarget {
   const PracticeTarget(this.text, this.load,
@@ -144,38 +145,53 @@ bool _isPracticeMember() {
   }
 }
 
-/// Reflects one-shot assessment activity without starting the normal timer.
+/// Free practice reflects assessment only; Study Room reflects its existing timer.
 class PracticeBillingDot extends StatelessWidget {
   const PracticeBillingDot({
     super.key,
     required this.assessing,
     this.lightSurface = false,
+    this.study = false,
   });
 
-  final bool assessing, lightSurface;
+  final bool assessing, lightSurface, study;
 
   @override
   Widget build(BuildContext context) {
     Localizations.maybeLocaleOf(context);
-    return Tooltip(
-      message: practiceUi(context, assessing ? 'processing' : 'free'),
-      child: !assessing && lightSurface
-          ? Container(
-              key: const ValueKey('practice-billing-off'),
-              width: 14,
-              height: 14,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: Colors.transparent,
-                border: Border.all(color: const Color(0xFF34D399), width: 2),
-              ),
-            )
-          : CustomPaint(
-              size: const Size(14, 14),
-              painter: BillingDotPainter(assessing ? 2 : 0),
-            ),
-    );
+    if (study && !assessing) {
+      return ValueListenableBuilder<int>(
+        valueListenable: BillingTicker.instance.billingState,
+        builder: (context, state, _) => _dot(context, state == 2),
+      );
+    }
+    return _dot(context, assessing);
   }
+
+  Widget _dot(BuildContext context, bool active) => Tooltip(
+        message: practiceUi(
+            context,
+            assessing
+                ? 'processing'
+                : study
+                    ? 'studyBilling'
+                    : 'free'),
+        child: !active && lightSurface
+            ? Container(
+                key: const ValueKey('practice-billing-off'),
+                width: 14,
+                height: 14,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.transparent,
+                  border: Border.all(color: const Color(0xFF34D399), width: 2),
+                ),
+              )
+            : CustomPaint(
+                size: const Size(14, 14),
+                painter: BillingDotPainter(active ? 2 : 0),
+              ),
+      );
 }
 
 class _PronunciationListState extends State<PronunciationList> {
@@ -330,11 +346,18 @@ class _PronunciationListState extends State<PronunciationList> {
                             side: const BorderSide(color: Sv.line)),
                         child: ListTile(
                           leading: SizedBox(
-                              width: 28,
+                            width: 40,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
                               child: Text('${i + 1}',
+                                  maxLines: 1,
+                                  softWrap: false,
                                   style: const TextStyle(
                                       color: Sv.muted,
-                                      fontWeight: FontWeight.w600))),
+                                      fontWeight: FontWeight.w600)),
+                            ),
+                          ),
                           title: Text(target.text,
                               style: const TextStyle(
                                   color: Sv.ink, fontWeight: FontWeight.w700)),
@@ -419,12 +442,17 @@ class PracticeScoreBreakdown extends StatelessWidget {
 /// Exact sound-level results returned by Azure, not inferred corrections.
 class PracticePhonemeBreakdown extends StatelessWidget {
   const PracticePhonemeBreakdown(
-      {super.key, required this.scores, this.locale = "en-US"});
+      {super.key,
+      required this.scores,
+      this.locale = "en-US",
+      this.study = false,
+      this.allowGuides = true});
   final Map<String, dynamic> scores;
   final String locale;
+  final bool study, allowGuides;
 
   EnglishPhonemeGuide? _guide(Map ph) =>
-      locale == "en-US" && ph["phoneme"] is String
+      allowGuides && locale == "en-US" && ph["phoneme"] is String
           ? englishPhonemeGuide(ph["phoneme"] as String)
           : null;
 
@@ -498,6 +526,7 @@ class PracticePhonemeBreakdown extends StatelessWidget {
                         label: _soundLabel(context, row.phonemes[i], i),
                         score: row.phonemes[i]['accuracy'] as num,
                         guide: _guide(row.phonemes[i]),
+                        study: study,
                         candidate: row.phonemes[i]['candidatePhoneme'] is String
                             ? row.phonemes[i]['candidatePhoneme'] as String
                             : null,
@@ -514,7 +543,12 @@ class PracticePhonemeBreakdown extends StatelessWidget {
 
 class _SoundScore extends StatelessWidget {
   const _SoundScore(
-      {required this.label, required this.score, this.candidate, this.guide});
+      {required this.label,
+      required this.score,
+      this.candidate,
+      this.guide,
+      required this.study});
+  final bool study;
   final String label;
   final num score;
   final String? candidate;
@@ -528,7 +562,7 @@ class _SoundScore extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
           onTap: guide == null
               ? null
-              : () => showEnglishSoundGuide(context, guide!),
+              : () => showEnglishSoundGuide(context, guide!, study: study),
           child: Ink(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
             decoration: BoxDecoration(
@@ -568,7 +602,8 @@ class _SoundScore extends StatelessWidget {
 }
 
 Future<void> showEnglishSoundGuide(
-    BuildContext context, EnglishPhonemeGuide guide) async {
+    BuildContext context, EnglishPhonemeGuide guide,
+    {bool study = false}) async {
   await showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -605,7 +640,8 @@ Future<void> showEnglishSoundGuide(
                       : const Icon(Icons.chevron_right),
                   onTap: example.assetId == null
                       ? null
-                      : () => _openEnglishSoundDrill(ctx, example),
+                      : () =>
+                          _openEnglishSoundDrill(ctx, example, study: study),
                 ),
             ]),
       ),
@@ -619,25 +655,30 @@ Future<void> showEnglishSoundGuide(
 }
 
 Future<void> _openEnglishSoundDrill(
-    BuildContext context, EnglishSoundExample example) async {
+    BuildContext context, EnglishSoundExample example,
+    {bool study = false}) async {
   final id = example.assetId;
   if (id == null) return;
   final ticker = BillingTicker.instance;
   try {
-    final paused = await ticker.beginFreePractice();
-    if (!context.mounted) return;
-    if (!paused) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(practiceUi(context, 'pauseError'))));
-      return;
+    if (!study) {
+      final paused = await ticker.beginFreePractice();
+      if (!context.mounted) return;
+      if (!paused) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(practiceUi(context, 'pauseError'))));
+        return;
+      }
     }
-    await showPractice(context, [
-      PracticeTarget(example.text, () => _asset(id, 'pronunciation'),
-          allowAssessment: false)
-    ]);
+    await showPractice(
+        context,
+        [
+          PracticeTarget(example.text, () => _asset(id, 'pronunciation'),
+              allowAssessment: false)
+        ],
+        study: study);
   } finally {
-    // The parent practice popup owns any original study billing restoration.
-    ticker.endFreePractice();
+    if (!study) ticker.endFreePractice();
   }
 }
 
@@ -897,7 +938,26 @@ class _SheetState extends State<_Sheet> {
       evaluating = true;
       message = '';
     });
+    final ticker = BillingTicker.instance;
+    var assessmentHold = false;
+    void releaseAssessmentHold() {
+      if (!assessmentHold) return;
+      assessmentHold = false;
+      ticker.endFreePractice(resumePrevious: mounted);
+    }
+
     try {
+      // Ordinary Study Room time is billed normally. During the actual
+      // assessment request only the server's existing 2x debit applies.
+      if (widget.study) {
+        assessmentHold = true;
+        final paused = await ticker.beginFreePractice();
+        if (!mounted || id != token) return;
+        if (!paused) {
+          done(id, 'pauseError');
+          return;
+        }
+      }
       final result = await FirebaseFunctions.instanceFor(
               region: 'asia-northeast3')
           .httpsCallable('pronunciationScore',
@@ -923,10 +983,21 @@ class _SheetState extends State<_Sheet> {
         BillingTicker.instance.applyPronunciationBalance(remaining.toInt());
       }
       evaluationResult = data;
-      // The one-shot assessment has settled; the result dialog is free.
+      final exhausted = widget.study && ticker.pronunciationStudyExhausted;
+      // A successful, already-paid result remains viewable even at zero.
+      // No new study operation can run during that result.
+      if (!exhausted) releaseAssessmentHold();
       evaluating = false;
       done(id, '');
-      await showAssessment();
+      if (exhausted) {
+        try {
+          await showAssessment();
+        } finally {
+          ticker.finishPronunciationStudyExhaustion();
+        }
+      } else {
+        await showAssessment();
+      }
     } on FirebaseFunctionsException catch (e) {
       final details = e.details;
       final priorCharge = details is Map ? details['chargedSeconds'] : null;
@@ -950,6 +1021,7 @@ class _SheetState extends State<_Sheet> {
     } catch (_) {
       done(id, 'failed');
     } finally {
+      releaseAssessmentHold();
       if (mounted) setState(() => evaluating = false);
     }
   }
@@ -1027,7 +1099,12 @@ class _SheetState extends State<_Sheet> {
                 ]),
               ),
           ]),
-          PracticePhonemeBreakdown(scores: data, locale: target?.locale ?? ""),
+          PracticePhonemeBreakdown(
+              scores: data,
+              locale: target?.locale ?? "",
+              study: widget.study,
+              allowGuides: !widget.study ||
+                  !BillingTicker.instance.pronunciationStudyExhausted),
         ]);
   }
 
@@ -1200,141 +1277,148 @@ class _SheetState extends State<_Sheet> {
   @override
   Widget build(BuildContext context) {
     appUiCodeOf(context);
-    return PopScope<void>(
-        canPop: !evaluating,
-        onPopInvokedWithResult: (didPop, result) {
-          if (didPop) release();
-        },
-        child: SafeArea(
-            top: false,
-            child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
-                children: [
-                  Center(
-                      child: Container(
-                          width: 36,
-                          height: 4,
-                          decoration: BoxDecoration(
-                              color: Sv.line,
-                              borderRadius: BorderRadius.circular(4)))),
-                  const SizedBox(height: 4),
-                  Row(children: [
-                    Expanded(
-                        child: Text(t('title'),
-                            style: const TextStyle(
-                                color: _ink,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -.4))),
-                    PracticeBillingDot(
-                      assessing: evaluating,
-                      lightSurface: true,
-                    ),
-                    CloseButton(
-                        color: _muted,
-                        onPressed: evaluating
-                            ? null
-                            : () {
-                                cancel();
-                                Navigator.pop(context);
-                              }),
-                  ]),
-                  if (widget.study && widget.targets.length != 1)
-                    DropdownButton<PracticeTarget>(
-                        isExpanded: true,
-                        value: target,
-                        hint: Text(
-                            widget.targets.isEmpty ? t('empty') : t('pick')),
-                        items: widget.targets
-                            .map((item) => DropdownMenuItem(
-                                value: item,
-                                child: Text(item.text,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis)))
-                            .toList(),
-                        onTap: cancel,
-                        onChanged: evaluating
-                            ? null
-                            : (item) {
-                                cancel();
-                                setState(() {
-                                  if (item != target) {
-                                    take = null;
-                                    evaluationRequestId = null;
-                                    evaluationResult = null;
-                                  }
-                                  target = item;
-                                });
-                              }),
-                  if (target != null) ...[
-                    const SizedBox(height: 4),
-                    Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: Sv.card(),
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                                width: 23,
-                                height: 3,
-                                decoration: BoxDecoration(
-                                    color: _teal,
-                                    borderRadius: BorderRadius.circular(3))),
-                            const SizedBox(height: 10),
-                            Text(target!.text,
-                                style: TextStyle(
-                                    color: Sv.ink,
-                                    fontSize:
-                                        target!.text.contains(' ') ? 24 : 32,
-                                    height: 1.45,
+    return BillingIdlePopupWork(
+        busy: widget.study && (busy || recording || evaluating),
+        child: PopScope<void>(
+            canPop: !evaluating,
+            onPopInvokedWithResult: (didPop, result) {
+              if (didPop) release();
+            },
+            child: SafeArea(
+                top: false,
+                child: ListView(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+                    children: [
+                      Center(
+                          child: Container(
+                              width: 36,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                  color: Sv.line,
+                                  borderRadius: BorderRadius.circular(4)))),
+                      const SizedBox(height: 4),
+                      Row(children: [
+                        Expanded(
+                            child: Text(t('title'),
+                                style: const TextStyle(
+                                    color: _ink,
+                                    fontSize: 20,
                                     fontWeight: FontWeight.w700,
-                                    letterSpacing: -.35)),
-                            if (target!.isLetter ||
-                                (target!.reading != null &&
-                                    appUiLanguageCode() == 'ko'))
-                              Padding(
-                                  padding: const EdgeInsets.only(top: 6),
-                                  child: Text(
-                                      target!.isLetter
-                                          ? t('letter')
-                                          : target!.reading!,
-                                      style: const TextStyle(
-                                          color: Sv.muted, fontSize: 13))),
-                          ]),
-                    ),
-                    const SizedBox(height: 14),
-                    controls(),
-                    if (busy && !recording && !evaluating)
-                      TextButton(
-                          onPressed: cancel,
-                          child: Text(t('cancel'),
-                              style: const TextStyle(
-                                  color: _green, fontSize: 13))),
-                    if (message.isNotEmpty && !busy)
-                      Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                              message.startsWith('charged:')
-                                  ? t('charged').replaceAll(
-                                      '{n}', message.split(':').last)
-                                  : t(message),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                  color: _muted, fontSize: 13))),
-                    const SizedBox(height: 14),
-                    const Divider(color: _line, height: 1),
-                    const SizedBox(height: 10),
-                    Text(
-                        t(target?.allowAssessment == false
-                            ? 'free'
-                            : target?.locale.isEmpty == true
-                                ? 'unsupportedAssessment'
-                                : 'notice'),
-                        textAlign: TextAlign.start,
-                        style: const TextStyle(
-                            color: _muted, fontSize: 12, height: 1.42)),
-                  ],
-                ])));
+                                    letterSpacing: -.4))),
+                        PracticeBillingDot(
+                          assessing: evaluating,
+                          lightSurface: true,
+                          study: widget.study,
+                        ),
+                        CloseButton(
+                            color: _muted,
+                            onPressed: evaluating
+                                ? null
+                                : () {
+                                    cancel();
+                                    Navigator.pop(context);
+                                  }),
+                      ]),
+                      if (widget.study && widget.targets.length != 1)
+                        DropdownButton<PracticeTarget>(
+                            isExpanded: true,
+                            value: target,
+                            hint: Text(widget.targets.isEmpty
+                                ? t('empty')
+                                : t('pick')),
+                            items: widget.targets
+                                .map((item) => DropdownMenuItem(
+                                    value: item,
+                                    child: Text(item.text,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis)))
+                                .toList(),
+                            onTap: cancel,
+                            onChanged: evaluating
+                                ? null
+                                : (item) {
+                                    cancel();
+                                    setState(() {
+                                      if (item != target) {
+                                        take = null;
+                                        evaluationRequestId = null;
+                                        evaluationResult = null;
+                                      }
+                                      target = item;
+                                    });
+                                  }),
+                      if (target != null) ...[
+                        const SizedBox(height: 4),
+                        Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: Sv.card(),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                    width: 23,
+                                    height: 3,
+                                    decoration: BoxDecoration(
+                                        color: _teal,
+                                        borderRadius:
+                                            BorderRadius.circular(3))),
+                                const SizedBox(height: 10),
+                                Text(target!.text,
+                                    style: TextStyle(
+                                        color: Sv.ink,
+                                        fontSize: target!.text.contains(' ')
+                                            ? 24
+                                            : 32,
+                                        height: 1.45,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -.35)),
+                                if (target!.isLetter ||
+                                    (target!.reading != null &&
+                                        appUiLanguageCode() == 'ko'))
+                                  Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Text(
+                                          target!.isLetter
+                                              ? t('letter')
+                                              : target!.reading!,
+                                          style: const TextStyle(
+                                              color: Sv.muted, fontSize: 13))),
+                              ]),
+                        ),
+                        const SizedBox(height: 14),
+                        controls(),
+                        if (busy && !recording && !evaluating)
+                          TextButton(
+                              onPressed: cancel,
+                              child: Text(t('cancel'),
+                                  style: const TextStyle(
+                                      color: _green, fontSize: 13))),
+                        if (message.isNotEmpty && !busy)
+                          Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(
+                                  message.startsWith('charged:')
+                                      ? t('charged').replaceAll(
+                                          '{n}', message.split(':').last)
+                                      : t(message),
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                      color: _muted, fontSize: 13))),
+                        const SizedBox(height: 14),
+                        const Divider(color: _line, height: 1),
+                        const SizedBox(height: 10),
+                        Text(
+                            (widget.study ? '${t('studyBilling')}\n' : '') +
+                                (target?.allowAssessment == false
+                                    ? (widget.study ? '' : t('free'))
+                                    : t(target?.locale.isEmpty == true
+                                        ? 'unsupportedAssessment'
+                                        : 'notice')),
+                            textAlign: TextAlign.start,
+                            style: const TextStyle(
+                                color: _muted, fontSize: 12, height: 1.42)),
+                      ],
+                    ]))));
   }
 }

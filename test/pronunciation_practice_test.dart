@@ -272,6 +272,83 @@ void main() {
     await check(false, null, lightSurface: true);
   });
 
+  testWidgets('study dot follows actual room billing; free dot stays off',
+      (tester) async {
+    final ticker = BillingTicker.instance;
+    final original = ticker.billingState.value;
+    addTearDown(() => ticker.billingState.value = original);
+    ticker.billingState.value = 2;
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+          body: Column(children: [
+        PracticeBillingDot(
+            key: ValueKey('study'),
+            assessing: false,
+            lightSurface: true,
+            study: true),
+        PracticeBillingDot(
+            key: ValueKey('free'), assessing: false, lightSurface: true),
+      ])),
+    ));
+    final study = find.byKey(const ValueKey('study'));
+    final free = find.byKey(const ValueKey('free'));
+    final studyPaint =
+        find.descendant(of: study, matching: find.byType(CustomPaint));
+    final freeOff = find.descendant(
+        of: free, matching: find.byKey(const ValueKey('practice-billing-off')));
+    expect(
+        (tester.widget<CustomPaint>(studyPaint).painter as BillingDotPainter)
+            .state,
+        2);
+    expect(freeOff, findsOneWidget);
+    ticker.billingState.value = 0;
+    await tester.pump();
+    expect(studyPaint, findsNothing);
+    expect(freeOff, findsOneWidget);
+  });
+
+  test('study pronunciation retains billing and pauses only during assessment',
+      () {
+    final history = File('lib/custom_code/widgets/chat_history_master.dart')
+        .readAsStringSync();
+    final entry = history
+        .split('Future<void> _openVoicePractice(')
+        .last
+        .split('Widget _buildTopBar()')
+        .first;
+    expect(entry, contains('_resumeHistoryFromUserAction()'));
+    expect(entry, contains('_guardPaidStudy()'));
+    expect(entry, isNot(contains('beginFreePractice')));
+    final practice = File('lib/custom_code/widgets/pronunciation_practice.dart')
+        .readAsStringSync();
+    final evaluation = practice
+        .split('Future<void> evaluate()')
+        .last
+        .split('static const _navy')
+        .first;
+    expect(evaluation, contains('if (widget.study)'));
+    expect(evaluation, contains('await ticker.beginFreePractice()'));
+    expect(evaluation,
+        contains('ticker.endFreePractice(resumePrevious: mounted)'));
+    expect(evaluation, contains("'billingVersion': 2"));
+    for (final code in [
+      'en',
+      'ko',
+      'ja',
+      'zh',
+      'es',
+      'fr',
+      'de',
+      'hi',
+      'ru',
+      'pt',
+      'it',
+      'nl'
+    ]) {
+      expect(practiceUiForLocale(code, 'studyBilling'), isNot('studyBilling'));
+    }
+  });
+
   test('menu enters practice outside billed modes and study offers selection',
       () {
     String source(String name) =>

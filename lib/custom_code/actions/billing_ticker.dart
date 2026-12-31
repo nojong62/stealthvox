@@ -290,13 +290,14 @@ class BillingTicker with WidgetsBindingObserver {
   /// [_onTick]의 차감 조건과 **같은 식**을 쓴다. 표시등이 따로 판단하면
   /// 갈린다 — 예전에는 `!_paused`만 봐서, 잔여시간이 0이거나 아직 로딩되지
   /// 않아 한 푼도 안 나가는 동안에도 초록불이 켜져 있었다.
-  bool get _isActuallyBilling =>
-      !_paused &&
-      !freePracticeActive &&
-      !_billingSuppressed &&
-      FFAppState().remainingTimeLoaded &&
-      !FFAppState().hasConfirmedZeroTime &&
-      !(_serverModeActive && _engine?.phase == BillingEnginePhase.offline);
+  bool get _isActuallyBilling {
+    if (_billingSuppressed || !FFAppState().remainingTimeLoaded) return false;
+    if (_serverModeActive) {
+      // A failed/uncertain pause can still consume its existing lease.
+      return _engine?.serverMayBeCharging == true;
+    }
+    return !_paused && !freePracticeActive && !FFAppState().hasConfirmedZeroTime;
+  }
 
   /// 지금이 **의도된 무료 구간**인가(Duo 게스트).
   ///
@@ -464,15 +465,33 @@ class BillingTicker with WidgetsBindingObserver {
   bool _freePracticeWasRunning = false;
   String _freePracticePreviousMode = '';
   DateTime? _freePracticePreviousStart;
+  String? _freePracticePreviousHistory;
+  String? _freePracticePreviousRoom;
+  String? _freePracticePreviousUid;
+  bool _freePracticeRestorePending = false;
+
+  bool get _sameFreePracticeSession =>
+      _sessionMode == _freePracticePreviousMode &&
+      _sessionStartTime == _freePracticePreviousStart &&
+      _sessionDocIdForUsage == _freePracticePreviousHistory &&
+      _roomIdForUsage == _freePracticePreviousRoom &&
+      (_freePracticePreviousMode.isEmpty || _currentUid() == _freePracticePreviousUid);
+
+  bool ownsBillingMode(String mode) => _sessionMode == mode;
   bool get freePracticeActive => _freePracticeHolds > 0;
 
   /// Free reference listening, local recording and comparison must never
   /// restart the normal room billing timer. Only the assessment callable debits.
   Future<bool> beginFreePractice() async {
     if (_freePracticeHolds++ != 0) return true;
-    _freePracticeWasRunning = !_paused;
+    _freePracticeWasRunning = !_paused ||
+        (_freePracticeRestorePending && _sameFreePracticeSession);
+    _freePracticeRestorePending = false;
     _freePracticePreviousMode = _sessionMode;
     _freePracticePreviousStart = _sessionStartTime;
+    _freePracticePreviousHistory = _sessionDocIdForUsage;
+    _freePracticePreviousRoom = _roomIdForUsage;
+    _freePracticePreviousUid = _sessionMode.isEmpty ? null : _currentUid();
     _cancelLifecyclePause('free_practice');
     if (!_paused) pause();
     // Wait for any pending server pause/end before showing the free surface.
@@ -502,19 +521,46 @@ class BillingTicker with WidgetsBindingObserver {
     remainingSecondsNotifier.value = available;
   }
 
+  // A paid study assessment can consume the exact remaining balance.
+  // Let the already-paid result be read while holding ordinary billing, then
+  // close the study room using the same exhaustion signal as other features.
+  bool get pronunciationStudyExhausted =>
+      freePracticeActive && _sameFreePracticeSession &&
+      FFAppState().hasConfirmedZeroTime;
+
+  void finishPronunciationStudyExhaustion() {
+    if (!pronunciationStudyExhausted) return;
+    _freePracticeWasRunning = false;
+    _freePracticeRestorePending = false;
+    if (_serverModeActive) {
+      final engine = _engine;
+      if (engine != null) _serverFire(() => engine.end());
+      _onServerExhausted('pronunciation_balance');
+    } else {
+      _applyExhaustion(isBillingBlocked);
+    }
+  }
+
   void endFreePractice({bool resumePrevious = false}) {
     if (_freePracticeHolds <= 0 || --_freePracticeHolds != 0) return;
-    final restore = resumePrevious &&
-        _freePracticeWasRunning &&
-        _sessionMode == _freePracticePreviousMode &&
-        _sessionStartTime == _freePracticePreviousStart &&
-        appInForeground.value &&
+    _freePracticeRestorePending = resumePrevious &&
+        _freePracticeWasRunning && _sameFreePracticeSession &&
         _canResumeFromActivity;
     _freePracticeWasRunning = false;
-    if (restore) {
-      if (!_serverModeActive) _openSegment('free_practice_return');
-      resume();
+    _restoreFreePracticeIfReady();
+  }
+
+  bool _restoreFreePracticeIfReady() {
+    if (!_freePracticeRestorePending) return false;
+    if (!_sameFreePracticeSession || !_canResumeFromActivity) {
+      _freePracticeRestorePending = false;
+      return false;
     }
+    if (!appInForeground.value || freePracticeActive) return false;
+    _freePracticeRestorePending = false;
+    if (!_serverModeActive) _openSegment('free_practice_return');
+    resume();
+    return true;
   }
 
   bool _wasRunningBeforeBackground = false;
@@ -608,6 +654,7 @@ class BillingTicker with WidgetsBindingObserver {
       _cancelLifecyclePause('lifecycle_resumed');
       appInForeground.value = true;
       _addBillingLog('[BILLING] foreground resumed wasRunning=$wasRunning');
+      if (_restoreFreePracticeIfReady()) return;
       if (wasRunning) {
         // 포그라운드 복귀: 과금 구간만 새로 연다. 10분 시계는 그대로 둔다 —
         // 앱을 잠깐 내렸다 올린 것으로 세션이 되감기면 안 된다.
@@ -658,7 +705,7 @@ class BillingTicker with WidgetsBindingObserver {
   /// 몫이 생긴 경우 등) 다시 시작을 시도한다.
   DateTime? _lastDuoSyncAt;
 
-  void duoSync(String reason) {
+  void duoSync(String reason, {bool preservePause = false}) {
     if (_sessionMode != 'duo' || !duoServerAvailable) return;
     // 방 문서는 자주 바뀐다. 일반 변화는 10초에 한 번만 서버에 묻는다(놓친 것은
     // 하트비트의 needsRefresh 힌트가 알려 준다). 대신 내기 같은 확정 사건은 바로 보낸다.
@@ -676,7 +723,9 @@ class BillingTicker with WidgetsBindingObserver {
       if (engine.isRunning && engine.mode == 'duo') {
         await engine.refresh();
       } else {
+        if (preservePause || !appInForeground.value) return;
         _serverModeActive = true;
+        _paused = false;
         await _serverEnter('duo', false);
       }
     });
@@ -802,6 +851,7 @@ class BillingTicker with WidgetsBindingObserver {
     _paused = true;
     _freePracticeHolds = 0;
     _freePracticeWasRunning = false;
+    _freePracticeRestorePending = false;
     _sessionMode = '';
     _fractionalDebt = 0;
     _sessionElapsedSeconds = 0;
@@ -989,7 +1039,10 @@ class BillingTicker with WidgetsBindingObserver {
     _paused = true;
     _addBillingLog('[BILLING] pause (server)');
     _updateBillingState();
-    _serverFire(() async => _engine?.pause());
+    _serverFire(() async {
+      await _engine?.pause();
+      _updateBillingState();
+    });
   }
 
   void _resumeServerMode() {
@@ -999,7 +1052,10 @@ class BillingTicker with WidgetsBindingObserver {
     if (_tickTimer == null) start();
     _addBillingLog('[BILLING] resume (server)');
     _updateBillingState();
-    _serverFire(() async => _engine?.resume());
+    _serverFire(() async {
+      await _engine?.resume();
+      _updateBillingState();
+    });
   }
 
   void _onServerTick() {
@@ -1022,6 +1078,8 @@ class BillingTicker with WidgetsBindingObserver {
   /// 시도하고, 못 보내도 로그아웃이 막히지 않는다(서버가 임대 만료로 정리한다).
   /// 이후 이 엔진의 늦은 응답은 화면에 반영되지 않고 재연결 표는 지워진다.
   Future<void> endForSignOut() async {
+    _freePracticeRestorePending = false;
+    _freePracticeWasRunning = false;
     _serverModeActive = false;
     _paused = true;
     final engine = _engine;
@@ -1049,6 +1107,8 @@ class BillingTicker with WidgetsBindingObserver {
   /// 방을 나갈 때(퇴장) 부른다. 서버 방식이면 세션을 끝내 미사용 예약을 돌려받고,
   /// 아니면 지금처럼 정지한다. 호출을 못 보내도 서버가 임대 만료로 정리한다.
   Future<void> endSession() async {
+    _freePracticeRestorePending = false;
+    _freePracticeWasRunning = false;
     if (!_serverModeActive) {
       pause();
       return;
@@ -1098,6 +1158,9 @@ class BillingTicker with WidgetsBindingObserver {
   /// 되감기면 롤오버가 영영 오지 않는다.
   void logMode(String mode, {bool startNewConversation = true}) {
     if (freePracticeActive) return;
+    if (startNewConversation || mode != _sessionMode) {
+      _freePracticeRestorePending = false;
+    }
     AppLogLedger.instance.onSessionStart(mode);
     final serverMode = serverBillingModeFor(mode);
     if (serverMode != null && _shouldUseServer()) {
@@ -1354,7 +1417,8 @@ class BillingTicker with WidgetsBindingObserver {
   }
 
   void resumeFromActivity(String reason) {
-    if (freePracticeActive) return;
+    if (freePracticeActive || !appInForeground.value) return;
+    if (_restoreFreePracticeIfReady()) return;
     final hadPendingLifecyclePause = _lifecyclePauseTimer?.isActive == true;
     _cancelLifecyclePause(reason);
 

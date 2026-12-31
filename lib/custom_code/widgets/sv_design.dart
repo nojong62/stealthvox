@@ -403,6 +403,7 @@ class SvMessage extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(speaker,
+                textAlign: mine ? TextAlign.left : TextAlign.right,
                 style: TextStyle(
                     color: mine ? Sv.purple : Sv.teal,
                     fontSize: 12,

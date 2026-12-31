@@ -46,7 +46,20 @@ class SvGuideDisclosure extends StatelessWidget {
 }
 
 class SvGuideList extends StatelessWidget {
-  const SvGuideList(this.sections, {super.key});
+  const SvGuideList(this.sections,
+      {super.key, this.hideLeadingIcons = false});
+  final bool hideLeadingIcons;
+
+  String _display(String text) => hideLeadingIcons
+      ? text.replaceAll(
+          RegExp(
+            r'^[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]+[ \t]*',
+            unicode: true,
+            multiLine: true,
+          ),
+          '',
+        )
+      : text;
   final List<GuideSection> sections;
 
   @override
@@ -55,7 +68,7 @@ class SvGuideList extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final item in sections)
-            SvGuideDisclosure(title: item.title, detail: item.detail),
+            SvGuideDisclosure(title: _display(item.title), detail: _display(item.detail)),
         ],
       );
 }

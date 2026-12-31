@@ -3002,19 +3002,16 @@ RULES — follow exactly:
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           backgroundColor: Colors.white,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
+          constraints: const BoxConstraints(maxWidth: 600),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
-          titlePadding: const EdgeInsets.fromLTRB(20, 16, 8, 0),
-          contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+          titlePadding: const EdgeInsets.fromLTRB(14, 16, 8, 0),
+          contentPadding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
           title: Row(
             children: [
-              const Icon(
-                Icons.help_outline_rounded,
-                color: Sv.purple,
-                size: 20,
-              ),
-              const SizedBox(width: 8),
+
               Expanded(
                 child: Text(
                   guideCopy['studyTitle'],
@@ -3037,7 +3034,7 @@ RULES — follow exactly:
             width: double.maxFinite,
             height: MediaQuery.of(ctx).size.height * 0.72,
             child: SingleChildScrollView(
-              child: SvGuideList(guideCopy.sections('studyBody')),
+              child: SvGuideList(guideCopy.sections('studyBody'), hideLeadingIcons: true),
             ),
           ),
         ),
