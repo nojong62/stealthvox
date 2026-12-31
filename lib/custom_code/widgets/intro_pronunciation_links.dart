@@ -1,8 +1,30 @@
 import '/custom_code/widgets/sv_design.dart';
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+/// A gentle hover keeps the entire clickable card level and readable.
+class IntroPronunciationFloat extends StatelessWidget {
+  const IntroPronunciationFloat(
+      {super.key, required this.animation, required this.child});
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    return AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (context, child) => Transform.translate(
+        offset: Offset(0, -math.sin(animation.value * math.pi * 2) * 3),
+        child: child,
+      ),
+    );
+  }
+}
 
 /// The free browser exercises are independent of app login and usage billing.
 class IntroPronunciationLinks extends StatefulWidget {
@@ -145,9 +167,17 @@ class _IntroPronunciationLinksState extends State<IntroPronunciationLinks> {
         },
         style: TextButton.styleFrom(
           foregroundColor: Sv.teal,
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-          minimumSize: const Size(0, 48),
+          backgroundColor: Sv.mint,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          minimumSize: const Size(0, 42),
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(13)),
+          ),
+          side: BorderSide(color: Sv.teal.withValues(alpha: .24)),
           tapTargetSize: MaterialTapTargetSize.padded,
+        ).copyWith(
+          elevation: const WidgetStatePropertyAll(2.5),
+          shadowColor: WidgetStatePropertyAll(Sv.teal.withValues(alpha: .27)),
         ),
         child: FittedBox(
           fit: BoxFit.scaleDown,
@@ -156,8 +186,7 @@ class _IntroPronunciationLinksState extends State<IntroPronunciationLinks> {
               textScaler: TextScaler.noScaling,
               style: const TextStyle(
                   fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  decoration: TextDecoration.underline)),
+                  fontWeight: FontWeight.w600)),
         ),
       ),
     );

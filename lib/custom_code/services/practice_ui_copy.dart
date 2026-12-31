@@ -1,8 +1,8 @@
 import '/custom_code/services/system_ui_language.dart';
 import 'package:flutter/widgets.dart';
 
-String practiceUi(BuildContext context, String key) => practiceUiForLocale(
-    appUiLanguageCode(), key);
+String practiceUi(BuildContext context, String key) =>
+    practiceUiForLocale(appUiLanguageCode(), key);
 String practiceUiForLocale(String code, String key) =>
     _practiceCopy[code]?[key] ?? _practiceCopy['en']![key] ?? key;
 const _practiceCopy = <String, Map<String, String>>{
@@ -11,6 +11,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "pauseError": "Could not confirm billing was paused. Try again.",
     "title": "Pronunciation practice",
     "free": "Free pronunciation practice",
+    "studyBilling": "Normal Study Room time is charged.",
     "subtitle": "Letters · Words · Short sentences",
     "letters": "Letters",
     "words": "Words",
@@ -70,6 +71,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "pauseError": "차감 정지를 확인하지 못했습니다. 다시 시도하세요.",
     "title": "발음 연습",
     "free": "무료 발음 연습",
+    "studyBilling": "공부방은 정상 이용시간이 차감됩니다.",
     "subtitle": "스펠링 · 단어 · 단문장",
     "letters": "스펠링",
     "words": "단어",
@@ -127,6 +129,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "pauseError": "時間消費の停止を確認できません。もう一度お試しください。",
     "title": "発音練習",
     "free": "無料発音練習",
+    "studyBilling": "学習室では通常の利用時間を消費します。",
     "subtitle": "文字・単語・短文",
     "letters": "文字",
     "words": "単語",
@@ -183,6 +186,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "pauseError": "无法确认扣时已暂停，请重试。",
     "title": "发音练习",
     "free": "免费发音练习",
+    "studyBilling": "学习室按正常使用时间扣费。",
     "subtitle": "字母・单词・短句",
     "letters": "字母",
     "words": "单词",
@@ -239,6 +243,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "pauseError": "No se pudo confirmar la pausa de cobro. Reintenta.",
     "title": "Práctica de pronunciación",
     "free": "Práctica gratuita de pronunciación",
+    "studyBilling": "En la sala de estudio se descuenta el tiempo normal.",
     "subtitle": "Letras · Palabras · Frases cortas",
     "letters": "Letras",
     "words": "Palabras",
@@ -298,6 +303,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "pauseError": "Impossible de confirmer la pause du décompte. Réessayez.",
     "title": "Pratique de prononciation",
     "free": "Pratique gratuite de prononciation",
+    "studyBilling": "En salle d’étude, le temps normal est décompté.",
     "subtitle": "Lettres · Mots · Phrases courtes",
     "letters": "Lettres",
     "words": "Mots",
@@ -358,6 +364,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "pauseError": "Abbuchungspause nicht bestätigt. Erneut versuchen.",
     "title": "Aussprache üben",
     "free": "Kostenlose Ausspracheübungen",
+    "studyBilling": "Im Lernraum wird die normale Nutzungszeit berechnet.",
     "subtitle": "Buchstaben · Wörter · kurze Sätze",
     "letters": "Buchstaben",
     "words": "Wörter",
@@ -417,6 +424,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "pauseError": "समय की कटौती रुकने की पुष्टि नहीं हुई। फिर कोशिश करें।",
     "title": "उच्चारण अभ्यास",
     "free": "मुफ़्त उच्चारण अभ्यास",
+    "studyBilling": "अध्ययन कक्ष में सामान्य उपयोग समय कटता है।",
     "subtitle": "अक्षर · शब्द · छोटे वाक्य",
     "letters": "अक्षर",
     "words": "शब्द",
@@ -476,6 +484,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "pauseError": "Не удалось подтвердить остановку списания. Повторите.",
     "title": "Тренировка произношения",
     "free": "Бесплатная тренировка произношения",
+    "studyBilling": "В учебной комнате списывается обычное время.",
     "subtitle": "Буквы · Слова · Короткие фразы",
     "letters": "Буквы",
     "words": "Слова",
@@ -536,6 +545,7 @@ const _practiceCopy = <String, Map<String, String>>{
         "Não foi possível confirmar a pausa da cobrança. Tente novamente.",
     "title": "Prática de pronúncia",
     "free": "Prática gratuita de pronúncia",
+    "studyBilling": "Na sala de estudo, desconta-se o tempo normal.",
     "subtitle": "Letras · Palavras · Frases curtas",
     "letters": "Letras",
     "words": "Palavras",
@@ -595,6 +605,7 @@ const _practiceCopy = <String, Map<String, String>>{
     "pauseError": "Impossibile confermare la sospensione. Riprova.",
     "title": "Pratica di pronuncia",
     "free": "Pratica gratuita di pronuncia",
+    "studyBilling": "Nella sala studio si scala il normale tempo di utilizzo.",
     "subtitle": "Lettere · Parole · Frasi brevi",
     "letters": "Lettere",
     "words": "Parole",
@@ -655,6 +666,8 @@ const _practiceCopy = <String, Map<String, String>>{
     "pauseError": "Pauze van afschrijving niet bevestigd. Probeer opnieuw.",
     "title": "Uitspraak oefenen",
     "free": "Gratis uitspraak oefenen",
+    "studyBilling":
+        "In de studieruimte wordt de normale gebruikstijd afgeschreven.",
     "subtitle": "Letters · Woorden · Korte zinnen",
     "letters": "Letters",
     "words": "Woorden",

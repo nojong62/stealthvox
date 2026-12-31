@@ -1462,7 +1462,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       _duoShareListening = true;
       BillingTicker.instance.duoShare.addListener(_onDuoShareChanged);
     }
-    if (!_amIHost) {
+    if (!_amIHost && !_billingStarted) {
       // 낼지 말지는 서버가 정한다. 결과가 올 때까지는 자기 몫으로 보고 연다.
       _guestBilling = true;
       DuoPartnerPays.active = true;
@@ -1473,15 +1473,14 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     );
     BillingTicker.instance.setRate(billingRateFor(VoiceTierSession.active));
     BillingTicker.instance.start();
-    resetBillingIdle();
     if (!_billingStarted) {
       _billingStarted = true;
       BillingTicker.instance.logMode('duo');
+      resetBillingIdle();
+      if (BillingTicker.instance.isPaused) BillingTicker.instance.resume();
     } else {
-      BillingTicker.instance.duoSync('room_changed');
-    }
-    if (BillingTicker.instance.isPaused) {
-      BillingTicker.instance.resume();
+      BillingTicker.instance.duoSync('room_changed',
+          preservePause: isBillingIdlePaused || !ownsBillingForeground);
     }
   }
 
@@ -1568,13 +1567,11 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     BillingTicker.instance.start();
     // 💰 [BILLING-IDLE] 통화가 1분간 조용하면 정지, 다시 말하면 재개.
     //   예전에는 Duo만 유휴 타이머가 없어 켜 둔 채 잊으면 계속 차감됐다.
-    resetBillingIdle();
     if (!_billingStarted) {
       _billingStarted = true;
       BillingTicker.instance.logMode('duo');
-    }
-    if (BillingTicker.instance.isPaused) {
-      BillingTicker.instance.resume();
+      resetBillingIdle();
+      if (BillingTicker.instance.isPaused) BillingTicker.instance.resume();
     }
   }
 
@@ -1632,7 +1629,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       if (data['hostCoversPartnerServer'] == true && !_hostCoversPartner) {
         _hostCoversPartner = true;
         _lgDuo('[DUO-PAY]', 'host_covers_partner(server)');
-        BillingTicker.instance.duoSync('host_covers');
+        BillingTicker.instance.duoSync('host_covers', preservePause: isBillingIdlePaused || !BillingTicker.instance.appInForeground.value);
       }
       return;
     }
@@ -1737,7 +1734,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         _lgDuo('[DUO-PAY]', 'server_cover approved=$approved');
         if (approved) {
           _hostCoversPartner = true;
-          BillingTicker.instance.duoSync('cover_approved');
+          BillingTicker.instance.duoSync('cover_approved', preservePause: isBillingIdlePaused || !BillingTicker.instance.appInForeground.value);
         } else {
           unawaited(_handleAutoSaveAndExit('partner_balance_declined'));
         }
@@ -1930,6 +1927,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       final int sample = v >= 0x8000 ? v - 0x10000 : v;
       if (sample.abs() >= _kPartnerVoiceThreshold) {
         _lastPartnerVoiceAt = DateTime.now();
+        if (isBillingIdlePaused) _noteDuoBillingActivity('duo_peer_voice');
         return;
       }
     }
@@ -1938,10 +1936,18 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   @override
   String get billingModeName => 'duo';
 
-  /// 게스트는 무료다. 초대한 호스트만 부담한다 — 유휴에서 돌아올 때도
-  /// 게스트 쪽에서 과금이 켜지면 안 된다.
+  /// Only participants with an actual payment share may resume after silence.
   @override
-  bool get isBillingEnabled => _amIHost && _billingStarted;
+  bool get isBillingEnabled {
+    if (!_billingStarted || _isExiting || _disposed) return false;
+    if (_isAiDuo) return _iAmMember;
+    if (_useServerDuoBilling) {
+      final share = BillingTicker.instance.duoShare.value;
+      return share == 'own' || share == 'both' ||
+          (share.isEmpty && (_amIHost || _guestBilling));
+    }
+    return _duoBillingRate != null;
+  }
 
   /// ⚠️ **기준은 "마이크가 열려 있는가"가 아니라 "실제로 말하고 있는가"다.**
   /// 만능 통역이 always-on이 되면서 마이크는 세션 내내 열려 있으므로, 열림을
@@ -1949,7 +1955,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
   /// 잡은 `isUserSpeaking`만 본다.
   @override
   bool get isBillingBusy {
-    if (_directStt?.isUserSpeaking == true) return true;
+    if (_directStt?.isUserSpeaking == true && _micActive && !_directMuted) return true;
     // 게이트가 열려 있을 때만 본다. 닫힌 채 굳은 `isUserSpeaking`으로 유휴
     // 판정이 막히는 일이 없게 하는 이중 안전장치다(1차 방어는 닫을 때의 flush).
     final interp = _interpStt;
@@ -1957,12 +1963,22 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       return true;
     }
     // 상대 말을 통역해 들려주는 중이면 대화가 도는 중이다.
-    if (_interpPartnerPhase != InterpPartnerPhase.idle) return true;
+    if (_interpPartnerPhase != InterpPartnerPhase.idle || _aiDuoPlaybackLive) return true;
     final at = _lastPartnerVoiceAt;
     if (at != null && DateTime.now().difference(at) < _kVoiceActivityWindow) {
       return true;
     }
     return false;
+  }
+
+  void _noteDuoBillingActivity(String reason) {
+    if (!canResumeBillingFromActivity) return;
+    if (isBillingIdlePaused) {
+      resetBillingIdle();
+    } else {
+      holdBillingIdle();
+    }
+    BillingTicker.instance.resumeFromActivity(reason);
   }
 
   // 🆕 [PTT 에코 차단] 최근 앱이 생성/표시한 문장 보관 (target/original 혼합, 최대 10개)
@@ -3122,6 +3138,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
   @override
   void dispose() {
+    clearBillingIdle();
     FFAppState().invalidateLanguageDetection();
     _disposed = true;
     _roomWait?.cancel();
@@ -3726,7 +3743,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     }
     _setDuoState('live');
     if (_billingStarted)
-      BillingTicker.instance.resumeFromActivity('duo_direct_start');
+      _noteDuoBillingActivity('duo_direct_start');
 
     try {
       // 🔉 세기 계측기는 **진단 여부와 무관하게** 만든다. 게이트가 이 값을 본다.
@@ -4083,6 +4100,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
       onRemoteVoice: () {
         if (!_isDirectGenerationCurrent(generation)) return;
         _lastPartnerVoiceAt = DateTime.now();
+        if (isBillingIdlePaused) _noteDuoBillingActivity('duo_peer_voice');
       },
     );
     _webrtcCall = call;
@@ -4232,6 +4250,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     // 발화 순서는 전사 응답이 돌아온 순서가 아니라 **말을 시작한 시각** 기준이다.
     session.onSpeechStarted = (utteranceId) {
       if (!_isDirectGenerationCurrent(generation)) return;
+      _noteDuoBillingActivity('duo_direct_speech_started');
       _directSpeechStartedAt = DateTime.now();
       // 🔉 여기서부터 세기를 쌓는다. 이전 발화의 누적은 버려진다.
       _utteranceRms?.beginUtterance();
@@ -4811,6 +4830,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
             _lgDuo('[AI-DUO]', 'pending_playback_yielded_to_human');
           }
         }
+        if (_interpStt?.audioGateOpen ?? false) {
+          _noteDuoBillingActivity('duo_interp_speech_started');
+        }
         _interpSpeechStartedAt = DateTime.now();
         _utteranceRms?.beginUtterance();
         // 🎧 서버의 speech_started는 왕복을 거쳐 **소리보다 늦게** 온다.
@@ -4969,6 +4991,9 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     // 전사문이 도착할 때만 열린다(한 발화가 두 번 처리되지 않는다).
     session.onSpeechStarted = (utteranceId) {
       if (generation != _interpGeneration) return;
+      if (_interpStt?.audioGateOpen ?? false) {
+        _noteDuoBillingActivity('duo_interp_speech_started');
+      }
       _interpSpeechStartedAt = DateTime.now();
       // 🔉 여기서부터 세기를 쌓는다. 직통화(:1931)와 같은 자리, 같은 뜻이다.
       _utteranceRms?.beginUtterance();
@@ -5360,7 +5385,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     if (mounted) setState(() => _interpStartFailed = false);
     _setInterpMicPhase(InterpMicPhase.preparing);
     if (_billingStarted)
-      BillingTicker.instance.resumeFromActivity('duo_mic_start');
+      _noteDuoBillingActivity('duo_mic_start');
     try {
       if (!_isAiDuo) {
         await (_originalVoiceConsent ??= _askOriginalVoiceConsent());
@@ -5645,7 +5670,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         'receive seq=${payload['seq'] ?? -1} lang=${payload['srcLang'] ?? '-'} '
             'len=${text.length}');
     if (_billingStarted)
-      BillingTicker.instance.resumeFromActivity('duo_data_received');
+      _noteDuoBillingActivity('duo_data_received');
     _enqueueIncoming(payload);
   }
 
@@ -5795,7 +5820,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     if (capture != null) {
       await capture.stop();
       if (!_isAiDuo && _billingStarted)
-        BillingTicker.instance.resumeFromActivity('duo_mic_stop');
+        _noteDuoBillingActivity('duo_mic_stop');
       _lgDuo('[INTERP-STT]', 'mic_closed reason=$reason');
     }
     // 📢 [PARTNER-ECHO] 앞 통화에서 상대가 낸 문장이 다음 통화까지 남으면
@@ -5973,7 +5998,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     }
 
     if (_billingStarted)
-      BillingTicker.instance.resumeFromActivity('duo_stt_result');
+      _noteDuoBillingActivity('duo_stt_result');
     // 🧭 [DUO-CONTEXT] 소리의 근거를 통과한 말만 다음 발화의 낱말 힌트가 된다.
     _interpStt?.noteAccepted(trimmed);
 
@@ -6075,7 +6100,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     //   밝은 채로 있고, 그게 사실이다.
     _setInterpPartnerPhase(InterpPartnerPhase.playing);
     if (_billingStarted)
-      BillingTicker.instance.resumeFromActivity('duo_tts_start');
+      _noteDuoBillingActivity('duo_tts_start');
     final lat = _interpLatency;
     // ⏱️ 기존 경로는 번역이 끝난 뒤에야 여기 온다. 즉 이 시각이 곧
     //   "첫 TTS 요청"이고, 조각도 하나뿐이다.
@@ -6134,7 +6159,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
     }
     _interpTtsEndedAt = DateTime.now();
     if (_billingStarted)
-      BillingTicker.instance.resumeFromActivity('duo_tts_end');
+      _noteDuoBillingActivity('duo_tts_end');
     // 재생이 어떻게 끝났든(정상·타임아웃·실패) 게이트는 반드시 다시 열린다.
     // 여기서 빠지면 마이크가 영원히 닫힌 채 화면만 밝아 보인다.
     _scheduleInterpGateReopen('tts_finished');
@@ -6216,7 +6241,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
     _setInterpPartnerPhase(InterpPartnerPhase.playing);
     if (_billingStarted)
-      BillingTicker.instance.resumeFromActivity('duo_tts_start');
+      _noteDuoBillingActivity('duo_tts_start');
     lat.translationRequestStart = DateTime.now();
 
     try {
@@ -6335,7 +6360,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
 
     _interpTtsEndedAt = DateTime.now();
     if (_billingStarted)
-      BillingTicker.instance.resumeFromActivity('duo_tts_end');
+      _noteDuoBillingActivity('duo_tts_end');
     _scheduleInterpGateReopen('tts_finished');
     _setInterpPartnerPhase(InterpPartnerPhase.idle);
     _lgDuo('⏱️ [INTERP-LATENCY]', lat.summary());
@@ -7243,7 +7268,7 @@ class _RoutineModeDuoState extends State<RoutineModeDuo>
         }
 
         if (_billingStarted)
-          BillingTicker.instance.resumeFromActivity('duo_message_received');
+          _noteDuoBillingActivity('duo_message_received');
         _enqueueIncoming(data);
       }
     }, onError: (Object error, StackTrace stackTrace) {

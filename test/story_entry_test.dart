@@ -1,6 +1,9 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stealth_vox/custom_code/widgets/sv_design.dart';
+import 'package:stealth_vox/custom_code/widgets/sv_entry.dart';
 import 'package:stealth_vox/custom_code/services/duo_board_intro_notice.dart';
 import 'package:stealth_vox/custom_code/services/system_ui_language.dart';
 import 'package:stealth_vox/custom_code/services/origin_surface_localization.dart';
@@ -46,6 +49,7 @@ void main() {
         expect(intro['headlineBefore']! + intro['headlineAccent']!,
             '오늘의 내 이야기,\n내일은 외국어로.');
         expect(surface['languagePurpose'], '대화는 편한 언어로, 연습은 배우고 싶은 언어로.');
+        expect(intro['storyPractice'], '내 입에 붙도록 연습해요');
         expect(surface['languageLabelOrigin'], '대화할 언어');
         expect(surface['languageLabelLearning'], '배울 언어');
       }
@@ -53,6 +57,61 @@ void main() {
     for (final entry in variants.entries) {
       expect(entry.value, hasLength(12), reason: entry.key);
     }
+  });
+
+  testWidgets('Welcome shows the localized practice step and soft trial color',
+      (tester) async {
+    tester.binding.platformDispatcher.localeTestValue = const Locale('ko');
+    addTearDown(tester.binding.platformDispatcher.clearLocaleTestValue);
+    var loginTapped = false;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SvWelcome(
+          mark: const SizedBox.shrink(),
+          links: const SizedBox.shrink(),
+          onGuide: () {},
+          onStart: () {},
+          onLogin: () => loginTapped = true,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('내 입에 붙도록 연습해요'), findsOneWidget);
+    expect(find.text('듣고 내 목소리로 말해요'), findsNothing);
+    final login = find.widgetWithText(ElevatedButton, '로그인 또는 가입');
+    expect(login, findsOneWidget);
+    final button = tester.widget<ElevatedButton>(login);
+    expect(button.style?.side?.resolve({}),
+        const BorderSide(color: Sv.line));
+    final trial = tester.widget<ElevatedButton>(
+        find.widgetWithText(ElevatedButton, '무료로 체험하기'));
+    expect(trial.style?.backgroundColor?.resolve({}), const Color(0xFF7957C6));
+    await tester.ensureVisible(login);
+    await tester.tap(login);
+    expect(loginTapped, isTrue);
+  });
+
+  testWidgets('Tapping supported flags returns to the top of the intro scroll',
+      (tester) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          controller: controller,
+          child: const Column(children: [
+            SizedBox(height: 1400),
+            SvScrollToTop(child: Text('🇰🇷 🇺🇸')),
+          ]),
+        ),
+      ),
+    ));
+    controller.jumpTo(controller.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(controller.offset, greaterThan(0));
+    await tester.tap(find.text('🇰🇷 🇺🇸'));
+    await tester.pumpAndSettle();
+    expect(controller.offset, 0);
   });
 
   test('Existing actions and Circle mode boundaries remain wired', () {

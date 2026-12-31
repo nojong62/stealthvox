@@ -1352,7 +1352,8 @@ class _IntroMasterState extends State<IntroMaster>
   }
 
   Widget _buildLanguageFlagCluster() {
-    return Semantics(
+    return SvScrollToTop(
+      child: Semantics(
       label: 'Supported languages',
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1403,6 +1404,7 @@ class _IntroMasterState extends State<IntroMaster>
             ),
           );
         }),
+      ),
       ),
     );
   }
@@ -1476,30 +1478,11 @@ class _IntroMasterState extends State<IntroMaster>
     );
   }
 
-  /// 타원 전체가 버튼이다 — 글자만 눌리면 눌러도 안 되는 것처럼 보인다.
-  /// 숨 쉬는 결(세로·크기)에 좌우로 살짝 흔들리는 결을 얹어 "눌러도 되는 것"
-  /// 임을 알린다. 흔들림은 숨보다 두 배 빠르되 ±1.6px·±0.9°로 얕게 둔다 —
-  /// 크게 흔들면 글자가 읽히지 않는다(소리 구슬과 같은 시계를 쓴다).
-  Widget _buildWelcomeTagline() {
-
-    return AnimatedBuilder(
-      animation: _welcomeMotionController,
-      builder: (context, child) {
-        final phase = _welcomeMotionController.value * math.pi * 2;
-        return Transform.translate(
-          offset: Offset(math.sin(phase * 2) * 1.6, math.sin(phase) * 2.2),
-          child: Transform.rotate(
-            angle: math.sin(phase * 2 + 0.7) * 0.016,
-            child: Transform.scale(
-              scale: 1 + math.sin(phase) * 0.012,
-              child: child,
-            ),
-          ),
-        );
-      },
-      child: IntroPronunciationLinks(key: _taglineKey),
-    );
-  }
+  /// 글자가 담긴 카드 전체를 천천히 위아래로만 띄운다.
+  Widget _buildWelcomeTagline() => IntroPronunciationFloat(
+        animation: _welcomeMotionController,
+        child: IntroPronunciationLinks(key: _taglineKey),
+      );
 
   /// 누를 때마다 다음 한마디로 넘어간다. 떠 있는 말풍선은 먼저 걷는다 —
   /// 두 장이 겹쳐 뜨면 뒤엣것이 앞엣것을 가린다.

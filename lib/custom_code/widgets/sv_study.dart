@@ -129,18 +129,12 @@ class SvPracticeSetup extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SvAdaptiveText(title,
-            preferredLines: 2, minFontSize: 20, style: Sv.title),
-        const SizedBox(height: 10),
-        Text(subtitle, style: Sv.body),
-        Sv.gap,
+        // Keep every first-use control above the potentially long story.
         modePicker,
         Sv.gap,
-        if (target.isNotEmpty) ...[
-          SvPracticeTarget(language: language, text: target, scale: scale),
-          Sv.gap
-        ],
         settings,
+        Sv.gap,
+        SvAction(startLabel, onPressed: onStart, height: 52),
         if (error != null) ...[
           Sv.gap,
           Text(error!,
@@ -148,8 +142,15 @@ class SvPracticeSetup extends StatelessWidget {
               style: Sv.caption.copyWith(color: Sv.error))
         ],
         Sv.gap,
-        SvAction(startLabel, onPressed: onStart, height: 52),
+        SvAdaptiveText(title,
+            preferredLines: 2, minFontSize: 20, style: Sv.title),
+        const SizedBox(height: 10),
+        Text(subtitle, style: Sv.body),
         Sv.gap,
+        if (target.isNotEmpty) ...[
+          SvPracticeTarget(language: language, text: target, scale: scale),
+          Sv.gap
+        ],
       ]);
 }
 
@@ -241,6 +242,7 @@ class SvStudyLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SvPanel(
       inset: 12,
+      color: mine ? const Color(0xFFF3EFFF) : Colors.white,
       border: (mine ? Sv.purple : Sv.teal).withValues(alpha: .20),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Semantics(label: speakerLabel, container: true, child: content),

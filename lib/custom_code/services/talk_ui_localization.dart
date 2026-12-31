@@ -1048,7 +1048,7 @@ class TalkUiCopy {
       'reviewHint': 'Check the lines below. Use the pencil for corrections, then finalize at the end.',
       'finalizeEdits': 'Finalize for speaking practice',
       'openConversation': 'Open a conversation',
-      'practiceHint': 'Start with one of your own lines. Listen and repeat in your target language.',
+      'practiceHint': 'Practice the conversation by switching roles',
       'finishFinalEditsFirst':
           'Please finish the final edits before using this feature.',
       'cannotEditAfter': 'You cannot edit this conversation after finishing.',
@@ -1092,7 +1092,7 @@ class TalkUiCopy {
       'reviewHint': '대사를 읽고 잘못된 부분은 연필로 고치세요. 맨 아래에서 확정할 수 있어요.',
       'finalizeEdits': '내 말하기 자료로 확정하기',
       'openConversation': '대화를 열어 보세요',
-      'practiceHint': '내 대사 한 줄을 골라 배울 언어로 듣고 따라 말해 보세요.',
+      'practiceHint': '역할을 바꿔 가며 대화 연습',
       'finishFinalEditsFirst': '먼저 최종 수정 완료를 마친 후 이용해 주세요.',
       'cannotEditAfter': '완료 후에는 대화를 수정할 수 없습니다.',
       'noLinesToFinalize': '남은 대사가 없어 확정할 수 없습니다.',
@@ -1135,7 +1135,7 @@ class TalkUiCopy {
       'reviewHint': '鉛筆でセリフを直し、下で確定します。',
       'finalizeEdits': '会話練習用に確定',
       'openConversation': '会話を開きましょう',
-      'practiceHint': 'PRACTICEで自分のセリフを一つ選び、学びたい言語で聞いてまねしましょう。',
+      'practiceHint': '役割を交代しながら会話を練習',
       'finishFinalEditsFirst': '先に最終編集を完了してからご利用ください。',
       'cannotEditAfter': '完了後はこの会話を編集できません。',
       'noLinesToFinalize': '確定するセリフが残っていません。',
@@ -1177,7 +1177,7 @@ class TalkUiCopy {
       'reviewHint': '用铅笔修改台词，然后在下方确认。',
       'finalizeEdits': '确认为口语练习素材',
       'openConversation': '打开一段对话',
-      'practiceHint': '在 PRACTICE 中选一句自己说过的话，用目标语言听一遍，再跟读。',
+      'practiceHint': '通过交换角色练习对话',
       'finishFinalEditsFirst': '请先完成最终修改后再使用。',
       'cannotEditAfter': '完成后将无法修改此对话。',
       'noLinesToFinalize': '没有可确认的剩余台词。',
@@ -1221,7 +1221,7 @@ class TalkUiCopy {
       'reviewHint': 'Corrige las frases con el lápiz y confirma abajo.',
       'finalizeEdits': 'Confirmar para practicar al hablar',
       'openConversation': 'Abre una conversación',
-      'practiceHint': 'En PRACTICE, elige una frase tuya. Escúchala y repítela en el idioma que aprendes.',
+      'practiceHint': 'Practica la conversación cambiando de rol',
       'finishFinalEditsFirst':
           'Primero termina la edición final para usar esta función.',
       'cannotEditAfter': 'No podrás editar esta conversación después.',
@@ -1267,7 +1267,7 @@ class TalkUiCopy {
       'reviewHint': 'Corrigez les répliques avec le crayon, puis confirmez en bas.',
       'finalizeEdits': 'Valider pour pratiquer à l’oral',
       'openConversation': 'Ouvrez une conversation',
-      'practiceHint': 'Dans PRACTICE, choisissez une de vos répliques. Écoutez-la et répétez-la dans la langue étudiée.',
+      'practiceHint': 'Pratiquez la conversation en échangeant les rôles',
       'finishFinalEditsFirst':
           'Terminez d’abord les modifications finales avant d’utiliser cette fonction.',
       'cannotEditAfter': 'Vous ne pourrez plus modifier cette conversation.',
@@ -1314,7 +1314,7 @@ class TalkUiCopy {
       'reviewHint': 'Korrigiere Sätze mit dem Stift und bestätige unten.',
       'finalizeEdits': 'Für die Sprechübung bestätigen',
       'openConversation': 'Öffne ein Gespräch',
-      'practiceHint': 'Wähle in PRACTICE einen deiner Sätze. Hör ihn in deiner Zielsprache an und sprich ihn nach.',
+      'practiceHint': 'Gespräch mit Rollenwechsel üben',
       'finishFinalEditsFirst':
           'Schließe zuerst die Endbearbeitung ab, bevor du diese Funktion verwendest.',
       'cannotEditAfter':
@@ -1362,7 +1362,7 @@ class TalkUiCopy {
       'reviewHint': 'पेंसिल से वाक्य सुधारें और नीचे पुष्टि करें।',
       'finalizeEdits': 'बोलने के अभ्यास के लिए पुष्टि करें',
       'openConversation': 'कोई बातचीत खोलें',
-      'practiceHint': 'PRACTICE में अपना एक वाक्य चुनें। जिस भाषा को सीख रहे हैं उसमें सुनें और दोहराएँ।',
+      'practiceHint': 'भूमिकाएँ बदलकर बातचीत का अभ्यास करें',
       'finishFinalEditsFirst':
           'इस सुविधा का उपयोग करने से पहले अंतिम संपादन पूरा करें।',
       'cannotEditAfter': 'इसके बाद आप यह बातचीत संपादित नहीं कर सकेंगे।',
@@ -1408,7 +1408,7 @@ class TalkUiCopy {
       'reviewHint': 'Исправьте реплики карандашом и подтвердите внизу.',
       'finalizeEdits': 'Подтвердить для устной практики',
       'openConversation': 'Откройте разговор',
-      'practiceHint': 'В PRACTICE выберите свою реплику. Послушайте и повторите её на изучаемом языке.',
+      'practiceHint': 'Практика разговора со сменой ролей',
       'finishFinalEditsFirst':
           'Сначала завершите окончательное редактирование.',
       'cannotEditAfter': 'После этого разговор нельзя будет изменить.',
@@ -1454,7 +1454,7 @@ class TalkUiCopy {
       'reviewHint': 'Corrija as falas com o lápis e confirme abaixo.',
       'finalizeEdits': 'Confirmar para praticar a fala',
       'openConversation': 'Abra uma conversa',
-      'practiceHint': 'Em PRACTICE, escolha uma fala sua. Ouça e repita no idioma que está aprendendo.',
+      'practiceHint': 'Pratique a conversa trocando os papéis',
       'finishFinalEditsFirst':
           'Conclua primeiro a edição final antes de usar este recurso.',
       'cannotEditAfter': 'Você não poderá editar esta conversa depois.',
@@ -1500,7 +1500,7 @@ class TalkUiCopy {
       'reviewHint': 'Correggi le battute con la matita e conferma in basso.',
       'finalizeEdits': 'Conferma per esercitarti a parlare',
       'openConversation': 'Apri una conversazione',
-      'practiceHint': 'In PRACTICE scegli una tua battuta. Ascoltala e ripetila nella lingua che studi.',
+      'practiceHint': 'Esercita la conversazione scambiando i ruoli',
       'finishFinalEditsFirst':
           'Completa prima le modifiche finali per usare questa funzione.',
       'cannotEditAfter': 'Dopo non potrai modificare questa conversazione.',
@@ -1546,7 +1546,7 @@ class TalkUiCopy {
       'reviewHint': 'Verbeter zinnen met het potlood en bevestig onderaan.',
       'finalizeEdits': 'Bevestigen voor spreekoefeningen',
       'openConversation': 'Open een gesprek',
-      'practiceHint': 'Kies in PRACTICE een eigen zin. Luister en spreek de zin na in de taal die je leert.',
+      'practiceHint': 'Oefen het gesprek door rollen te wisselen',
       'finishFinalEditsFirst':
           'Rond eerst de laatste bewerkingen af voordat je deze functie gebruikt.',
       'cannotEditAfter': 'Hierna kun je dit gesprek niet meer bewerken.',

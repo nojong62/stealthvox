@@ -642,12 +642,12 @@ class _ChatHistoryMasterState extends State<ChatHistoryMaster>
   bool _billingHeldForDraft = false;
 
   @override
-  bool get isBillingEnabled => !_billingHeldForDraft && !_voicePracticeOpen;
+  bool get isBillingEnabled => !_billingHeldForDraft;
   TalkUiCopy get _uiCopy => TalkUiCopy.forSystemLocale();
 
   @override
   bool get isBillingBusy {
-    return _isTutorPlaying ||
+    return isGeneratingApp || _isTutorPlaying ||
         isPlaying ||
         _appIsRecording ||
         _isPlayingAppAudio ||
@@ -5016,7 +5016,7 @@ RULES — follow exactly:
                     child: SvNav('${extraUi('practice')} · 5/5',
                         backLabel: _surfaceCopy['chooseAgain'],
                         onBack: _backToStudySelect,
-                        trailing: _buildStudyRoomPill())),
+                        trailing: _buildStudyBillingTrailing())),
                 Expanded(child: _buildChunkPracticeScreen()),
               ],
             ),
@@ -5145,15 +5145,10 @@ RULES — follow exactly:
       _showRoomEntryToast(extraUi('practiceBusy'));
       return;
     }
+    if (!_guardFinalizedStudyFeature() || !_guardPaidStudy()) return;
+    _resumeHistoryFromUserAction();
     _voicePracticeOpen = true;
-    final ticker = BillingTicker.instance;
     try {
-      final paused = await ticker.beginFreePractice();
-      if (!mounted) return;
-      if (!paused) {
-        _showRoomEntryToast(practiceUi(context, 'pauseError'));
-        return;
-      }
       await audioPlayer.stop();
       await _tutorAudioPlayer?.stop();
       if (!mounted) return;
@@ -5182,7 +5177,7 @@ RULES — follow exactly:
           if (!current()) return null;
           if (caption == null) {
             // Match the actual role-exchange voice and cache namespace.
-            // Do not start the normal study billing timer from this popup.
+            // The existing Study Room billing session continues in this popup.
             final voice =
                 _practiceVoiceForLine({'role': data['role'] ?? 'HOST'});
             final audio =
@@ -5216,7 +5211,7 @@ RULES — follow exactly:
       }
     } finally {
       _voicePracticeOpen = false;
-      ticker.endFreePractice(resumePrevious: mounted && !_billingHeldForDraft);
+      if (mounted && !_billingHeldForDraft) resetBillingIdle();
     }
   }
 
@@ -5603,36 +5598,34 @@ RULES — follow exactly:
         //   그러니 타겟이 없으면 원문이 본문 자리를 갖는다.
         final bool originIsBody = _langDisplayMode == 2 || showTargetBadge;
 
-        // 🎛️ 줄마다 아이콘은 **셋 그대로다.** 소리 듣기가 있던 자리를 수정이
-        //   가져갔다 — 이 화면의 일이 듣기가 아니라 최종 원고 검수가 됐기
-        //   때문이다. 소리는 Practice에서 듣는다.
-        //
-        //   🎫 비용이 드는 둘(실전 튜터링·다른 표현)만 잠기면 흐려진다.
-        //   **편집은 비용이 없다** — 잠금과 무관하게 열려 있다. 대화 글자도
-        //   그대로 보인다: 못 쓰는 것은 새로 만드는 동작뿐이다.
+        // Review is for editing the dialogue only. Paid study tools remain
+        // available on the finalized conversation, not before confirmation.
         final controlButtons = <Widget>[
           _buildEditBtn(docs[index], rawOriginal,
               translated: translated, original: original),
-          Opacity(
-            opacity: _paidStudyAllowed ? 1.0 : 0.4,
-            child: _buildAppBtn(docs[index].id, translated),
-          ),
-          Opacity(
-            opacity: _paidStudyAllowed ? 1.0 : 0.4,
-            child: _buildAltStyleBtn(docs[index], translated),
-          ),
-          if (FirebaseAuth.instance.currentUser != null &&
-              FirebaseAuth.instance.currentUser?.isAnonymous == false &&
-              !showTargetBadge &&
-              (translated.isNotEmpty || collapseSame && original.isNotEmpty) &&
-              _sessionTargetLangName().toLowerCase().contains('english')) ...[
-            IconButton(
-              tooltip: practiceUi(context, 'evaluate'),
-              icon: const Icon(Icons.graphic_eq, color: Sv.teal, size: 20),
-              onPressed: () => _openVoicePractice(docs[index]),
-              padding: const EdgeInsets.all(4),
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+          if (!_historyIsDraft) ...[
+            Opacity(
+              opacity: _paidStudyAllowed ? 1.0 : 0.4,
+              child: _buildAppBtn(docs[index].id, translated),
             ),
+            Opacity(
+              opacity: _paidStudyAllowed ? 1.0 : 0.4,
+              child: _buildAltStyleBtn(docs[index], translated),
+            ),
+            if (FirebaseAuth.instance.currentUser != null &&
+                FirebaseAuth.instance.currentUser?.isAnonymous == false &&
+                !showTargetBadge &&
+                (translated.isNotEmpty ||
+                    collapseSame && original.isNotEmpty) &&
+                _sessionTargetLangName().toLowerCase().contains('english')) ...[
+              IconButton(
+                tooltip: practiceUi(context, 'evaluate'),
+                icon: const Icon(Icons.graphic_eq, color: Sv.teal, size: 20),
+                onPressed: () => _openVoicePractice(docs[index]),
+                padding: const EdgeInsets.all(4),
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              ),
+            ],
           ],
         ];
 
@@ -6420,7 +6413,7 @@ RULES — follow exactly:
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SvNav('${extraUi('practice')} · 5/5',
-                onBack: _exitShadowing, trailing: _buildStudyRoomPill()),
+                onBack: _exitShadowing, trailing: _buildStudyBillingTrailing()),
             Sv.gap,
             Expanded(
               child: SingleChildScrollView(
@@ -6434,9 +6427,7 @@ RULES — follow exactly:
                     Sv.gap,
                     _buildStudyPathCard(
                       title: "PRACTICE",
-                      subtitle: locked
-                          ? _surfaceCopy['rolePractice']
-                          : "${_uiCopy['practiceHint']}\n${_surfaceCopy['rolePractice']}",
+                      subtitle: _surfaceCopy['rolePractice'],
                       icon: Icons.swap_horiz_rounded,
                       color: Sv.teal,
                       locked: locked,
@@ -9716,6 +9707,26 @@ RULES — follow exactly:
       unawaited(_stopP3Shadowing(resetSelection: true));
     }
   }
+
+  Widget _buildStudyBillingTrailing() => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildStudyRoomPill(),
+          ValueListenableBuilder<int>(
+            valueListenable: BillingTicker.instance.billingState,
+            builder: (_, s, __) => GestureDetector(
+              onTap: s == 0 ? resetBillingIdle : null,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 4, right: 6),
+                child: CustomPaint(
+                  size: const Size(16, 16),
+                  painter: BillingDotPainter(s),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
 
   /// 🏫 [SR] 공부방 목록으로 가는 알약. 설정 페이지·대화방에 단 것과 같다.
   ///

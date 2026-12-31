@@ -11,6 +11,9 @@ Future<void> showScenarioTalkGuide(BuildContext context) {
     context: context,
     builder: (dialogContext) => AlertDialog(
       backgroundColor: Colors.white,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
+      constraints: const BoxConstraints(maxWidth: 600),
+      contentPadding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
       shape: const RoundedRectangleBorder(
           borderRadius: Sv.cardRadius, side: BorderSide(color: Sv.line)),
       title: Row(children: [
@@ -20,8 +23,11 @@ Future<void> showScenarioTalkGuide(BuildContext context) {
             child: Text(copy['scenarioTitle'],
                 style: Sv.title.copyWith(fontSize: 21))),
       ]),
-      content: SingleChildScrollView(
-        child: SvGuideList(copy.sections('scenarioBody')),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: SingleChildScrollView(
+          child: SvGuideList(copy.sections('scenarioBody')),
+        ),
       ),
       actions: [
         TextButton(

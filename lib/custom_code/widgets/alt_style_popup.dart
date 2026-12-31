@@ -7,6 +7,7 @@
 // ════════════════════════════════════════════════════════════════════
 
 import '/custom_code/widgets/sv_design.dart';
+import '/custom_code/actions/billing_idle_mixin.dart';
 import 'package:flutter/material.dart';
 
 import '/app_state.dart';
@@ -98,11 +99,14 @@ void showAltStylePopup({
               future: future,
               builder: (ctx, snapshot) {
                 if (snapshot.connectionState != ConnectionState.done) {
-                  return const SizedBox(
-                    height: 90,
-                    child: Center(
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: kAltStyleAccent),
+                  return const BillingIdlePopupWork(
+                    busy: true,
+                    child: SizedBox(
+                      height: 90,
+                      child: Center(
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: kAltStyleAccent),
+                      ),
                     ),
                   );
                 }

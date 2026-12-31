@@ -14,13 +14,13 @@ Future<void> showCircleTalkGuide(BuildContext context) {
       filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
       child: Dialog(
         backgroundColor: Colors.white,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 28),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
         shape: const RoundedRectangleBorder(
             borderRadius: Sv.cardRadius, side: BorderSide(color: Sv.line)),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 520, maxHeight: 680),
+          constraints: const BoxConstraints(maxWidth: 600, maxHeight: 680),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+            padding: const EdgeInsets.fromLTRB(14, 24, 14, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,

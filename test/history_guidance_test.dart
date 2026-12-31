@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stealth_vox/custom_code/services/system_ui_language.dart';
+import 'package:stealth_vox/custom_code/services/origin_surface_localization.dart';
 import 'package:stealth_vox/custom_code/services/talk_ui_localization.dart';
 import 'package:stealth_vox/custom_code/widgets/history_guidance.dart';
 
@@ -14,9 +15,14 @@ void main() {
     expect(ko['finalizeEdits'], '내 말하기 자료로 확정하기');
     expect(ko['finalizeBody'], contains('수정할 수 없습니다'));
     expect(en['finalizeBody'], contains('can’t edit'));
-    expect(en['practiceHint'],
-        contains('Listen and repeat in your target language'));
-    expect(ko['practiceHint'], contains('배울 언어로 듣고 따라'));
+    expect(en['practiceHint'], 'Practice the conversation by switching roles');
+    expect(ko['practiceHint'], '역할을 바꿔 가며 대화 연습');
+    for (final locale in kSupportedSystemUiLocales) {
+      final language = systemUiLanguageNameForCode(locale.languageCode);
+      expect(TalkUiCopy.forLanguage(language)['practiceHint'],
+          OriginSurfaceCopy.forLanguage(language)['rolePractice'],
+          reason: language);
+    }
     for (final key in [
       'reviewTitle',
       'reviewHint',
@@ -60,6 +66,17 @@ void main() {
         expect(find.text(copy['finalized']), findsNothing);
       }
     }
+  });
+
+  test('The study picker uses the role exchange description only', () {
+    final source = File('lib/custom_code/widgets/chat_history_master.dart')
+        .readAsStringSync();
+    final card = RegExp(
+            r'title: "PRACTICE",[\s\S]*?onTap: busy \? null : _openPracticeStudy,')
+        .firstMatch(source);
+    expect(card, isNotNull);
+    expect(card!.group(0), contains("subtitle: _surfaceCopy['rolePractice'],"));
+    expect(card.group(0), isNot(contains('practiceHint')));
   });
 
   test('Both entry points wait for confirmation before finalization', () {

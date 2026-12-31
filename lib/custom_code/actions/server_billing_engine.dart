@@ -143,6 +143,16 @@ class ServerBillingEngine {
   // lease charging. Before opening free practice require provider confirmation.
   bool get serverPauseConfirmed =>
       !client.hasSession || _last?.isPaused == true || _last?.isEnded == true;
+
+  // Do not display an unconfirmed pause as free. A lost request or response
+  // can still leave an active server reservation until its lease expires.
+  bool get serverMayBeCharging {
+    final last = _last;
+    return _alive && client.hasSession && last != null &&
+        !last.isPaused && !last.isEnded && last.rate > 0 &&
+        _serverNowEstimate() < last.leaseUntilMs &&
+        _phase != BillingEnginePhase.ended;
+  }
   String _share = '';
   String get share => _share;
   double _rate = 1.0;
@@ -151,6 +161,7 @@ class ServerBillingEngine {
   // 마지막 서버 응답 시점의 기준값.
   int _baseDisplay = 0;
   int _baseAtMs = 0;
+  int _lastServerAtMs = 0;
   bool _inGrace = false;
   bool get inGrace => _inGrace;
 
@@ -164,6 +175,7 @@ class ServerBillingEngine {
   Timer? _hbTimer;
   Timer? _retryTimer;
   Timer? _offlineDeadline;
+  Timer? _pauseRetryTimer;
   bool _hbQueued = false;
   bool _recoverQueued = false;
   bool _zeroProbed = false;
@@ -289,7 +301,7 @@ class ServerBillingEngine {
   int _serverNowEstimate() {
     final last = _last;
     if (last == null) return 0;
-    return last.serverNowMs + (_nowMs() - _baseAtMs);
+    return last.serverNowMs + (_nowMs() - _lastServerAtMs);
   }
 
   /// 1초마다 BillingTicker가 부른다. 표시 갱신과 로컬 유예 진입·소진 감지를 한다.
@@ -348,6 +360,10 @@ class ServerBillingEngine {
       _failures = 0;
       _onReachable();
       _apply(state);
+      // A server-confirmed pause can outlive a lost resume request.
+      if (_desired == _Desired.running && _phase == BillingEnginePhase.paused) {
+        await _syncJob(epoch);
+      }
       if (state.needsRefresh) unawaited(refresh()); // Duo: 방이 바뀌었다 — 몫을 다시 맞춘다
     } on BillingClientException catch (e) {
       _log('heartbeat failed $e');
@@ -402,6 +418,12 @@ class ServerBillingEngine {
       _failures = 0;
       _onReachable();
       _apply(state);
+      // Reconnection may report that resume never reached the server.
+      // _apply(paused) cancels heartbeat; explicitly reconcile the latest
+      // intent so billing doesn't remain paused after network recovery.
+      if (_desired == _Desired.running && _phase == BillingEnginePhase.paused) {
+        await _syncJob(epoch);
+      }
     } on BillingClientException catch (e) {
       _log('recover failed $e');
     }
@@ -441,6 +463,7 @@ class ServerBillingEngine {
       return;
     }
     _last = state;
+    _lastServerAtMs = _nowMs();
     _rate = state.rate;
     _noteShare(state.share);
     _baseDisplay = state.displayPremium;
@@ -452,6 +475,8 @@ class ServerBillingEngine {
     if (state.isPaused || state.reason == 'paused') {
       _phase = BillingEnginePhase.paused;
       _hbTimer?.cancel();
+      _pauseRetryTimer?.cancel();
+      _pauseRetryTimer = null;
       _setGrace(false, null);
       callbacks.onRemaining(_baseDisplay);
       return;
@@ -489,7 +514,14 @@ class ServerBillingEngine {
         callbacks.onTerminated('blocked');
         break;
       case 'no_session':
-        unawaited(_restart('no_session'));
+        if (_desired == _Desired.paused) {
+          _phase = BillingEnginePhase.paused;
+          _last = null;
+          _pauseRetryTimer?.cancel();
+          _pauseRetryTimer = null;
+        } else {
+          unawaited(_restart('no_session'));
+        }
         break;
       default:
         _log('refused ${state.reason}');
@@ -525,8 +557,16 @@ class ServerBillingEngine {
         break;
       default:
         // max_duration, lease_expired, pause_timeout, paused_in_grace …
-        // 이어서 쓸 수 있으니 조용히 새 세션을 연다.
-        unawaited(_restart(reason));
+        // A paused user must not get a new reservation until actual resume.
+        if (_desired == _Desired.paused) {
+          _phase = BillingEnginePhase.paused;
+          _last = null;
+          _pauseRetryTimer?.cancel();
+          _pauseRetryTimer = null;
+          callbacks.onRemaining(_baseDisplay);
+        } else {
+          unawaited(_restart(reason));
+        }
     }
   }
 
@@ -546,6 +586,9 @@ class ServerBillingEngine {
         final state = await client.refresh();
         if (!_alive || epoch != _epoch) return;
         _apply(state);
+        if (_desired == _Desired.running && _phase == BillingEnginePhase.paused) {
+          await _syncJob(epoch);
+        }
       } on BillingClientException catch (e) {
         _log('refresh failed $e'); // 다음 하트비트의 힌트가 다시 알려 준다
       }
@@ -630,7 +673,12 @@ class ServerBillingEngine {
   Future<void> resume() {
     if (_desired == _Desired.stopped || !_alive) return Future<void>.value();
     _desired = _Desired.running;
+    _pauseRetryTimer?.cancel();
+    _pauseRetryTimer = null;
     final epoch = _epoch;
+    if (!client.hasSession && _phase == BillingEnginePhase.paused) {
+      return _restart('resume_after_pause');
+    }
     return _exclusive(() async {
       if (_phase == BillingEnginePhase.offline) {
         await _recoverJob(epoch);
@@ -659,10 +707,13 @@ class ServerBillingEngine {
         if (!_alive || epoch != _epoch) return;
         _apply(state);
       } on BillingClientException catch (e) {
-        // 정지 요청을 못 보냈다: 서버는 임대 만료까지 과금한다(최대 1구간).
         _log('pause failed $e');
+        _schedulePauseRetry(epoch);
       }
-    } else if (_desired == _Desired.running && last.isPaused) {
+    } else if (_desired == _Desired.running &&
+        (last.isPaused || _phase == BillingEnginePhase.paused)) {
+      // Even a last-known active state can hide a successful pause whose
+      // response was lost. Resume is idempotent on the server.
       try {
         final state = await client.resume();
         if (!_alive || epoch != _epoch) return;
@@ -676,6 +727,19 @@ class ServerBillingEngine {
         _goOffline();
       }
     }
+  }
+
+  void _schedulePauseRetry(int epoch) {
+    if (!_alive || epoch != _epoch || _desired != _Desired.paused ||
+        serverPauseConfirmed || !serverMayBeCharging) return;
+    _pauseRetryTimer?.cancel();
+    _pauseRetryTimer = Timer(offlineRetry, () {
+      _pauseRetryTimer = null;
+      if (!_alive || epoch != _epoch || _desired != _Desired.paused) return;
+      unawaited(_exclusive(() => _syncJob(epoch)).catchError((Object error) {
+        _log('pause retry error $error');
+      }));
+    });
   }
 
   // ── 구간 정산 · 종료 ────────────────────────────────────────────────────
@@ -746,6 +810,8 @@ class ServerBillingEngine {
   void _cancelTimers() {
     _hbTimer?.cancel();
     _hbTimer = null;
+    _pauseRetryTimer?.cancel();
+    _pauseRetryTimer = null;
     _clearOfflineTimers(keepBlocked: true);
   }
 

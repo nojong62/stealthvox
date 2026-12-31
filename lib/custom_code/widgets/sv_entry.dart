@@ -35,7 +35,7 @@ class SvWelcome extends StatelessWidget {
     final talk = TalkUiCopy.forLanguage(language);
     final ko = language == 'Korean';
     final steps = ko
-        ? const ['편하게 이야기해요', '나만의 대화를 학습 자료로', '듣고 내 목소리로 말해요']
+        ? ['편하게 이야기해요', '나만의 대화를 학습 자료로', copy['storyPractice']!]
         : [copy['storyTalk']!, copy['storyMaterial']!, copy['storyPractice']!];
     return SvPage(body: [
       SvNav('${surface['start']} · 1/5', trailing: badge),
@@ -99,9 +99,11 @@ class SvWelcome extends StatelessWidget {
       SvAction(
           ko ? '무료로 체험하기' : TasteTrialCopy.forLanguageCode(code)['button']!,
           onPressed: onStart,
-          busy: busy),
+          busy: busy,
+          fillColor: const Color(0xFF7957C6)),
       Sv.gap,
       SvAction(copy['loginOrJoin']!, onPressed: onLogin, secondary: true),
+      const SizedBox(height: 8),
       Center(child: links),
       Center(
           child: TextButton(
